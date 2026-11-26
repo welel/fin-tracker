@@ -18,7 +18,7 @@
 
 | Параметр | Выбор | Основание |
 | --- | --- | --- |
-| minSdk | 37 | Совпадает с обязательным устройством и нижней границей CI. Снижение, например до 26, расширило бы установочную базу и сохранило java.time, но потребовало бы второго AVD, проверки нижних границ библиотек, IME, Back и восстановления состояния на обеих версиях. Для M01 владелец требует только Android 17+. |
+| minSdk | 37 | Совпадает с минимальной версией устройства для проверок. Снижение, например до 26, расширило бы установочную базу и сохранило java.time, но потребовало бы второго AVD, проверки нижних границ библиотек, IME, Back и восстановления состояния на обеих версиях. Для M01 владелец требует только Android 17+. |
 | compileSdk, targetSdk | 37, 37 | Компилируем против базовых API Android 17 и включаем поведение платформы 17. Верхнюю границу установки не задаём. [Настройка SDK 17](https://developer.android.com/about/versions/17/setup-sdk) |
 | AGP, Gradle Wrapper, JVM сборки | 9.2.0, 9.4.1, JDK 17 | Официальная матрица AGP указывает максимум API 37.0, Gradle 9.4.1 и JDK 17. Build Tools 36.0.0 — штатная версия этой связки. Версии AGP и библиотек закрепить в каталоге версий, дистрибутив Gradle и его SHA-256 — в wrapper. [Матрица AGP](https://developer.android.com/build/releases/agp-9-2-0-release-notes) · [Gradle Wrapper](https://docs.gradle.org/9.4.1/userguide/gradle_wrapper.html) |
 
@@ -30,6 +30,8 @@
 | M01, интерфейс | `androidx.activity:activity-compose:1.11.0`, `androidx.navigation:navigation-compose:2.9.5`, `androidx.compose:compose-bom:2025.10.01` | Одна ComponentActivity, setContent, NavHost с маршрутами welcome и home. BOM согласует UI 1.9.4, Material 3 1.4.0 и ui-test-junit4 1.9.4. Импортировать BOM через platform в implementation и androidTestImplementation. Для статических экранов достаточно состояния NavHost. [POM BOM](https://dl.google.com/dl/android/maven2/androidx/compose/compose-bom/2025.10.01/compose-bom-2025.10.01.pom) · [Activity](https://developer.android.com/jetpack/androidx/releases/activity) · [Navigation](https://developer.android.com/jetpack/androidx/releases/navigation) |
 | M01, тесты и стиль | JUnit 4.13.2, AndroidX Test Runner 1.7.0 и ext:junit 1.3.0, Compose ui-test-junit4, Android Lint из AGP, Spotless 8.0.0 с ktfmt 0.58 | Указать AndroidJUnitRunner, использовать createAndroidComposeRule для MainActivity. Spotless подключить в корне, настроить ktfmt("0.58").kotlinlangStyle() для исходников .kt и скриптов .gradle.kts, исключить каталоги сборки. [AndroidX Test](https://developer.android.com/jetpack/androidx/releases/test) · [Тестирование Compose](https://developer.android.com/develop/ui/compose/testing) · [Spotless](https://github.com/diffplug/spotless/blob/gradle/8.0.0/plugin-gradle/README.md) · [ktfmt](https://github.com/facebook/ktfmt/releases/tag/v0.58) |
 | С первой формой и хранилищем | Lifecycle runtime-compose и viewmodel-compose 2.9.4, Room runtime/compiler/testing 2.8.3, KSP2 2.3.4 | ViewModel переживает смену конфигурации. Room генерирует DAO через KSP. Для экспорта схем применить плагин androidx.room той же версии и задать schemaDirectory, включить JSON в Git. [Lifecycle](https://developer.android.com/jetpack/androidx/releases/lifecycle) · [Room 2.8.3](https://developer.android.com/jetpack/androidx/releases/room#2.8.3) · [KSP](https://github.com/google/ksp/releases/tag/2.3.4) |
+
+Smoke на Android 17 использует `androidx.test.espresso:espresso-core:3.7.0`. Espresso из зависимостей Compose UI Test 1.9.4 обращается к удалённому `InputManager.getInstance`. Версия 3.7.0 получает сервис через публичный API. [Изменения Espresso 3.7.0](https://developer.android.com/jetpack/androidx/releases/test#espresso-3.7.0)
 
 Это закреплённые версии для воспроизводимой сборки. При смене версии проверять всю связку командами bootstrap. Для первого экрана не нужны обработка аннотаций, БД и доступ в интернет.
 
@@ -49,7 +51,7 @@
 
 ## Передача в bootstrap
 
-На машине сборки нужны Android command-line tools, принятые лицензии SDK, ANDROID_HOME, команды sdkmanager, avdmanager, emulator и adb в PATH. Для Gradle установить JAVA_HOME на JDK 17. Пакеты ниже найдены в официальных индексах Google. Команды ниже рассчитаны на Linux x86_64 и отдельный тестовый AVD fin37, который запускается с очисткой данных. Для ARM-хоста выбрать arm64-v8a той же версии образа. [Пакеты SDK](https://dl.google.com/android/repository/repository2-3.xml) · [Образы Google APIs](https://dl.google.com/android/repository/sys-img/google_apis/sys-img2-3.xml)
+Для локального запуска smoke нужны Android Command-line Tools 22.0, принятые лицензии SDK, ANDROID_HOME и команды sdkmanager, avdmanager, emulator и adb в PATH. Для Gradle установить JAVA_HOME на JDK 17. Пакеты ниже найдены в официальных индексах Google. Команды ниже рассчитаны на Linux x86_64 и отдельный тестовый AVD fin37, который запускается с очисткой данных. Для ARM-хоста выбрать arm64-v8a той же версии образа. [Пакеты SDK](https://dl.google.com/android/repository/repository2-3.xml) · [Образы Google APIs](https://dl.google.com/android/repository/sys-img/google_apis/sys-img2-3.xml)
 
 ```sh
 set -eu
@@ -59,7 +61,7 @@ sdkmanager "$image"
 echo no | avdmanager create avd --name fin37 --package "$image" --device pixel_6
 emulator -accel-check
 emulator -avd fin37 -no-window -no-audio -no-snapshot -wipe-data &
-# На Linux CI запускаем с тайм-аутом и проверяем именно целевой API.
+# Дожидаемся загрузки эмулятора и проверяем целевой API.
 timeout 180 adb wait-for-device
 timeout 300 sh -c 'until adb shell getprop sys.boot_completed | grep -q "^1"; do sleep 2; done'
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
@@ -75,7 +77,7 @@ test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 | Системный Back и доступность Start | `./gradlew :app:connectedDebugAndroidTest` с единственным загруженным AVD | Инструментальный тест находит кнопку по английской подписи, нажимает Start, видит Home, посылает системный Back и снова видит Welcome. |
 | Формат исходников расходится между IDE и CI | `./gradlew spotlessCheck`, для исправления локально `./gradlew spotlessApply` | На изменённом отступе проверка падает, после форматирования проходит. |
 | Анализатор формально присутствует, но пропускает ошибку | `./gradlew :app:lintDebug`; временно добавить строковый литерал в android:text XML-разметки и сделать HardcodedText ошибкой в конфигурации lint | На временном изменении задача падает с HardcodedText. После удаления примера тот же запуск зелёный. |
-| Локальная среда скрывает пропуск файла или зависимость от кэша | GitHub Actions на push в рабочую ветку и pull_request в main, свежий checkout на Linux x86_64 с доступным /dev/kvm, те же команды | Ограничить ожидание загрузки AVD тайм-аутом, дождаться boot_completed=1. В PR указать SHA, команды и статус обязательных проверок сборки, анализа, unit и устройства. Опубликовать debug APK, отчёты lint, JUnit и instrumentation, при падении сохранить logcat. |
+| Локальная среда скрывает пропуск файла или зависимость от кэша | GitHub Actions на push в рабочую ветку и pull_request в main, свежий checkout на Linux x86_64 и команды `./gradlew clean :app:assembleDebug`, `./gradlew --continue spotlessCheck :app:lintDebug :app:testDebugUnitTest` | В PR указать SHA, команды и статус сборки, форматирования, анализа и JVM-тестов. Опубликовать debug APK, отчёты lint и JUnit. Инструментальный smoke проходит локально. [Запуск smoke в CI](https://github.com/welel/fin-tracker/issues/44) запланирован отдельно. |
 
 С появлением журнала добавить тесты Room с SQLite на устройстве: успешный перевод, откат при ошибке второй записи, открытие старой файловой БД с проводками, проверка ID, связей, сумм и количества строк после миграции и повторного открытия. На первом экране база ещё не нужна.
 
