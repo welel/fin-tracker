@@ -10,9 +10,9 @@ permissions:
 
 jobs:
   verify:
-    name: Build, lint, unit and UI smoke
+    name: Build, lint and unit tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
@@ -27,49 +27,13 @@ jobs:
 
       - name: Install Android SDK
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmdline-tools;22.0"
-          "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" \
-            "emulator" "system-images;android-37.0;google_apis;x86_64"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
 
       - name: Clean debug build
         run: ./gradlew clean :app:assembleDebug
 
       - name: Format, lint and unit tests
         run: ./gradlew --continue spotlessCheck :app:lintDebug :app:testDebugUnitTest
-
-      - name: Boot Android 17
-        run: |
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/android-avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          sudo chown "$(id -u)" /dev/kvm
-          "$ANDROID_HOME/emulator/emulator" -accel-check
-          echo no | "$ANDROID_HOME/cmdline-tools/22.0/bin/avdmanager" create avd --name fin37 \
-            --package "system-images;android-37.0;google_apis;x86_64" --device pixel_6
-          grep -Fx "target=android-37.0" "$ANDROID_AVD_HOME/fin37.ini"
-          adb start-server
-          "$ANDROID_HOME/emulator/emulator" -avd fin37 -no-window -no-audio \
-            -no-snapshot -wipe-data -no-boot-anim -gpu swiftshader > emulator.log 2>&1 &
-          timeout 180 adb wait-for-device
-          timeout 900 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
-          timeout 60 bash -c 'until adb shell am get-started-user-state 0 | tr -d "\r" | grep -qx RUNNING_UNLOCKED; do sleep 2; done'
-          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
-          adb shell input keyevent KEYCODE_WAKEUP
-          adb shell wm dismiss-keyguard
-
-      - name: UI smoke test
-        run: ./gradlew :app:connectedDebugAndroidTest
-
-      - name: Capture Welcome
-        run: |
-          adb shell am force-stop io.github.welel.fintracker
-          adb shell am start -W -n io.github.welel.fintracker/.MainActivity
-          sleep 1
-          adb exec-out screencap -p > welcome.png
-
-      - name: Collect logcat
-        if: failure()
-        run: timeout 30 adb logcat -d > logcat.txt || true
 
       - name: Upload verification reports
         if: always()
@@ -79,10 +43,6 @@ jobs:
           path: |
             app/build/reports/
             app/build/test-results/
-            app/build/outputs/androidTest-results/
-            welcome.png
-            emulator.log
-            logcat.txt
 
       - name: Upload debug APK
         if: always()

@@ -38,7 +38,9 @@ adb wait-for-device
 adb shell getprop ro.build.version.sdk
 ```
 
-После загрузки и разблокировки экрана выполните `./gradlew :app:connectedDebugAndroidTest`. В GitHub Actions рабочий процесс Android публикует `debug-apk-<SHA>` и `android-reports-<SHA>`.
+После загрузки и разблокировки экрана выполните `./gradlew :app:connectedDebugAndroidTest`.
+
+В GitHub Actions выполняются чистая сборка, Spotless, Android Lint и JVM unit-тесты. Workflow публикует `debug-apk-<SHA>` и `android-reports-<SHA>`. [Запуск smoke в CI](https://github.com/welel/fin-tracker/issues/44) запланирован отдельно.
 
 - [Соглашения разработки](docs/development.md)
 - [Стек Android и проверки первой сборки](docs/decisions/0001-android-stack.md)
