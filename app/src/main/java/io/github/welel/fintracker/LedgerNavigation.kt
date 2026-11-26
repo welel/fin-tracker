@@ -1,8 +1,11 @@
 package io.github.welel.fintracker
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.CircularProgressIndicator
@@ -19,28 +22,43 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import io.github.welel.fintracker.data.AccountEntity
-import io.github.welel.fintracker.data.CategoryEntity
+import androidx.navigation.navArgument
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.data.SetupEntity
+import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.feature.accounts.AccountsScreen
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.home.HomeScreen
-import kotlinx.coroutines.flow.Flow
+import io.github.welel.fintracker.feature.transactions.TRANSACTION_TYPE_ARGUMENT
+import io.github.welel.fintracker.feature.transactions.TransactionScreen
+import io.github.welel.fintracker.feature.transactions.TransactionViewModel
 import kotlinx.coroutines.launch
 
 private enum class LedgerDestination(val title: Int, val icon: Int) {
@@ -49,11 +67,13 @@ private enum class LedgerDestination(val title: Int, val icon: Int) {
     CATEGORIES(R.string.categories_title, R.drawable.symbol_categories),
 }
 
+private const val ADD_TRANSACTION_DESTINATION = "add-transaction"
+
 @Composable
 internal fun LedgerNavigation(
     setup: SetupEntity,
-    accounts: Flow<List<AccountEntity>>,
-    categories: Flow<List<CategoryEntity>>,
+    repository: TrackerRepository,
+    onTransactionHintShown: () -> Unit,
 ) {
     val navController = rememberNavController()
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -64,6 +84,7 @@ internal fun LedgerNavigation(
 
     ModalNavigationDrawer(
         drawerState = drawer,
+        gesturesEnabled = LedgerDestination.entries.any { it.name == current },
         drawerContent = {
             ModalDrawerSheet(drawerState = drawer) {
                 Text(
@@ -96,15 +117,28 @@ internal fun LedgerNavigation(
     ) {
         NavHost(navController, startDestination = LedgerDestination.HOME.name) {
             composable(LedgerDestination.HOME.name) {
-                val items by accounts.collectAsStateWithLifecycle(initialValue = null)
+                val items by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
+                val hasTransactions by
+                    repository.hasTransactions.collectAsStateWithLifecycle(initialValue = false)
                 val main = items?.firstOrNull { it.id == MAIN_ACCOUNT_ID }
                 LedgerPage(LedgerDestination.HOME, openMenu) { padding ->
                     if (main == null) LedgerLoading()
-                    else HomeScreen(main.openingBalanceMinor, setup.currencyCode, padding)
+                    else {
+                        HomeScreen(
+                            main.balanceMinor,
+                            setup.currencyCode,
+                            hasTransactions,
+                            padding,
+                        ) { type ->
+                            navController.navigate("$ADD_TRANSACTION_DESTINATION/$type") {
+                                launchSingleTop = true
+                            }
+                        }
+                    }
                 }
             }
             composable(LedgerDestination.ACCOUNTS.name) {
-                val items by accounts.collectAsStateWithLifecycle(initialValue = null)
+                val items by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
                 LedgerPage(LedgerDestination.ACCOUNTS, openMenu) { padding ->
                     val currentAccounts = items
                     if (currentAccounts == null) LedgerLoading()
@@ -112,15 +146,98 @@ internal fun LedgerNavigation(
                 }
             }
             composable(LedgerDestination.CATEGORIES.name) {
-                val items by categories.collectAsStateWithLifecycle(initialValue = null)
+                val items by repository.categories.collectAsStateWithLifecycle(initialValue = null)
                 LedgerPage(LedgerDestination.CATEGORIES, openMenu) { padding ->
                     val currentCategories = items
                     if (currentCategories == null) LedgerLoading()
                     else CategoriesScreen(currentCategories, padding)
                 }
             }
+            composable(
+                route = "$ADD_TRANSACTION_DESTINATION/{$TRANSACTION_TYPE_ARGUMENT}",
+                arguments =
+                    listOf(navArgument(TRANSACTION_TYPE_ARGUMENT) { type = NavType.StringType }),
+            ) { transactionEntry ->
+                val model: TransactionViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory {
+                                initializer {
+                                    TransactionViewModel(repository, createSavedStateHandle())
+                                }
+                            }
+                    )
+                TransactionRoute(model, setup, repository, onTransactionHintShown) {
+                    if (navController.currentBackStackEntry == transactionEntry) {
+                        navController.popBackStack()
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun TransactionRoute(
+    model: TransactionViewModel,
+    setup: SetupEntity,
+    repository: TrackerRepository,
+    onHintShown: () -> Unit,
+    onExit: () -> Unit,
+) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
+    val categories by repository.categories.collectAsStateWithLifecycle(initialValue = null)
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val onBack = {
+        if (ime.getBottom(density) > 0) {
+            keyboard?.hide()
+            focus.clearFocus()
+        } else {
+            model.requestExit(onExit)
+        }
+    }
+    BackHandler(onBack = onBack)
+    LaunchedEffect(state.isSaved) { if (state.isSaved) onExit() }
+
+    val currentAccounts = accounts
+    val currentCategories = categories
+    if (currentAccounts == null || currentCategories == null) {
+        LedgerLoading()
+        return
+    }
+    val currencyCode =
+        currentAccounts.firstOrNull { it.id == state.accountId }?.currencyCode ?: setup.currencyCode
+    var hintVisible by rememberSaveable { mutableStateOf(!setup.transactionHintSeen) }
+    LaunchedEffect(hintVisible, setup.transactionHintSeen) {
+        if (hintVisible && !setup.transactionHintSeen) onHintShown()
+    }
+    TransactionScreen(
+        state = state,
+        currencyCode = currencyCode,
+        accounts = currentAccounts,
+        categories = currentCategories,
+        today = model.today,
+        hintVisible = hintVisible,
+        onType = model::selectType,
+        onAmount = model::changeAmount,
+        onAccount = model::selectAccount,
+        onCategory = model::selectCategory,
+        onDate = model::selectDate,
+        onComment = model::changeComment,
+        onDismissHint = { hintVisible = false },
+        onAdd = {
+            keyboard?.hide()
+            focus.clearFocus()
+            model.add(currentAccounts, currentCategories, Currency.valueOf(setup.currencyCode))
+        },
+        onBack = onBack,
+        onKeepEditing = model::keepEditing,
+        onDiscard = onExit,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -1,0 +1,223 @@
+package io.github.welel.fintracker
+
+import android.view.KeyEvent
+import android.view.WindowInsets
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.welel.fintracker.data.TrackerDatabase
+import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.Currency
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AddTransactionsTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+
+    @Test
+    fun expenseAndIncomeUpdateBalanceOnceAndSurviveReopening() = withMainAccount {
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            waitForText("10 RUB")
+            openForm()
+            dismissHint()
+            compose.onNodeWithText("Expenses", ignoreCase = true).assertIsSelected()
+            compose.onNodeWithText("Main").assertIsDisplayed()
+            compose.onNodeWithText("today").performScrollTo().assertIsSelected()
+            compose.onNodeWithContentDescription("Open calendar").performScrollTo().performClick()
+            waitForText("OK")
+            compose.onNodeWithText("OK").performClick()
+            compose.onNodeWithText("today").assertIsSelected()
+
+            amount().performScrollTo().performTouchInput { click() }
+            amount().performScrollTo().performTextReplacement("-10,25")
+            amount().assertTextContains("10,25")
+            waitForKeyboard(activity, visible = true)
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            waitForKeyboard(activity, visible = false)
+            compose.onNodeWithText("Add Transactions").assertIsDisplayed()
+            compose.onNodeWithText("Transaction was changed").assertDoesNotExist()
+            compose.onNodeWithText("Health").performScrollTo().performClick()
+            submitTwice()
+            waitForText("-0.25 RUB")
+
+            compose.onNodeWithText("Income", ignoreCase = true).performClick()
+            openForm()
+            compose.onNodeWithText("Got it").assertDoesNotExist()
+            compose.onNodeWithText("Income", ignoreCase = true).assertIsSelected()
+            amount().performTextReplacement("20")
+            compose.onNodeWithText("Paycheck").performScrollTo().performClick()
+            clickAdd()
+            waitForText("19.75 RUB")
+            compose.onNodeWithText("Income", ignoreCase = true).assertIsSelected()
+        }
+
+        ActivityScenario.launch(MainActivity::class.java).use { waitForText("19.75 RUB") }
+        val transactions = runBlocking {
+            TrackerDatabase.open(context).useDatabase { TrackerRepository(it).transactions.first() }
+        }
+        assertEquals(2, transactions.size)
+        assertEquals(
+            mapOf("expense" to 1_025L, "income" to 2_000L),
+            transactions.associate { it.type to it.amountMinor },
+        )
+    }
+
+    @Test
+    fun invalidDraftsAndDiscardDoNotCreateTransactions() = withMainAccount {
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            waitForText("10 RUB")
+            openForm()
+            dismissHint()
+            compose.onNodeWithText("More").performScrollTo().performClick()
+            waitForText("Select Category")
+            categoryInDialog("Family").performClick()
+            amount().performScrollTo().performTextReplacement("0")
+            clickAdd()
+            compose.onNodeWithText("Invalid amount entered").assertExists()
+            amount().performScrollTo().performTextReplacement("10.251")
+            clickAdd()
+            compose.onNodeWithText("Invalid amount entered").assertExists()
+            amount().performScrollTo().performTextReplacement("10.25")
+
+            compose.onNodeWithText("Main").performScrollTo().performClick()
+            compose.onNodeWithText("Not selected").performClick()
+            clickAdd()
+            compose.onNodeWithText("Select account").assertExists()
+            compose.onNodeWithText("Not selected").performScrollTo().performClick()
+            compose.onNodeWithText("Main").performClick()
+
+            compose.onNodeWithText("Income", ignoreCase = true).performClick()
+            compose.onNodeWithText("More").performScrollTo().performClick()
+            waitForText("Select Category")
+            categoryInDialog("Paycheck").performClick()
+            compose.onNodeWithText("Expenses", ignoreCase = true).performClick()
+            compose.onNodeWithText("yesterday").performScrollTo().performClick()
+            comment().performScrollTo().performTextReplacement("x".repeat(4097))
+            assertEquals(
+                4096,
+                comment().fetchSemanticsNode().config[SemanticsProperties.EditableText].length,
+            )
+            comment().performScrollTo().performTextReplacement("Discard me")
+            clickAdd()
+            compose.onNodeWithText("You must select a category").assertExists()
+            compose.onNodeWithText("Health").performScrollTo().performClick()
+            waitForKeyboard(activity, visible = false)
+
+            pressBackToConfirm()
+            compose.onNodeWithText("Exit without saving?").assertIsDisplayed()
+            compose.onNodeWithText("No").performClick()
+            amount().performScrollTo().assertTextContains("10.25")
+            compose.onNodeWithText("Health").performScrollTo().assertIsSelected()
+            compose.onNodeWithText("yesterday").performScrollTo().assertIsSelected()
+            comment().performScrollTo().assertTextContains("Discard me")
+            pressBackToConfirm()
+            compose.onNodeWithText("Yes").performClick()
+            waitForText("10 RUB")
+
+            openForm()
+            amount().assertTextContains("")
+            compose.onNodeWithText("today").performScrollTo().assertIsSelected()
+            comment().performScrollTo().assertTextContains("")
+            compose.onNodeWithText("Got it").assertDoesNotExist()
+        }
+
+        runBlocking {
+            TrackerDatabase.open(context).useDatabase {
+                assertTrue(TrackerRepository(it).transactions.first().isEmpty())
+            }
+        }
+    }
+
+    private fun withMainAccount(block: () -> Unit) {
+        runBlocking {
+            TrackerDatabase.open(context).useDatabase {
+                val repository = TrackerRepository(it)
+                check(repository.getSetup() == null) {
+                    "Run transaction UI tests on an uninitialized test installation."
+                }
+                repository.initialize(Currency.RUB, 1_000L)
+            }
+        }
+        try {
+            block()
+        } finally {
+            context.deleteDatabase("fin-tracker.db")
+        }
+    }
+
+    private fun openForm() {
+        compose.onNodeWithContentDescription("Add transaction").performClick()
+        waitForText("Add Transactions")
+    }
+
+    private fun amount() = compose.onNode(hasSetTextAction() and hasText("Amount"))
+
+    private fun comment() = compose.onNode(hasSetTextAction() and hasText("Comment"))
+
+    private fun categoryInDialog(name: String) =
+        compose.onNode(hasText(name) and hasAnyAncestor(isDialog()))
+
+    private fun clickAdd() {
+        compose.onNodeWithText("Add").performClick()
+    }
+
+    private fun submitTwice() {
+        compose.onNodeWithText("Add").performSemanticsAction(SemanticsActions.OnClick) { click ->
+            click()
+            click()
+        }
+    }
+
+    private fun dismissHint() {
+        waitForText("Got it")
+        compose.onNodeWithText("Got it").performClick()
+    }
+
+    private fun pressBackToConfirm() {
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        waitForText("Transaction was changed")
+    }
+
+    private fun waitForKeyboard(activity: ActivityScenario<MainActivity>, visible: Boolean) {
+        compose.waitUntil(10_000L) {
+            var keyboardVisible = false
+            activity.onActivity {
+                keyboardVisible =
+                    it.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
+            }
+            keyboardVisible == visible
+        }
+    }
+
+    private fun waitForText(text: String) {
+        compose.waitUntil(10_000L) { compose.onNodeWithText(text).isDisplayed() }
+    }
+}

@@ -1,0 +1,186 @@
+package io.github.welel.fintracker
+
+import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.welel.fintracker.data.EXPENSE
+import io.github.welel.fintracker.data.INCOME
+import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
+import io.github.welel.fintracker.data.TrackerDatabase
+import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.Currency
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class TransactionRepositoryTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val bookingDate = LocalDate.of(2026, 11, 24)
+    private val createdAt = Instant.parse("2026-11-26T09:30:00Z")
+    private val clock = Clock.fixed(createdAt, ZoneOffset.UTC)
+
+    @Test
+    fun repeatedExpenseIsRecordedOnceWithSeparateBookingAndCreationDates() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(context, TrackerDatabase::class.java).build()
+        database.useDatabase {
+            val repository = TrackerRepository(it, clock)
+            repository.initialize(Currency.RUB, 1_000L)
+            val comment = "x".repeat(4096)
+            val first = async { repository.addExpense(comment = comment) }
+            val second = async { repository.addExpense(comment = comment) }
+            first.await()
+            second.await()
+
+            val transaction = repository.transactions.first().single()
+            assertEquals(EXPENSE, transaction.type)
+            assertEquals(MAIN_ACCOUNT_ID, transaction.accountId)
+            assertEquals("expense-health", transaction.categoryId)
+            assertEquals(1_025L, transaction.amountMinor)
+            assertEquals(bookingDate.toEpochDay(), transaction.bookingEpochDay)
+            assertEquals(createdAt.toEpochMilli(), transaction.createdAtEpochMillis)
+            assertEquals(comment, transaction.comment)
+            assertEquals(-25L, repository.accounts.first().single().balanceMinor)
+
+            repository.addTransaction(
+                "income-1",
+                INCOME,
+                MAIN_ACCOUNT_ID,
+                "income-paycheck",
+                2_000L,
+                bookingDate,
+                "",
+            )
+            assertEquals(2, repository.transactions.first().size)
+            assertEquals(1_975L, repository.accounts.first().single().balanceMinor)
+        }
+    }
+
+    @Test
+    fun invalidFieldsAndFailedBalanceUpdateLeaveAccountAndJournalUntouched() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(context, TrackerDatabase::class.java).build()
+        database.useDatabase {
+            val repository = TrackerRepository(it, clock)
+            repository.initialize(Currency.RUB, 1_000L)
+            val invalidAccount = runCatching { repository.addExpense(accountId = "missing") }
+            val wrongCategory = runCatching {
+                repository.addExpense(categoryId = "income-paycheck")
+            }
+            val commentTooLong = runCatching { repository.addExpense(comment = "x".repeat(4097)) }
+            assertTrue(invalidAccount.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(wrongCategory.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(commentTooLong.exceptionOrNull() is IllegalArgumentException)
+
+            database.openHelper.writableDatabase.execSQL(
+                """
+                CREATE TRIGGER block_balance BEFORE UPDATE OF balanceMinor ON accounts
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated balance update failure');
+                END
+                """
+                    .trimIndent()
+            )
+            val failedUpdate = runCatching { repository.addExpense() }
+            assertTrue(failedUpdate.exceptionOrNull() is SQLiteConstraintException)
+            assertTrue(repository.transactions.first().isEmpty())
+            assertEquals(1_000L, repository.accounts.first().single().balanceMinor)
+
+            database.openHelper.writableDatabase.execSQL("DROP TRIGGER block_balance")
+            repository.addExpense()
+            assertEquals(1, repository.transactions.first().size)
+            assertEquals(-25L, repository.accounts.first().single().balanceMinor)
+        }
+    }
+
+    @Test
+    fun migratesVersionOneAndKeepsTransactionsOnSubsequentOpen() = runBlocking {
+        val name = "transaction-migration-test.db"
+        context.deleteDatabase(name)
+        try {
+            createVersionOneDatabase(name)
+            openMigratedDatabase(name).useDatabase {
+                val repository = TrackerRepository(it, clock)
+                val setup = checkNotNull(repository.getSetup())
+                assertEquals("RUB", setup.currencyCode)
+                assertFalse(setup.transactionHintSeen)
+                val account = repository.accounts.first().single()
+                assertEquals("Main", account.name)
+                assertEquals(1_000L, account.openingBalanceMinor)
+                assertEquals(1_000L, account.balanceMinor)
+                assertEquals("expense-health", repository.categories.first().single().id)
+                assertTrue(repository.transactions.first().isEmpty())
+                repository.addExpense()
+            }
+            openMigratedDatabase(name).useDatabase {
+                val repository = TrackerRepository(it, clock)
+                assertEquals(1_025L, repository.transactions.first().single().amountMinor)
+                assertEquals(-25L, repository.accounts.first().single().balanceMinor)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    private fun createVersionOneDatabase(name: String) {
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { database ->
+            database.execSQL(
+                "CREATE TABLE setup (currencyCode TEXT NOT NULL, id INTEGER NOT NULL PRIMARY KEY)"
+            )
+            database.execSQL(
+                """
+                CREATE TABLE accounts (
+                    id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, currencyCode TEXT NOT NULL,
+                    openingBalanceMinor INTEGER NOT NULL
+                )
+                """
+                    .trimIndent()
+            )
+            database.execSQL(
+                """
+                CREATE TABLE categories (
+                    id TEXT NOT NULL PRIMARY KEY, type TEXT NOT NULL, position INTEGER NOT NULL,
+                    name TEXT NOT NULL, colorArgb INTEGER NOT NULL, iconKey TEXT NOT NULL
+                )
+                """
+                    .trimIndent()
+            )
+            database.execSQL(
+                "CREATE UNIQUE INDEX index_categories_type_position ON categories(type, position)"
+            )
+            database.execSQL("INSERT INTO setup VALUES ('RUB', 1)")
+            database.execSQL("INSERT INTO accounts VALUES ('main', 'Main', 'RUB', 1000)")
+            database.execSQL(
+                "INSERT INTO categories VALUES ('expense-health', 'expense', 0, 'Health', 4293735741, 'health')"
+            )
+            database.execSQL(
+                "CREATE TABLE room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)"
+            )
+            database.execSQL(
+                "INSERT INTO room_master_table VALUES (42, '625daa71b156c86048705d4e685de2cf')"
+            )
+            database.version = 1
+        }
+    }
+
+    private fun openMigratedDatabase(name: String): TrackerDatabase =
+        Room.databaseBuilder(context, TrackerDatabase::class.java, name)
+            .addMigrations(TrackerDatabase.MIGRATION_1_2)
+            .build()
+
+    private suspend fun TrackerRepository.addExpense(
+        accountId: String = MAIN_ACCOUNT_ID,
+        categoryId: String = "expense-health",
+        comment: String = "",
+    ) = addTransaction("expense-1", EXPENSE, accountId, categoryId, 1_025L, bookingDate, comment)
+}

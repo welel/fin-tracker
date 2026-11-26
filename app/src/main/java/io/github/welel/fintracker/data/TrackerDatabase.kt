@@ -1,19 +1,27 @@
 package io.github.welel.fintracker.data
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "setup")
-internal data class SetupEntity(val currencyCode: String, @PrimaryKey val id: Int = 1)
+internal data class SetupEntity(
+    val currencyCode: String,
+    @PrimaryKey val id: Int = 1,
+    @ColumnInfo(defaultValue = "0") val transactionHintSeen: Boolean = false,
+)
 
 @Entity(tableName = "accounts")
 internal data class AccountEntity(
@@ -21,6 +29,7 @@ internal data class AccountEntity(
     val name: String,
     val currencyCode: String,
     val openingBalanceMinor: Long,
+    @ColumnInfo(defaultValue = "0") val balanceMinor: Long = openingBalanceMinor,
 )
 
 @Entity(tableName = "categories", indices = [Index(value = ["type", "position"], unique = true)])
@@ -33,23 +42,79 @@ internal data class CategoryEntity(
     val iconKey: String,
 )
 
+@Entity(
+    tableName = "transactions",
+    foreignKeys =
+        [
+            ForeignKey(
+                entity = AccountEntity::class,
+                parentColumns = ["id"],
+                childColumns = ["accountId"],
+            ),
+            ForeignKey(
+                entity = CategoryEntity::class,
+                parentColumns = ["id"],
+                childColumns = ["categoryId"],
+            ),
+        ],
+    indices = [Index("accountId"), Index("categoryId")],
+)
+internal data class TransactionEntity(
+    @PrimaryKey val id: String,
+    val type: String,
+    val accountId: String,
+    val categoryId: String,
+    val amountMinor: Long,
+    val bookingEpochDay: Long,
+    val createdAtEpochMillis: Long,
+    val comment: String,
+)
+
 @Dao
 internal interface TrackerDao {
     @Query("SELECT * FROM setup WHERE id = 1") suspend fun getSetup(): SetupEntity?
 
     @Insert suspend fun insertSetup(setup: SetupEntity)
 
+    @Query("UPDATE setup SET transactionHintSeen = 1 WHERE id = 1")
+    suspend fun markTransactionHintSeen()
+
     @Query("SELECT * FROM accounts ORDER BY id") fun observeAccounts(): Flow<List<AccountEntity>>
 
     @Insert suspend fun insertAccount(account: AccountEntity)
+
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    suspend fun getAccount(id: String): AccountEntity?
+
+    @Query("UPDATE accounts SET balanceMinor = :balanceMinor WHERE id = :id")
+    suspend fun updateBalance(id: String, balanceMinor: Long)
 
     @Query("SELECT * FROM categories ORDER BY type, position")
     fun observeCategories(): Flow<List<CategoryEntity>>
 
     @Insert suspend fun insertCategories(categories: List<CategoryEntity>)
+
+    @Query("SELECT * FROM categories WHERE id = :id")
+    suspend fun getCategory(id: String): CategoryEntity?
+
+    @Query(
+        "SELECT * FROM transactions ORDER BY bookingEpochDay DESC, createdAtEpochMillis DESC, id"
+    )
+    fun observeTransactions(): Flow<List<TransactionEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions)") fun observeHasTransactions(): Flow<Boolean>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE id = :id)")
+    suspend fun hasTransaction(id: String): Boolean
+
+    @Insert suspend fun insertTransaction(transaction: TransactionEntity)
 }
 
-@Database(entities = [SetupEntity::class, AccountEntity::class, CategoryEntity::class], version = 1)
+@Database(
+    entities =
+        [SetupEntity::class, AccountEntity::class, CategoryEntity::class, TransactionEntity::class],
+    version = 2,
+)
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
 
@@ -60,6 +125,43 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     TrackerDatabase::class.java,
                     "fin-tracker.db",
                 )
+                .addMigrations(MIGRATION_1_2)
                 .build()
+
+        internal val MIGRATION_1_2 =
+            object : Migration(1, 2) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN transactionHintSeen INTEGER NOT NULL DEFAULT 0"
+                    )
+                    db.execSQL(
+                        "ALTER TABLE accounts ADD COLUMN balanceMinor INTEGER NOT NULL DEFAULT 0"
+                    )
+                    db.execSQL("UPDATE accounts SET balanceMinor = openingBalanceMinor")
+                    db.execSQL(
+                        """
+                        CREATE TABLE transactions (
+                            id TEXT NOT NULL PRIMARY KEY,
+                            type TEXT NOT NULL,
+                            accountId TEXT NOT NULL,
+                            categoryId TEXT NOT NULL,
+                            amountMinor INTEGER NOT NULL,
+                            bookingEpochDay INTEGER NOT NULL,
+                            createdAtEpochMillis INTEGER NOT NULL,
+                            comment TEXT NOT NULL,
+                            FOREIGN KEY(accountId) REFERENCES accounts(id),
+                            FOREIGN KEY(categoryId) REFERENCES categories(id)
+                        )
+                        """
+                            .trimIndent()
+                    )
+                    db.execSQL(
+                        "CREATE INDEX index_transactions_accountId ON transactions(accountId)"
+                    )
+                    db.execSQL(
+                        "CREATE INDEX index_transactions_categoryId ON transactions(categoryId)"
+                    )
+                }
+            }
     }
 }

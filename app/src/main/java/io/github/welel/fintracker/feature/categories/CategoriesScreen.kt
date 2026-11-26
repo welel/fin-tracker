@@ -72,23 +72,43 @@ internal fun CategoriesScreen(categories: List<CategoryEntity>, padding: Padding
 }
 
 @Composable
-private fun CategoryItem(category: CategoryEntity) {
-    val color = Color(category.colorArgb.toInt())
+internal fun CategoryItem(
+    category: CategoryEntity,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+) {
+    CategoryItem(
+        name = category.name,
+        icon = categoryIcon(category.iconKey),
+        color = Color(category.colorArgb.toInt()),
+        modifier = modifier,
+        selected = selected,
+    )
+}
+
+@Composable
+internal fun CategoryItem(
+    name: String,
+    icon: Int,
+    color: Color,
+    modifier: Modifier,
+    selected: Boolean = false,
+) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Surface(color = color.copy(alpha = 0.16f), contentColor = color, shape = CircleShape) {
+        Surface(
+            color = if (selected) color else color.copy(alpha = 0.16f),
+            contentColor = if (selected) Color(0xFF17211B) else color,
+            shape = CircleShape,
+        ) {
             Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                Icon(painterResource(categoryIcon(category.iconKey)), contentDescription = null)
+                Icon(painterResource(icon), contentDescription = null)
             }
         }
-        Text(
-            text = category.name,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.labelSmall,
-        )
+        Text(text = name, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
     }
 }
 

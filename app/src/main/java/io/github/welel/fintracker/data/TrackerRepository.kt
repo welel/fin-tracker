@@ -2,18 +2,63 @@ package io.github.welel.fintracker.data
 
 import androidx.room.withTransaction
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
+import java.time.Clock
+import java.time.LocalDate
 
 internal const val MAIN_ACCOUNT_ID = "main"
 internal const val EXPENSE = "expense"
 internal const val INCOME = "income"
 
-internal class TrackerRepository(private val database: TrackerDatabase) {
+internal class TrackerRepository(
+    private val database: TrackerDatabase,
+    private val clock: Clock = Clock.systemUTC(),
+) {
     private val dao = database.trackerDao()
 
     val accounts = dao.observeAccounts()
     val categories = dao.observeCategories()
+    val transactions = dao.observeTransactions()
+    val hasTransactions = dao.observeHasTransactions()
 
     suspend fun getSetup(): SetupEntity? = dao.getSetup()
+
+    suspend fun markTransactionHintSeen() = dao.markTransactionHintSeen()
+
+    suspend fun addTransaction(
+        id: String,
+        type: String,
+        accountId: String,
+        categoryId: String,
+        amountMinor: Long,
+        bookingDate: LocalDate,
+        comment: String,
+    ) {
+        require(type == EXPENSE || type == INCOME)
+        require(amountMinor > 0)
+        require(comment.length <= TRANSACTION_COMMENT_LIMIT)
+        database.withTransaction {
+            if (dao.hasTransaction(id)) return@withTransaction
+            val account = requireNotNull(dao.getAccount(accountId))
+            require(dao.getCategory(categoryId)?.type == type)
+            val balanceMinor =
+                if (type == EXPENSE) Math.subtractExact(account.balanceMinor, amountMinor)
+                else Math.addExact(account.balanceMinor, amountMinor)
+            dao.insertTransaction(
+                TransactionEntity(
+                    id,
+                    type,
+                    accountId,
+                    categoryId,
+                    amountMinor,
+                    bookingDate.toEpochDay(),
+                    clock.millis(),
+                    comment,
+                )
+            )
+            dao.updateBalance(accountId, balanceMinor)
+        }
+    }
 
     suspend fun initialize(currency: Currency, balanceMinor: Long) {
         database.withTransaction {

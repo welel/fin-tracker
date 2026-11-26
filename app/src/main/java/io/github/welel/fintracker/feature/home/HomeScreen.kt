@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,10 +24,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
+import io.github.welel.fintracker.data.EXPENSE
+import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.currentWeek
 import io.github.welel.fintracker.domain.formatMinorAmount
@@ -36,7 +41,13 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-internal fun HomeScreen(balanceMinor: Long, currencyCode: String, padding: PaddingValues) {
+internal fun HomeScreen(
+    balanceMinor: Long,
+    currencyCode: String,
+    hasTransactions: Boolean,
+    padding: PaddingValues,
+    onAddTransaction: (String) -> Unit,
+) {
     val locale = LocalConfiguration.current.locales[0]
     val week = currentWeek(Clock.systemUTC(), ZoneId.systemDefault(), locale)
     val dateFormat = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
@@ -103,10 +114,21 @@ internal fun HomeScreen(balanceMinor: Long, currencyCode: String, padding: Paddi
                             style = Stroke(stroke),
                         )
                     }
-                    Text(
-                        stringResource(R.string.home_empty),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodyMedium,
+                    if (!hasTransactions) {
+                        Text(
+                            stringResource(R.string.home_empty),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                FloatingActionButton(
+                    onClick = { onAddTransaction(if (selectedType == 0) EXPENSE else INCOME) },
+                    modifier = Modifier.align(Alignment.End).padding(end = 16.dp, bottom = 16.dp),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.symbol_add),
+                        contentDescription = stringResource(R.string.transaction_add_description),
                     )
                 }
             }
