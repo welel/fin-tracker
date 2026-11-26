@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Money manager</string>
+    <string name="welcome_title">Welcome to Money manager!</string>
+    <string name="welcome_description">Track your income and expenses in one place.</string>
+    <string name="welcome_start">Start</string>
+    <string name="home_title">Home</string>
+</resources>
