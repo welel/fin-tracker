@@ -5,6 +5,7 @@
         android:theme="@style/Theme.FinTracker">
         <activity
             android:name=".MainActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

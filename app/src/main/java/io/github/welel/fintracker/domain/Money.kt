@@ -1,0 +1,44 @@
+package io.github.welel.fintracker.domain
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.NumberFormat
+import java.util.Locale
+
+internal enum class Currency(val minorDigits: Int) {
+    RUB(2),
+    EUR(2),
+    USD(2),
+    USDT(6);
+
+    companion object {
+        fun forLocale(locale: Locale): Currency {
+            val code =
+                runCatching { java.util.Currency.getInstance(locale)?.currencyCode }.getOrNull()
+            return entries.firstOrNull { it.name == code } ?: USD
+        }
+    }
+}
+
+private val decimalAmount = Regex("[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)")
+
+internal fun parseOpeningBalance(text: String, currency: Currency): Long? {
+    val amount = text.trim()
+    if (amount.isEmpty()) return 0
+    if (!decimalAmount.matches(amount)) return null
+    val decimal = amount.replace(',', '.').toBigDecimalOrNull() ?: return null
+    if (decimal.scale() > currency.minorDigits) return null
+    return try {
+        decimal.movePointRight(currency.minorDigits).longValueExact()
+    } catch (_: ArithmeticException) {
+        null
+    }
+}
+
+internal fun formatMinorAmount(amountMinor: Long, currency: Currency): String =
+    NumberFormat.getNumberInstance(Locale.US)
+        .apply {
+            maximumFractionDigits = currency.minorDigits
+            roundingMode = RoundingMode.UNNECESSARY
+        }
+        .format(BigDecimal.valueOf(amountMinor, currency.minorDigits))
