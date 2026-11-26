@@ -26,7 +26,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,8 +54,10 @@ import androidx.navigation.navArgument
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.data.SetupEntity
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.CalculatorState
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.feature.accounts.AccountsScreen
+import io.github.welel.fintracker.feature.calculator.CalculatorScreen
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.home.HomeScreen
 import io.github.welel.fintracker.feature.transactions.TRANSACTION_TYPE_ARGUMENT
@@ -68,6 +72,12 @@ private enum class LedgerDestination(val title: Int, val icon: Int) {
 }
 
 private const val ADD_TRANSACTION_DESTINATION = "add-transaction"
+
+private val calculatorStateSaver =
+    listSaver<CalculatorState, Any>(
+        save = { listOf(it.expression, it.evaluated) },
+        restore = { CalculatorState(it[0] as String, it[1] as Boolean) },
+    )
 
 @Composable
 internal fun LedgerNavigation(
@@ -192,8 +202,12 @@ private fun TransactionRoute(
     val focus = LocalFocusManager.current
     val ime = WindowInsets.ime
     val density = LocalDensity.current
+    var calculatorOpen by rememberSaveable { mutableStateOf(false) }
+    val formStateHolder = rememberSaveableStateHolder()
     val onBack = {
-        if (ime.getBottom(density) > 0) {
+        if (calculatorOpen) {
+            calculatorOpen = false
+        } else if (ime.getBottom(density) > 0) {
             keyboard?.hide()
             focus.clearFocus()
         } else {
@@ -215,29 +229,52 @@ private fun TransactionRoute(
     LaunchedEffect(hintVisible, setup.transactionHintSeen) {
         if (hintVisible && !setup.transactionHintSeen) onHintShown()
     }
-    TransactionScreen(
-        state = state,
-        currencyCode = currencyCode,
-        accounts = currentAccounts,
-        categories = currentCategories,
-        today = model.today,
-        hintVisible = hintVisible,
-        onType = model::selectType,
-        onAmount = model::changeAmount,
-        onAccount = model::selectAccount,
-        onCategory = model::selectCategory,
-        onDate = model::selectDate,
-        onComment = model::changeComment,
-        onDismissHint = { hintVisible = false },
-        onAdd = {
-            keyboard?.hide()
-            focus.clearFocus()
-            model.add(currentAccounts, currentCategories, Currency.valueOf(setup.currencyCode))
-        },
-        onBack = onBack,
-        onKeepEditing = model::keepEditing,
-        onDiscard = onExit,
-    )
+    if (calculatorOpen) {
+        var calculator by
+            rememberSaveable(stateSaver = calculatorStateSaver) {
+                mutableStateOf(CalculatorState())
+            }
+        CalculatorScreen(
+            state = calculator,
+            onKey = { calculator = calculator.press(it) },
+            onUseResult = {
+                model.applyCalculatedAmount(it)
+                calculatorOpen = false
+            },
+            onBack = onBack,
+        )
+        return
+    }
+    formStateHolder.SaveableStateProvider("form") {
+        TransactionScreen(
+            state = state,
+            currencyCode = currencyCode,
+            accounts = currentAccounts,
+            categories = currentCategories,
+            today = model.today,
+            hintVisible = hintVisible,
+            onType = model::selectType,
+            onAmount = model::changeAmount,
+            onOpenCalculator = {
+                keyboard?.hide()
+                focus.clearFocus()
+                calculatorOpen = true
+            },
+            onAccount = model::selectAccount,
+            onCategory = model::selectCategory,
+            onDate = model::selectDate,
+            onComment = model::changeComment,
+            onDismissHint = { hintVisible = false },
+            onAdd = {
+                keyboard?.hide()
+                focus.clearFocus()
+                model.add(currentAccounts, currentCategories, Currency.valueOf(setup.currencyCode))
+            },
+            onBack = onBack,
+            onKeepEditing = model::keepEditing,
+            onDiscard = onExit,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

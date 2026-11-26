@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -149,11 +150,75 @@ class AddTransactionsTest {
             compose.onNodeWithText("Got it").assertDoesNotExist()
         }
 
-        runBlocking {
-            TrackerDatabase.open(context).useDatabase {
-                assertTrue(TrackerRepository(it).transactions.first().isEmpty())
-            }
+        assertNoTransactions()
+    }
+
+    @Test
+    fun calculatorConfirmationChangesOnlyAmountAndBackKeepsTheDraft() = withMainAccount {
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            waitForText("10 RUB")
+            compose.onNodeWithText("Income", ignoreCase = true).performClick()
+            openForm()
+            dismissHint()
+            amount().performScrollTo().performTextReplacement("7.25")
+            compose.onNodeWithText("Paycheck").performScrollTo().performClick()
+            compose.onNodeWithText("yesterday").performScrollTo().performClick()
+            comment().performScrollTo().performTextReplacement("Calculator draft")
+
+            openCalculator()
+            pressCalculatorKeys("2", "+", "3", "=")
+            compose.onNodeWithContentDescription("Use result").assertIsDisplayed()
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            waitForText("Add Transactions")
+            assertCalculatorDraft("7.25")
+
+            openCalculator()
+            pressCalculatorKeys("2", "+", "3", "=")
+            activity.recreate()
+            waitForText("Calculator")
+            useCalculatorResult()
+            assertCalculatorDraft("5")
+
+            pressBackToConfirm()
+            compose.onNodeWithText("Yes").performClick()
+            waitForText("10 RUB")
         }
+
+        assertNoTransactions()
+    }
+
+    @Test
+    fun calculatorResultsUseTheFormAmountValidation() = withMainAccount {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitForText("10 RUB")
+            openForm()
+            dismissHint()
+            compose.onNodeWithText("Health").performScrollTo().performClick()
+
+            openCalculator()
+            pressCalculatorKeys("2", "−", "3", "=")
+            useCalculatorResult()
+            amount().assertTextContains("-1")
+            clickAdd()
+            compose.onNodeWithText("Invalid amount entered").assertIsDisplayed()
+
+            openCalculator()
+            pressCalculatorKeys("1", "÷", "0", "=")
+            compose.onNodeWithText("Cannot divide by zero").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Use result").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Delete digit").performClick()
+            pressCalculatorKeys("8", "=")
+            useCalculatorResult()
+            amount().assertTextContains("0.125")
+            clickAdd()
+            compose.onNodeWithText("Invalid amount entered").assertIsDisplayed()
+
+            pressBackToConfirm()
+            compose.onNodeWithText("Yes").performClick()
+            waitForText("10 RUB")
+        }
+
+        assertNoTransactions()
     }
 
     private fun withMainAccount(block: () -> Unit) {
@@ -176,6 +241,37 @@ class AddTransactionsTest {
     private fun openForm() {
         compose.onNodeWithContentDescription("Add transaction").performClick()
         waitForText("Add Transactions")
+    }
+
+    private fun openCalculator() {
+        compose.onNodeWithContentDescription("Open calculator").performScrollTo().performClick()
+        waitForText("Calculator")
+    }
+
+    private fun pressCalculatorKeys(vararg keys: String) {
+        keys.forEach { compose.onNode(hasText(it) and hasClickAction()).performClick() }
+    }
+
+    private fun useCalculatorResult() {
+        compose.onNodeWithContentDescription("Use result").performClick()
+        waitForText("Add Transactions")
+    }
+
+    private fun assertCalculatorDraft(expectedAmount: String) {
+        compose.onNodeWithText("Income", ignoreCase = true).assertIsSelected()
+        amount().performScrollTo().assertTextContains(expectedAmount)
+        compose.onNodeWithText("Main").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Paycheck").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("yesterday").performScrollTo().assertIsSelected()
+        comment().performScrollTo().assertTextContains("Calculator draft")
+    }
+
+    private fun assertNoTransactions() {
+        runBlocking {
+            TrackerDatabase.open(context).useDatabase {
+                assertTrue(TrackerRepository(it).transactions.first().isEmpty())
+            }
+        }
     }
 
     private fun amount() = compose.onNode(hasSetTextAction() and hasText("Amount"))

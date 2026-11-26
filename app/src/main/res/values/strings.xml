@@ -38,6 +38,16 @@
     <string name="transaction_type_hint">Select the transaction type above.</string>
     <string name="got_it">Got it</string>
     <string name="transaction_amount">Amount</string>
+    <string name="transaction_open_calculator">Open calculator</string>
+    <string name="calculator_title">Calculator</string>
+    <string name="calculator_clear">C</string>
+    <string name="calculator_negate">±</string>
+    <string name="calculator_percent">%</string>
+    <string name="calculator_decimal">.</string>
+    <string name="calculator_equals">=</string>
+    <string name="calculator_use_result">Use result</string>
+    <string name="calculator_delete_digit">Delete digit</string>
+    <string name="calculator_division_by_zero">Cannot divide by zero</string>
     <string name="transaction_account">Account</string>
     <string name="transaction_account_unselected">Not selected</string>
     <string name="transaction_more_categories">More</string>

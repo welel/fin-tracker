@@ -1,0 +1,180 @@
+package io.github.welel.fintracker.feature.calculator
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import io.github.welel.fintracker.R
+import io.github.welel.fintracker.domain.CalculatorKey
+import io.github.welel.fintracker.domain.CalculatorKey.ADD
+import io.github.welel.fintracker.domain.CalculatorKey.CLEAR
+import io.github.welel.fintracker.domain.CalculatorKey.DECIMAL
+import io.github.welel.fintracker.domain.CalculatorKey.DELETE
+import io.github.welel.fintracker.domain.CalculatorKey.DIVIDE
+import io.github.welel.fintracker.domain.CalculatorKey.EIGHT
+import io.github.welel.fintracker.domain.CalculatorKey.EQUALS
+import io.github.welel.fintracker.domain.CalculatorKey.FIVE
+import io.github.welel.fintracker.domain.CalculatorKey.FOUR
+import io.github.welel.fintracker.domain.CalculatorKey.MULTIPLY
+import io.github.welel.fintracker.domain.CalculatorKey.NEGATE
+import io.github.welel.fintracker.domain.CalculatorKey.NINE
+import io.github.welel.fintracker.domain.CalculatorKey.ONE
+import io.github.welel.fintracker.domain.CalculatorKey.PERCENT
+import io.github.welel.fintracker.domain.CalculatorKey.SEVEN
+import io.github.welel.fintracker.domain.CalculatorKey.SIX
+import io.github.welel.fintracker.domain.CalculatorKey.SUBTRACT
+import io.github.welel.fintracker.domain.CalculatorKey.THREE
+import io.github.welel.fintracker.domain.CalculatorKey.TWO
+import io.github.welel.fintracker.domain.CalculatorKey.ZERO
+import io.github.welel.fintracker.domain.CalculatorState
+
+private val keypadRows =
+    listOf(
+        listOf(CLEAR, NEGATE, PERCENT, DIVIDE),
+        listOf(SEVEN, EIGHT, NINE, MULTIPLY),
+        listOf(FOUR, FIVE, SIX, SUBTRACT),
+        listOf(ONE, TWO, THREE, ADD),
+        listOf(DECIMAL, ZERO, DELETE, EQUALS),
+    )
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CalculatorScreen(
+    state: CalculatorState,
+    onKey: (CalculatorKey) -> Unit,
+    onUseResult: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val result = state.result?.stripTrailingZeros()?.toPlainString()
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.calculator_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            painterResource(R.drawable.symbol_back),
+                            contentDescription = stringResource(R.string.back),
+                        )
+                    }
+                },
+            )
+        }
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            Column(
+                modifier =
+                    Modifier.align(Alignment.BottomCenter)
+                        .widthIn(max = 480.dp)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState(), reverseScrolling = true)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = state.expression.ifEmpty { stringResource(R.string.zero_amount) },
+                    modifier =
+                        Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true),
+                    style =
+                        if (state.evaluated) MaterialTheme.typography.titleMedium
+                        else MaterialTheme.typography.displaySmall,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                if (result != null) {
+                    Text(
+                        text = result,
+                        modifier =
+                            Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                .horizontalScroll(rememberScrollState(), reverseScrolling = true),
+                        style = MaterialTheme.typography.displaySmall,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                if (state.hasDivisionByZero) {
+                    Text(
+                        text = stringResource(R.string.calculator_division_by_zero),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                keypadRows.forEach { keys ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        keys.forEach { key ->
+                            val confirm = key == EQUALS && result != null
+                            FilledTonalButton(
+                                onClick = {
+                                    if (confirm) onUseResult(checkNotNull(result)) else onKey(key)
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                            ) {
+                                if (confirm) {
+                                    Icon(
+                                        painterResource(R.drawable.symbol_confirm),
+                                        contentDescription =
+                                            stringResource(R.string.calculator_use_result),
+                                    )
+                                } else {
+                                    CalculatorKeyLabel(key)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalculatorKeyLabel(key: CalculatorKey) {
+    if (key == DELETE) {
+        Icon(
+            painterResource(R.drawable.symbol_backspace),
+            contentDescription = stringResource(R.string.calculator_delete_digit),
+        )
+        return
+    }
+    val label =
+        when (key) {
+            CLEAR -> stringResource(R.string.calculator_clear)
+            NEGATE -> stringResource(R.string.calculator_negate)
+            PERCENT -> stringResource(R.string.calculator_percent)
+            DECIMAL -> stringResource(R.string.calculator_decimal)
+            EQUALS -> stringResource(R.string.calculator_equals)
+            else -> key.operator ?: checkNotNull(key.digit).toString()
+        }
+    Text(label, style = MaterialTheme.typography.headlineSmall)
+}

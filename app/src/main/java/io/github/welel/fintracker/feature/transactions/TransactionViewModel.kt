@@ -80,6 +80,8 @@ internal class TransactionViewModel(
         it.copy(amount = sanitizeTransactionAmount(amount))
     }
 
+    fun applyCalculatedAmount(amount: String) = changeDraft { it.copy(amount = amount) }
+
     fun selectAccount(id: String?) = changeDraft { it.copy(accountId = id) }
 
     fun selectCategory(category: CategoryEntity) {
