@@ -29,6 +29,7 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" \
             "emulator" "system-images;android-37.0;google_apis;x86_64"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
       - name: Clean debug build
         run: ./gradlew clean :app:assembleDebug
@@ -46,6 +47,7 @@ jobs:
             -no-snapshot -wipe-data -gpu swiftshader > emulator.log 2>&1 &
           timeout 180 adb wait-for-device
           timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          timeout 60 bash -c 'until adb shell cmd package path android | grep -q "^package:"; do sleep 2; done'
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
