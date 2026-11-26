@@ -38,4 +38,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.compose.ui.test.junit4)
+    // Espresso 3.7 uses a public InputManager API on Android 17.
+    androidTestImplementation(libs.androidx.test.espresso.core)
 }
