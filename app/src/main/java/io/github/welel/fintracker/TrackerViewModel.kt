@@ -44,7 +44,7 @@ internal class TrackerViewModel(
     private val savedState: SavedStateHandle,
 ) : AndroidViewModel(application) {
     private val database = TrackerDatabase.open(application)
-    private val repository = TrackerRepository(database)
+    val repository = TrackerRepository(database)
 
     private val mutableLaunchState = MutableStateFlow<LaunchState>(LaunchState.Loading)
     val launchState = mutableLaunchState.asStateFlow()
@@ -60,9 +60,6 @@ internal class TrackerViewModel(
             )
         )
     val setupState = mutableSetupState.asStateFlow()
-
-    val accounts = repository.accounts
-    val categories = repository.categories
 
     init {
         loadSetup()
@@ -120,6 +117,21 @@ internal class TrackerViewModel(
                 mutableSetupState.update { it.copy(error = BalanceError.SAVE_FAILED) }
             } finally {
                 mutableSetupState.update { it.copy(isSaving = false) }
+            }
+        }
+    }
+
+    fun markTransactionHintShown() {
+        val current = mutableLaunchState.value as? LaunchState.Ready ?: return
+        if (current.setup.transactionHintSeen) return
+        mutableLaunchState.value = LaunchState.Ready(current.setup.copy(transactionHintSeen = true))
+        viewModelScope.launch {
+            try {
+                repository.markTransactionHintSeen()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.e("TrackerViewModel", "Could not save transaction hint", error)
             }
         }
     }

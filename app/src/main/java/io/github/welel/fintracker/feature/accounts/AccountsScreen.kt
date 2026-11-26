@@ -66,7 +66,7 @@ internal fun AccountsScreen(accounts: List<AccountEntity>, padding: PaddingValue
                             stringResource(
                                 R.string.money_with_currency,
                                 formatMinorAmount(
-                                    account.openingBalanceMinor,
+                                    account.balanceMinor,
                                     Currency.valueOf(account.currencyCode),
                                 ),
                                 account.currencyCode,
