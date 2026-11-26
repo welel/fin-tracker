@@ -4,7 +4,7 @@
 
 ## Сборка и запуск
 
-Установите JDK 17 и Android SDK Command-line Tools. Укажите `JAVA_HOME` и `ANDROID_HOME`, добавьте `cmdline-tools/latest/bin`, `platform-tools` и `emulator` из SDK в `PATH`. Команды ниже рассчитаны на Linux. На Windows используйте `gradlew.bat`.
+Установите JDK 17 и Android SDK Command-line Tools 22.0. Укажите `JAVA_HOME` и `ANDROID_HOME`, добавьте `cmdline-tools/22.0/bin` (или путь установки версии 22.0), `platform-tools` и `emulator` из SDK в `PATH`. Команды ниже рассчитаны на Linux. На Windows используйте `gradlew.bat`.
 
 ```sh
 sdkmanager --licenses
