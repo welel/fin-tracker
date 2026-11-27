@@ -59,7 +59,7 @@ class TransactionsHistoryTest {
         waitForText("Transactions")
         val health = row("Main", "Health", "7 RUB", "Pharmacy")
         waitFor(health)
-        accountSelection("Main").assertIsDisplayed()
+        accountSelection("Total").assertIsDisplayed()
         compose.onNodeWithText("Expenses").assertIsSelected()
         compose.onNodeWithText("Week").assertIsSelected()
         compose.onNodeWithText(rangeLabel(weekStart, weekEnd)).assertIsDisplayed()
@@ -142,7 +142,7 @@ class TransactionsHistoryTest {
     fun backFromDetailsRestoresChangedAccountTabAndPeriod() = withLedger {
         selectWeekOnHome()
         openHistory()
-        val account = accountSelection("Main")
+        val account = accountSelection("Total")
         waitFor(account)
         account.performClick()
         compose.onNodeWithText("Reserve").performClick()
@@ -279,7 +279,7 @@ class TransactionsHistoryTest {
     }
 
     private fun assertTotal(amount: String, rowCategory: String? = null) {
-        compose.onNodeWithText("Total").assertIsDisplayed()
+        compose.onNode(hasText("Total") and !hasClickAction()).assertIsDisplayed()
         val amountMatcher = hasText(amount)
         val matcher =
             if (rowCategory == null) amountMatcher else amountMatcher and !hasText(rowCategory)

@@ -4,7 +4,7 @@ import java.math.BigInteger
 import java.time.LocalDate
 
 internal data class TransactionFilter(
-    val accountId: String,
+    val accountId: String?,
     val type: String,
     val range: DateRange,
     val categoryId: String? = null,
@@ -36,7 +36,7 @@ internal fun summarizeCategories(
     val amounts = mutableMapOf<String, BigInteger>()
     for (entry in entries) {
         if (
-            entry.accountId == filter.accountId &&
+            (filter.accountId == null || entry.accountId == filter.accountId) &&
                 entry.type == filter.type &&
                 entry.bookingDate in filter.range &&
                 (filter.categoryId == null || filter.categoryId == entry.categoryId)

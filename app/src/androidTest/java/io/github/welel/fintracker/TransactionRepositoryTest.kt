@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -264,11 +265,7 @@ class TransactionRepositoryTest {
         try {
             createVersionOneDatabase(name)
             seedVersionTwoDatabase(name)
-            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_2_3) { database ->
-                database.execSQL(
-                    "UPDATE room_master_table SET identity_hash = '91b63c0a00ea976fea0286902d5f8caf' WHERE id = 42"
-                )
-            }
+            seedVersionThreeDatabase(name)
 
             repeat(2) {
                 openMigratedDatabase(name).useDatabase { database ->
@@ -296,6 +293,52 @@ class TransactionRepositoryTest {
         }
     }
 
+    @Test
+    fun migratesVersionFourWithAnUnsetDefaultAndPreservesLedgerAcrossReopening() = runBlocking {
+        val name = "default-account-migration-test.db"
+        context.deleteDatabase(name)
+        try {
+            createVersionOneDatabase(name)
+            seedVersionTwoDatabase(name)
+            seedVersionThreeDatabase(name)
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_3_4) { database ->
+                database.execSQL(
+                    "UPDATE room_master_table SET identity_hash = 'e4e6c9a2d435e9c3c10991738e61efd4' WHERE id = 42"
+                )
+            }
+
+            val original =
+                openMigratedDatabase(name).useDatabase { database ->
+                    val repository = TrackerRepository(database, clock)
+                    val setup = checkNotNull(repository.getSetup())
+                    assertEquals("RUB", setup.currencyCode)
+                    assertTrue(setup.transactionHintSeen)
+                    assertTrue(setup.hasRecordedTransactions)
+                    assertNull(setup.defaultAccountId)
+                    assertEquals(300L, repository.accounts.first().single().balanceMinor)
+                    val transaction = repository.transactions.first().single()
+                    assertEquals("expense-1", transaction.id)
+                    assertEquals(MAIN_ACCOUNT_ID, transaction.accountId)
+                    assertEquals(700L, transaction.amountMinor)
+                    assertEquals(bookingDate.toEpochDay(), transaction.bookingEpochDay)
+                    assertEquals("Existing transaction", transaction.comment)
+                    repository.setDefaultAccount(MAIN_ACCOUNT_ID)
+                    transaction
+                }
+
+            openMigratedDatabase(name).useDatabase { database ->
+                val repository = TrackerRepository(database, clock)
+                assertEquals(MAIN_ACCOUNT_ID, repository.getSetup()?.defaultAccountId)
+                assertEquals(original, repository.transactions.first().single())
+                assertEquals(300L, repository.accounts.first().single().balanceMinor)
+                repository.setDefaultAccount(null)
+                assertNull(checkNotNull(repository.getSetup()).defaultAccountId)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
     private fun seedVersionTwoDatabase(name: String) =
         upgradeTestDatabase(name, TrackerDatabase.MIGRATION_1_2) { database ->
             database.execSQL("UPDATE setup SET transactionHintSeen = 1")
@@ -306,6 +349,13 @@ class TransactionRepositoryTest {
             )
             database.execSQL(
                 "UPDATE room_master_table SET identity_hash = 'c91f0d684cf9433932305f8f9b3147ea' WHERE id = 42"
+            )
+        }
+
+    private fun seedVersionThreeDatabase(name: String) =
+        upgradeTestDatabase(name, TrackerDatabase.MIGRATION_2_3) { database ->
+            database.execSQL(
+                "UPDATE room_master_table SET identity_hash = '91b63c0a00ea976fea0286902d5f8caf' WHERE id = 42"
             )
         }
 
@@ -387,6 +437,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_1_2,
                 TrackerDatabase.MIGRATION_2_3,
                 TrackerDatabase.MIGRATION_3_4,
+                TrackerDatabase.MIGRATION_4_5,
             )
             .build()
 

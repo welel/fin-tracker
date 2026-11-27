@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
+import java.math.BigInteger
 import java.time.Clock
 import java.time.LocalDate
 
@@ -22,6 +23,10 @@ internal data class AccountDetails(
     val excludeFromTotal: Boolean,
 )
 
+internal fun List<AccountEntity>.totalBalanceMinor(): BigInteger = sumOf {
+    it.balanceMinor.toBigInteger()
+}
+
 internal class TrackerRepository(
     private val database: TrackerDatabase,
     private val clock: Clock = Clock.systemUTC(),
@@ -31,10 +36,10 @@ internal class TrackerRepository(
     val accounts = dao.observeAccounts()
     val categories = dao.observeCategories()
     val transactions = dao.observeTransactions()
-    val homeLedger = dao.observeHomeLedger(MAIN_ACCOUNT_ID)
+    val homeLedger = dao.observeHomeLedger()
 
     fun observeTransactions(
-        accountId: String,
+        accountId: String?,
         type: String,
         categoryId: String?,
         range: DateRange?,
@@ -52,6 +57,15 @@ internal class TrackerRepository(
     suspend fun getTransaction(id: String) = dao.getTransaction(id)
 
     suspend fun getSetup(): SetupEntity? = dao.getSetup()
+
+    fun observeDefaultAccountId() = dao.observeDefaultAccountId()
+
+    suspend fun setDefaultAccount(id: String?) {
+        database.withTransaction {
+            require(id == null || dao.getAccount(id) != null)
+            dao.setDefaultAccount(id)
+        }
+    }
 
     suspend fun markTransactionHintSeen() = dao.markTransactionHintSeen()
 

@@ -15,8 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,11 +33,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -49,9 +45,11 @@ import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.TransactionEntity
+import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.formatMinorAmount
+import io.github.welel.fintracker.feature.accounts.LedgerAccountSelector
 import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
 import io.github.welel.fintracker.feature.categories.categoryIcon
 import io.github.welel.fintracker.feature.home.PeriodControls
@@ -66,14 +64,15 @@ private val bookingDateFormat = DateTimeFormatter.ofPattern("MMMM d, yyyy (EEE)"
 @Composable
 internal fun TransactionsScreen(
     account: AccountEntity?,
-    accounts: List<AccountEntity>,
+    accounts: List<AccountEntity>?,
+    currency: Currency,
     categories: Map<String, CategoryEntity>,
     categoryFilter: CategoryEntity?,
     transactions: List<TransactionEntity>?,
     selectedTab: Int,
     kind: PeriodKind,
     rangeLabel: String,
-    onAccountSelected: (String) -> Unit,
+    onAccountSelected: (String?) -> Unit,
     onTabSelected: (Int) -> Unit,
     onClearCategory: () -> Unit,
     onPeriodSelected: (PeriodKind) -> Unit,
@@ -81,7 +80,8 @@ internal fun TransactionsScreen(
     onDetails: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    val currency = account?.let { Currency.valueOf(it.currencyCode) }
+    val accountsById = remember(accounts) { accounts.orEmpty().associateBy { it.id } }
+    val balance = account?.balanceMinor?.toBigInteger() ?: accounts?.totalBalanceMinor()
     val days = remember(transactions) { transactions.orEmpty().groupBy { it.bookingEpochDay } }
     val total = remember(transactions) { transactions?.sumOf { it.amountMinor.toBigInteger() } }
 
@@ -95,7 +95,21 @@ internal fun TransactionsScreen(
                             stringResource(R.string.transactions_title),
                             modifier = Modifier.semantics { heading() },
                         )
-                        if (account != null) AccountSelector(account, accounts, onAccountSelected)
+                        if (accounts != null && balance != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                LedgerAccountSelector(
+                                    account,
+                                    accounts,
+                                    onAccountSelected,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Text(
+                                    transactionAmountLabel(balance, currency),
+                                    modifier = Modifier.padding(start = 8.dp, end = 16.dp),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                            }
+                        }
                     }
                 },
                 navigationIcon = { BackButton(onBack) },
@@ -129,12 +143,11 @@ internal fun TransactionsScreen(
                     )
                 }
             }
-            if (total != null && currency != null) {
+            if (total != null && accounts != null) {
                 item { TransactionTotal(total, currency) }
             }
             when {
-                transactions == null || account == null || currency == null ->
-                    item { TransactionLoading() }
+                transactions == null || accounts == null -> item { TransactionLoading() }
                 transactions.isEmpty() ->
                     item {
                         Text(
@@ -156,47 +169,20 @@ internal fun TransactionsScreen(
                             )
                         }
                         items(rows, key = { it.id }) { transaction ->
-                            categories[transaction.categoryId]?.let { category ->
-                                TransactionRow(transaction, account.name, category, currency) {
+                            val category = categories[transaction.categoryId]
+                            val rowAccount = accountsById[transaction.accountId]
+                            if (category != null && rowAccount != null) {
+                                TransactionRow(
+                                    transaction,
+                                    rowAccount.name,
+                                    category,
+                                    Currency.valueOf(rowAccount.currencyCode),
+                                ) {
                                     onDetails(transaction.id)
                                 }
                             }
                         }
                     }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AccountSelector(
-    account: AccountEntity,
-    accounts: List<AccountEntity>,
-    onAccountSelected: (String) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val selectAccount = stringResource(R.string.transaction_select_account)
-    Box {
-        TextButton(
-            onClick = { expanded = true },
-            modifier = Modifier.semantics { contentDescription = selectAccount },
-        ) {
-            Text(account.name, style = MaterialTheme.typography.titleSmall)
-            Icon(
-                painterResource(R.drawable.symbol_forward),
-                contentDescription = null,
-                modifier = Modifier.padding(start = 4.dp).size(16.dp).rotate(90f),
-            )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            accounts.forEach { item ->
-                DropdownMenuItem(
-                    text = { Text(item.name) },
-                    onClick = {
-                        expanded = false
-                        onAccountSelected(item.id)
-                    },
-                )
             }
         }
     }
