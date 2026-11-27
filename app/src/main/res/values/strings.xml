@@ -25,6 +25,10 @@
     <string name="home_title">Home</string>
     <string name="accounts_title">Accounts</string>
     <string name="categories_title">Categories</string>
+    <string name="settings_title">Settings</string>
+    <string name="personalization_title">Personalization</string>
+    <string name="default_account_title">Default account</string>
+    <string name="default_account_save_failed">Couldn’t save the default account. Try again.</string>
     <string name="open_menu">Open menu</string>
     <string name="total">Total</string>
     <string name="expenses">Expenses</string>

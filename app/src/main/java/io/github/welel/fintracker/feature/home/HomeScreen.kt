@@ -28,8 +28,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
@@ -40,13 +38,18 @@ import io.github.welel.fintracker.domain.CategoryTotal
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.formatMinorAmount
+import io.github.welel.fintracker.feature.accounts.LedgerAccountSelector
 import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
 import io.github.welel.fintracker.feature.categories.categoryIcon
 import java.math.BigInteger
 
 @Composable
 internal fun HomeScreen(
-    account: AccountEntity,
+    selectedAccount: AccountEntity?,
+    accounts: List<AccountEntity>,
+    balanceMinor: BigInteger,
+    currency: Currency,
+    onAccountSelected: (String?) -> Unit,
     summary: CategorySummary,
     categories: Map<String, CategoryEntity>,
     hasRecordedTransactions: Boolean,
@@ -61,10 +64,17 @@ internal fun HomeScreen(
     onCategory: (String) -> Unit,
     onTransactions: () -> Unit,
 ) {
-    val currency = Currency.valueOf(account.currencyCode)
     val items = summary.categories.map { total -> categories.getValue(total.categoryId) to total }
     Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-        HomeBalance(account.balanceMinor, currency, onMenu, onTransactions)
+        HomeBalance(
+            selectedAccount,
+            accounts,
+            balanceMinor,
+            currency,
+            onAccountSelected,
+            onMenu,
+            onTransactions,
+        )
         Column(
             modifier =
                 Modifier.fillMaxWidth()
@@ -122,8 +132,11 @@ internal fun HomeScreen(
 
 @Composable
 private fun HomeBalance(
-    balanceMinor: Long,
+    selectedAccount: AccountEntity?,
+    accounts: List<AccountEntity>,
+    balanceMinor: BigInteger,
     currency: Currency,
+    onAccountSelected: (String?) -> Unit,
     onMenu: () -> Unit,
     onTransactions: () -> Unit,
 ) {
@@ -146,13 +159,14 @@ private fun HomeBalance(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    stringResource(R.string.total),
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.labelLarge,
+                LedgerAccountSelector(
+                    selectedAccount,
+                    accounts,
+                    onAccountSelected,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
                 Text(
-                    moneyLabel(balanceMinor.toBigInteger(), currency),
+                    moneyLabel(balanceMinor, currency),
                     style = MaterialTheme.typography.headlineMedium,
                     textAlign = TextAlign.Center,
                 )

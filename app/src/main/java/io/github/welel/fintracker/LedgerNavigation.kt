@@ -65,6 +65,10 @@ import io.github.welel.fintracker.feature.accounts.AccountsRoute
 import io.github.welel.fintracker.feature.calculator.CalculatorScreen
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.home.HomeRoute
+import io.github.welel.fintracker.feature.settings.DefaultAccountPreference
+import io.github.welel.fintracker.feature.settings.DefaultAccountViewModel
+import io.github.welel.fintracker.feature.settings.SettingsLink
+import io.github.welel.fintracker.feature.settings.SettingsScreen
 import io.github.welel.fintracker.feature.transactions.TransactionFormMode
 import io.github.welel.fintracker.feature.transactions.TransactionScreen
 import io.github.welel.fintracker.feature.transactions.TransactionViewModel
@@ -78,16 +82,24 @@ private enum class LedgerDestination(val title: Int, val icon: Int) {
     HOME(R.string.home_title, R.drawable.symbol_home),
     ACCOUNTS(R.string.accounts_title, R.drawable.symbol_bills),
     CATEGORIES(R.string.categories_title, R.drawable.symbol_categories),
+    SETTINGS(R.string.settings_title, R.drawable.symbol_settings),
 }
 
+private const val PERSONALIZATION = "personalization"
+private const val ADD_TRANSACTION_SETTINGS = "add-transaction-settings"
 private const val ACCOUNT_FORM = "account-form"
 private const val ACCOUNT_ID = "accountId"
 private const val TRANSACTION_FORM = "transaction-form"
 private const val FORM_MODE = "mode"
 private const val FORM_VALUE = "value"
 
-private fun transactionFormRoute(mode: TransactionFormMode, value: String) =
-    "$TRANSACTION_FORM/${mode.name}/${Uri.encode(value)}"
+private fun transactionFormRoute(
+    mode: TransactionFormMode,
+    value: String,
+    accountId: String? = null,
+) =
+    "$TRANSACTION_FORM/${mode.name}/${Uri.encode(value)}" +
+        (accountId?.let { "?$ACCOUNT_ID=${Uri.encode(it)}" } ?: "")
 
 private val calculatorStateSaver =
     listSaver<CalculatorState, Any>(
@@ -101,6 +113,11 @@ internal fun LedgerNavigation(
     repository: TrackerRepository,
     onTransactionHintShown: () -> Unit,
 ) {
+    val defaultAccountModel: DefaultAccountViewModel =
+        viewModel(
+            factory = viewModelFactory { initializer { DefaultAccountViewModel(repository) } }
+        )
+    val currency = Currency.valueOf(setup.currencyCode)
     val navController = rememberNavController()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
@@ -146,9 +163,10 @@ internal fun LedgerNavigation(
                 HomeRoute(
                     repository = repository,
                     onMenu = openMenu,
-                    onAddTransaction = { type ->
+                    currency = currency,
+                    onAddTransaction = { type, accountId ->
                         navController.navigate(
-                            transactionFormRoute(TransactionFormMode.ADD, type)
+                            transactionFormRoute(TransactionFormMode.ADD, type, accountId)
                         ) {
                             launchSingleTop = true
                         }
@@ -163,6 +181,7 @@ internal fun LedgerNavigation(
             }
             transactionsDestination(
                 repository = repository,
+                currency = currency,
                 onDetails = { id ->
                     navController.navigate(transactionDetailsRoute(id)) { launchSingleTop = true }
                 },
@@ -185,7 +204,7 @@ internal fun LedgerNavigation(
             composable(LedgerDestination.ACCOUNTS.name) {
                 AccountsRoute(
                     repository = repository,
-                    currency = Currency.valueOf(setup.currencyCode),
+                    currency = currency,
                     onMenu = openMenu,
                     onAdd = { navController.navigate(ACCOUNT_FORM) { launchSingleTop = true } },
                     onEdit = { id ->
@@ -253,12 +272,44 @@ internal fun LedgerNavigation(
                     else CategoriesScreen(currentCategories, padding)
                 }
             }
+            composable(LedgerDestination.SETTINGS.name) {
+                LedgerPage(LedgerDestination.SETTINGS, openMenu) { padding ->
+                    Box(Modifier.padding(padding)) {
+                        SettingsLink(R.string.personalization_title) {
+                            navController.navigate(PERSONALIZATION) { launchSingleTop = true }
+                        }
+                    }
+                }
+            }
+            composable(PERSONALIZATION) {
+                SettingsScreen(
+                    R.string.personalization_title,
+                    onBack = { navController.popBackStack() },
+                ) {
+                    SettingsLink(R.string.transaction_title) {
+                        navController.navigate(ADD_TRANSACTION_SETTINGS) { launchSingleTop = true }
+                    }
+                }
+            }
+            composable(ADD_TRANSACTION_SETTINGS) {
+                SettingsScreen(
+                    R.string.transaction_title,
+                    onBack = { navController.popBackStack() },
+                ) {
+                    DefaultAccountPreference(defaultAccountModel)
+                }
+            }
             composable(
-                route = "$TRANSACTION_FORM/{$FORM_MODE}/{$FORM_VALUE}",
+                route = "$TRANSACTION_FORM/{$FORM_MODE}/{$FORM_VALUE}?$ACCOUNT_ID={$ACCOUNT_ID}",
                 arguments =
                     listOf(
                         navArgument(FORM_MODE) { type = NavType.StringType },
                         navArgument(FORM_VALUE) { type = NavType.StringType },
+                        navArgument(ACCOUNT_ID) {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
                     ),
             ) { transactionEntry ->
                 val arguments = requireNotNull(transactionEntry.arguments)
@@ -303,6 +354,7 @@ internal fun LedgerNavigation(
                                         createSavedStateHandle(),
                                         mode,
                                         initialType = source?.first?.type ?: value,
+                                        initialAccountId = arguments.getString(ACCOUNT_ID),
                                         source = source?.first,
                                         sourceCurrency = source?.second,
                                     )

@@ -46,9 +46,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.formatMinorAmount
-import java.math.BigInteger
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -177,10 +177,7 @@ private fun AccountsScreen(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val total =
-                    accounts.fold(BigInteger.ZERO) { sum, account ->
-                        sum + account.balanceMinor.toBigInteger()
-                    }
+                val total = accounts.totalBalanceMinor()
                 Text(stringResource(R.string.total), style = MaterialTheme.typography.labelLarge)
                 Text(
                     stringResource(

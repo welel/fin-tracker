@@ -3,6 +3,7 @@ package io.github.welel.fintracker
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -64,7 +65,11 @@ class HomeSummaryTest {
 
             compose.onNodeWithContentDescription("Transactions").performClick()
             waitForText("Transactions")
-            waitForText("Main")
+            compose.waitUntil(10_000L) {
+                compose
+                    .onNode(hasContentDescription("Select account") and hasText("Total"))
+                    .isDisplayed()
+            }
             compose.onNodeWithText("Expenses", ignoreCase = true).assertIsDisplayed()
             compose.onNodeWithText(rangeLabel(nextWeek)).assertIsDisplayed()
             compose.onNodeWithText("Health").assertDoesNotExist()

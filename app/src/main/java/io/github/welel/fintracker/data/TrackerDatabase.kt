@@ -26,6 +26,7 @@ internal data class SetupEntity(
     @PrimaryKey val id: Int = 1,
     @ColumnInfo(defaultValue = "0") val transactionHintSeen: Boolean = false,
     @ColumnInfo(defaultValue = "0") val hasRecordedTransactions: Boolean = false,
+    val defaultAccountId: String? = null,
 )
 
 @Entity(tableName = "accounts")
@@ -83,6 +84,7 @@ internal data class TransactionEntity(
 internal data class HomeLedger(
     @Embedded val account: AccountEntity,
     val hasRecordedTransactions: Boolean,
+    val defaultAccountId: String?,
     @Relation(parentColumn = "id", entityColumn = "accountId")
     val transactions: List<TransactionEntity>,
 )
@@ -90,6 +92,12 @@ internal data class HomeLedger(
 @Dao
 internal interface TrackerDao {
     @Query("SELECT * FROM setup WHERE id = 1") suspend fun getSetup(): SetupEntity?
+
+    @Query("SELECT defaultAccountId FROM setup WHERE id = 1")
+    fun observeDefaultAccountId(): Flow<String?>
+
+    @Query("UPDATE setup SET defaultAccountId = :id WHERE id = 1")
+    suspend fun setDefaultAccount(id: String?)
 
     @Insert suspend fun insertSetup(setup: SetupEntity)
 
@@ -133,7 +141,7 @@ internal interface TrackerDao {
     @Query(
         """
         SELECT * FROM transactions
-        WHERE accountId = :accountId AND type = :type
+        WHERE (:accountId IS NULL OR accountId = :accountId) AND type = :type
             AND (:categoryId IS NULL OR categoryId = :categoryId)
             AND (:startDay IS NULL OR bookingEpochDay >= :startDay)
             AND (:endDay IS NULL OR bookingEpochDay <= :endDay)
@@ -141,7 +149,7 @@ internal interface TrackerDao {
         """
     )
     fun observeTransactions(
-        accountId: String,
+        accountId: String?,
         type: String,
         categoryId: String?,
         startDay: Long?,
@@ -157,12 +165,13 @@ internal interface TrackerDao {
     @Transaction
     @Query(
         """
-        SELECT accounts.*, setup.hasRecordedTransactions
+        SELECT accounts.*, setup.hasRecordedTransactions, setup.defaultAccountId
         FROM accounts CROSS JOIN setup
-        WHERE accounts.id = :accountId AND setup.id = 1
+        WHERE setup.id = 1
+        ORDER BY accounts.position, accounts.id
     """
     )
-    fun observeHomeLedger(accountId: String): Flow<HomeLedger?>
+    fun observeHomeLedger(): Flow<List<HomeLedger>>
 
     @Query(
         "UPDATE setup SET hasRecordedTransactions = 1 WHERE id = 1 AND hasRecordedTransactions = 0"
@@ -182,7 +191,7 @@ internal interface TrackerDao {
 @Database(
     entities =
         [SetupEntity::class, AccountEntity::class, CategoryEntity::class, TransactionEntity::class],
-    version = 4,
+    version = 5,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -194,8 +203,15 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     TrackerDatabase::class.java,
                     "fin-tracker.db",
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
+
+        internal val MIGRATION_4_5 =
+            object : Migration(4, 5) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE setup ADD COLUMN defaultAccountId TEXT")
+                }
+            }
 
         internal val MIGRATION_3_4 =
             object : Migration(3, 4) {

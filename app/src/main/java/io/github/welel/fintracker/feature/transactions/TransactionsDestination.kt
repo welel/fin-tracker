@@ -26,6 +26,7 @@ import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.TransactionFilter
@@ -47,15 +48,22 @@ internal fun transactionsRoute(
     filter: TransactionFilter,
     kind: PeriodKind,
     anchor: LocalDate,
-): String =
-    "$TRANSACTIONS/${Uri.encode(filter.accountId)}/${filter.type}/${kind.name}/" +
-        "${anchor.toEpochDay()}/${filter.range.endInclusive.toEpochDay()}" +
-        (filter.categoryId?.let { "?$CATEGORY_ID=${Uri.encode(it)}" } ?: "")
+): String = buildString {
+    append("$TRANSACTIONS/${filter.type}/${kind.name}/")
+    append("${anchor.toEpochDay()}/${filter.range.endInclusive.toEpochDay()}")
+    val filters =
+        listOfNotNull(
+            filter.accountId?.let { "$ACCOUNT_ID=${Uri.encode(it)}" },
+            filter.categoryId?.let { "$CATEGORY_ID=${Uri.encode(it)}" },
+        )
+    if (filters.isNotEmpty()) append(filters.joinToString("&", prefix = "?"))
+}
 
 internal fun transactionDetailsRoute(id: String): String = "$DETAILS/${Uri.encode(id)}"
 
 internal fun NavGraphBuilder.transactionsDestination(
     repository: TrackerRepository,
+    currency: Currency,
     onDetails: (String) -> Unit,
     onEdit: (String) -> Unit,
     onCopy: (String) -> Unit,
@@ -63,11 +71,15 @@ internal fun NavGraphBuilder.transactionsDestination(
 ) {
     composable(
         route =
-            "$TRANSACTIONS/{$ACCOUNT_ID}/{$TYPE}/{$PERIOD_KIND}/" +
-                "{$ANCHOR_DAY}/{$END_DAY}?$CATEGORY_ID={$CATEGORY_ID}",
+            "$TRANSACTIONS/{$TYPE}/{$PERIOD_KIND}/" +
+                "{$ANCHOR_DAY}/{$END_DAY}?$ACCOUNT_ID={$ACCOUNT_ID}&$CATEGORY_ID={$CATEGORY_ID}",
         arguments =
             listOf(
-                navArgument(ACCOUNT_ID) { type = NavType.StringType },
+                navArgument(ACCOUNT_ID) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
                 navArgument(TYPE) { type = NavType.StringType },
                 navArgument(PERIOD_KIND) { type = NavType.StringType },
                 navArgument(ANCHOR_DAY) { type = NavType.LongType },
@@ -82,7 +94,8 @@ internal fun NavGraphBuilder.transactionsDestination(
         val arguments = requireNotNull(entry.arguments)
         TransactionsRoute(
             repository = repository,
-            initialAccountId = requireNotNull(arguments.getString(ACCOUNT_ID)),
+            currency = currency,
+            initialAccountId = arguments.getString(ACCOUNT_ID),
             initialType = requireNotNull(arguments.getString(TYPE)),
             initialKind = PeriodKind.valueOf(requireNotNull(arguments.getString(PERIOD_KIND))),
             initialAnchorDay = arguments.getLong(ANCHOR_DAY),
@@ -135,7 +148,8 @@ internal fun NavGraphBuilder.transactionsDestination(
 @Composable
 private fun TransactionsRoute(
     repository: TrackerRepository,
-    initialAccountId: String,
+    currency: Currency,
+    initialAccountId: String?,
     initialType: String,
     initialKind: PeriodKind,
     initialAnchorDay: Long,
@@ -159,21 +173,24 @@ private fun TransactionsRoute(
         if (kind == PeriodKind.CUSTOM) DateRange(anchor, LocalDate.ofEpochDay(customEndDay))
         else kind.rangeContaining(anchor, locale)
     val queryRange = range.takeUnless { allTime }
+    val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
+    val selectedAccount = accounts?.firstOrNull { it.id == accountId }
+    val selectedId = if (accounts == null) accountId else selectedAccount?.id
     val transactions =
-        key(accountId, type, categoryId, queryRange) {
+        key(selectedId, type, categoryId, queryRange) {
             val flow =
                 remember(repository) {
-                    repository.observeTransactions(accountId, type, categoryId, queryRange)
+                    repository.observeTransactions(selectedId, type, categoryId, queryRange)
                 }
             val rows by flow.collectAsStateWithLifecycle(initialValue = null)
             rows
         }
-    val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
     val categories by repository.categories.collectAsStateWithLifecycle(initialValue = emptyList())
     val categoriesById = remember(categories) { categories.associateBy { it.id } }
 
     TransactionsScreen(
-        account = accounts.firstOrNull { it.id == accountId },
+        account = selectedAccount,
+        currency = currency,
         accounts = accounts,
         categories = categoriesById,
         categoryFilter = categoriesById[categoryId],

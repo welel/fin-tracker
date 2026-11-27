@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.CategoryEntity
-import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.domain.Currency
@@ -37,7 +36,7 @@ internal enum class TransactionFormMode(val title: Int, val submit: Int) {
 internal data class TransactionUiState(
     val type: String,
     val bookingDate: LocalDate,
-    val accountId: String? = MAIN_ACCOUNT_ID,
+    val accountId: String? = null,
     val amount: String = "",
     val categoryId: String? = null,
     val comment: String = "",
@@ -52,6 +51,7 @@ internal class TransactionViewModel(
     private val savedState: SavedStateHandle,
     val mode: TransactionFormMode,
     initialType: String,
+    initialAccountId: String?,
     source: TransactionEntity? = null,
     sourceCurrency: Currency? = null,
     clock: Clock = Clock.systemUTC(),
@@ -68,7 +68,11 @@ internal class TransactionViewModel(
             ?: today.also { savedState["initialDate"] = it.toEpochDay() }
     private val initial =
         if (source == null) {
-            TransactionUiState(type = initialType, bookingDate = initialDate)
+            TransactionUiState(
+                type = initialType,
+                bookingDate = initialDate,
+                accountId = initialAccountId,
+            )
         } else {
             TransactionUiState(
                 type = source.type,

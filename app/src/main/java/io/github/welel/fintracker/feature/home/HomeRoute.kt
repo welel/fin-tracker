@@ -13,6 +13,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.totalBalanceMinor
+import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.SummaryEntry
@@ -27,7 +29,8 @@ import java.time.ZoneId
 internal fun HomeRoute(
     repository: TrackerRepository,
     onMenu: () -> Unit,
-    onAddTransaction: (String) -> Unit,
+    currency: Currency,
+    onAddTransaction: (String, String?) -> Unit,
     onTransactions: (TransactionFilter, PeriodKind, LocalDate) -> Unit,
     loading: @Composable () -> Unit,
     clock: Clock = Clock.systemUTC(),
@@ -42,6 +45,15 @@ internal fun HomeRoute(
         return
     }
 
+    val accounts = remember(home) { home.map { it.account } }
+    var accountId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedAccount = accounts.firstOrNull { it.id == accountId }
+    val defaultAccountId = home.firstOrNull()?.defaultAccountId
+    val initialFormAccount =
+        selectedAccount
+            ?: accounts.firstOrNull { it.id == defaultAccountId }
+            ?: accounts.singleOrNull()
+    val balanceMinor = selectedAccount?.balanceMinor?.toBigInteger() ?: accounts.totalBalanceMinor()
     val today = currentDate(clock, zone)
     val locale = LocalConfiguration.current.locales[0]
     var kind by rememberSaveable { mutableStateOf(PeriodKind.WEEK) }
@@ -54,27 +66,33 @@ internal fun HomeRoute(
         if (kind == PeriodKind.CUSTOM) DateRange(anchor, LocalDate.ofEpochDay(customEndDay))
         else kind.rangeContaining(anchor, locale)
     val filter =
-        TransactionFilter(home.account.id, if (selectedTab == 0) EXPENSE else INCOME, range)
+        TransactionFilter(selectedAccount?.id, if (selectedTab == 0) EXPENSE else INCOME, range)
     val entries =
-        remember(home.transactions) {
-            home.transactions.map {
-                SummaryEntry(
-                    it.accountId,
-                    it.type,
-                    it.categoryId,
-                    it.amountMinor,
-                    LocalDate.ofEpochDay(it.bookingEpochDay),
-                )
-            }
+        remember(home) {
+            home
+                .flatMap { it.transactions }
+                .map {
+                    SummaryEntry(
+                        it.accountId,
+                        it.type,
+                        it.categoryId,
+                        it.amountMinor,
+                        LocalDate.ofEpochDay(it.bookingEpochDay),
+                    )
+                }
         }
     val summary = remember(entries, filter) { summarizeCategories(entries, filter) }
     val categoriesById = remember(metadata) { metadata.associateBy { it.id } }
 
     HomeScreen(
-        account = home.account,
+        selectedAccount = selectedAccount,
+        accounts = accounts,
+        balanceMinor = balanceMinor,
+        currency = currency,
+        onAccountSelected = { accountId = it },
         summary = summary,
         categories = categoriesById,
-        hasRecordedTransactions = home.hasRecordedTransactions,
+        hasRecordedTransactions = home.any { it.hasRecordedTransactions },
         selectedTab = selectedTab,
         kind = kind,
         rangeLabel = range.displayLabel(today.year),
@@ -88,7 +106,7 @@ internal fun HomeRoute(
             anchorDay = adjacent.start.toEpochDay()
             if (kind == PeriodKind.CUSTOM) customEndDay = adjacent.endInclusive.toEpochDay()
         },
-        onAddTransaction = { onAddTransaction(filter.type) },
+        onAddTransaction = { onAddTransaction(filter.type, initialFormAccount?.id) },
         onCategory = { onTransactions(filter.copy(categoryId = it), kind, anchor) },
         onTransactions = { onTransactions(filter, kind, anchor) },
     )
