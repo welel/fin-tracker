@@ -28,7 +28,7 @@ internal fun HomeRoute(
     repository: TrackerRepository,
     onMenu: () -> Unit,
     onAddTransaction: (String) -> Unit,
-    onTransactions: (TransactionFilter) -> Unit,
+    onTransactions: (TransactionFilter, PeriodKind, LocalDate) -> Unit,
     loading: @Composable () -> Unit,
     clock: Clock = Clock.systemUTC(),
     zone: ZoneId = ZoneId.systemDefault(),
@@ -89,8 +89,8 @@ internal fun HomeRoute(
             if (kind == PeriodKind.CUSTOM) customEndDay = adjacent.endInclusive.toEpochDay()
         },
         onAddTransaction = { onAddTransaction(filter.type) },
-        onCategory = { onTransactions(filter.copy(categoryId = it)) },
-        onTransactions = { onTransactions(filter) },
+        onCategory = { onTransactions(filter.copy(categoryId = it), kind, anchor) },
+        onTransactions = { onTransactions(filter, kind, anchor) },
     )
 
     if (showCustomPeriod) {

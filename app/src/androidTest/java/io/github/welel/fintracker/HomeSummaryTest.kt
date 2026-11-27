@@ -76,10 +76,11 @@ class HomeSummaryTest {
             compose.onNodeWithText("Health").performScrollTo().performClick()
 
             waitForText("Transactions")
-            waitForText("Main")
             compose.onNodeWithText("Expenses", ignoreCase = true).assertIsDisplayed()
             compose.onNodeWithText(rangeLabel(week)).assertIsDisplayed()
-            waitForText("Health")
+            compose.waitUntil(10_000L) {
+                compose.onNode(hasText("Health") and hasText("7 RUB")).isDisplayed()
+            }
             compose.onNodeWithText("Leisure").assertDoesNotExist()
 
             pressBack()
@@ -127,12 +128,13 @@ class HomeSummaryTest {
 
             compose.onNodeWithContentDescription("Transactions").performClick()
             waitForText("Transactions")
-            waitForText("Main")
             compose.onNodeWithText("Income", ignoreCase = true).assertIsDisplayed()
             compose
                 .onNodeWithText(rangeLabel(DateRange(week.start, week.start)))
                 .assertIsDisplayed()
-            compose.onNodeWithText("Paycheck").assertDoesNotExist()
+            compose.waitUntil(10_000L) {
+                compose.onNode(hasText("Paycheck") and hasText("20 RUB")).isDisplayed()
+            }
         }
 
     @Test
