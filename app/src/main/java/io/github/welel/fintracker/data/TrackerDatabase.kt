@@ -4,14 +4,17 @@ import android.content.Context
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Relation
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +24,7 @@ internal data class SetupEntity(
     val currencyCode: String,
     @PrimaryKey val id: Int = 1,
     @ColumnInfo(defaultValue = "0") val transactionHintSeen: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val hasRecordedTransactions: Boolean = false,
 )
 
 @Entity(tableName = "accounts")
@@ -70,6 +74,13 @@ internal data class TransactionEntity(
     val comment: String,
 )
 
+internal data class HomeLedger(
+    @Embedded val account: AccountEntity,
+    val hasRecordedTransactions: Boolean,
+    @Relation(parentColumn = "id", entityColumn = "accountId")
+    val transactions: List<TransactionEntity>,
+)
+
 @Dao
 internal interface TrackerDao {
     @Query("SELECT * FROM setup WHERE id = 1") suspend fun getSetup(): SetupEntity?
@@ -102,7 +113,20 @@ internal interface TrackerDao {
     )
     fun observeTransactions(): Flow<List<TransactionEntity>>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM transactions)") fun observeHasTransactions(): Flow<Boolean>
+    @Transaction
+    @Query(
+        """
+        SELECT accounts.*, setup.hasRecordedTransactions
+        FROM accounts CROSS JOIN setup
+        WHERE accounts.id = :accountId AND setup.id = 1
+    """
+    )
+    fun observeHomeLedger(accountId: String): Flow<HomeLedger?>
+
+    @Query(
+        "UPDATE setup SET hasRecordedTransactions = 1 WHERE id = 1 AND hasRecordedTransactions = 0"
+    )
+    suspend fun markRecordedTransactions()
 
     @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE id = :id)")
     suspend fun hasTransaction(id: String): Boolean
@@ -113,7 +137,7 @@ internal interface TrackerDao {
 @Database(
     entities =
         [SetupEntity::class, AccountEntity::class, CategoryEntity::class, TransactionEntity::class],
-    version = 2,
+    version = 3,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -125,8 +149,20 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     TrackerDatabase::class.java,
                     "fin-tracker.db",
                 )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
+
+        internal val MIGRATION_2_3 =
+            object : Migration(2, 3) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN hasRecordedTransactions INTEGER NOT NULL DEFAULT 0"
+                    )
+                    db.execSQL(
+                        "UPDATE setup SET hasRecordedTransactions = EXISTS(SELECT 1 FROM transactions)"
+                    )
+                }
+            }
 
         internal val MIGRATION_1_2 =
             object : Migration(1, 2) {

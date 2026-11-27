@@ -12,6 +12,7 @@ import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
 import io.github.welel.fintracker.domain.TransactionError
 import io.github.welel.fintracker.domain.TransactionValidation
+import io.github.welel.fintracker.domain.currentDate
 import io.github.welel.fintracker.domain.sanitizeTransactionAmount
 import io.github.welel.fintracker.domain.validateTransaction
 import java.time.Clock
@@ -47,7 +48,7 @@ internal class TransactionViewModel(
 ) : ViewModel() {
     private val id =
         savedState.get<String>("id") ?: UUID.randomUUID().toString().also { savedState["id"] = it }
-    val today: LocalDate = LocalDate.ofInstant(clock.instant(), zone)
+    val today: LocalDate = currentDate(clock, zone)
     private val initialDate =
         savedState.get<Long>("initialDate")?.let(LocalDate::ofEpochDay)
             ?: today.also { savedState["initialDate"] = it.toEpochDay() }

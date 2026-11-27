@@ -1,6 +1,7 @@
 package io.github.welel.fintracker.domain
 
 import java.math.BigDecimal
+import java.math.BigInteger
 import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
@@ -36,9 +37,12 @@ internal fun parseOpeningBalance(text: String, currency: Currency): Long? {
 }
 
 internal fun formatMinorAmount(amountMinor: Long, currency: Currency): String =
+    formatMinorAmount(amountMinor.toBigInteger(), currency)
+
+internal fun formatMinorAmount(amountMinor: BigInteger, currency: Currency): String =
     NumberFormat.getNumberInstance(Locale.US)
         .apply {
             maximumFractionDigits = currency.minorDigits
             roundingMode = RoundingMode.UNNECESSARY
         }
-        .format(BigDecimal.valueOf(amountMinor, currency.minorDigits))
+        .format(BigDecimal(amountMinor, currency.minorDigits))

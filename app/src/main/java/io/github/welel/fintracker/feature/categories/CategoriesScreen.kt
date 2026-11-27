@@ -112,7 +112,7 @@ internal fun CategoryItem(
     }
 }
 
-private fun categoryIcon(key: String): Int =
+internal fun categoryIcon(key: String): Int =
     when (key) {
         "health" -> R.drawable.symbol_health
         "leisure" -> R.drawable.symbol_leisure

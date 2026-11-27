@@ -1,0 +1,217 @@
+package io.github.welel.fintracker
+
+import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.room.withTransaction
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.welel.fintracker.data.EXPENSE
+import io.github.welel.fintracker.data.INCOME
+import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
+import io.github.welel.fintracker.data.TrackerDatabase
+import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.DateRange
+import io.github.welel.fintracker.domain.PeriodKind
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class HomeSummaryTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val today = LocalDate.now()
+    private val locale = context.resources.configuration.locales[0]
+    private val week = PeriodKind.WEEK.rangeContaining(today, locale)
+
+    @Test
+    fun weeklyTurnoverAndCategoryLinksPreserveTheSelectedPeriod() =
+        withMainAccount(
+            seed = {
+                record("expense-leisure", EXPENSE, 300, week.endInclusive)
+                record("expense-health", EXPENSE, 700, week.start)
+            }
+        ) {
+            waitForText("90 RUB")
+            waitForText("10 RUB")
+            assertCategory("Health", "70%", "7 RUB")
+            assertCategory("Leisure", "30%", "3 RUB")
+
+            compose.onNodeWithContentDescription("Next period").performScrollTo().performClick()
+            val nextWeek = PeriodKind.WEEK.rangeContaining(week.endInclusive.plusDays(1), locale)
+            waitForText(rangeLabel(nextWeek))
+            compose.onNodeWithText("90 RUB").assertIsDisplayed()
+            waitForText("There were no expenses in this week")
+            compose.onNodeWithText("Health").assertDoesNotExist()
+
+            compose.onNodeWithContentDescription("Transactions").performClick()
+            waitForText("Transactions")
+            waitForText("Main")
+            compose.onNodeWithText("Expenses", ignoreCase = true).assertIsDisplayed()
+            compose.onNodeWithText(rangeLabel(nextWeek)).assertIsDisplayed()
+            compose.onNodeWithText("Health").assertDoesNotExist()
+
+            pressBack()
+            waitForText("90 RUB")
+            compose.onNodeWithText(rangeLabel(nextWeek)).assertIsDisplayed()
+            compose.onNodeWithContentDescription("Previous period").performClick()
+            compose.onNodeWithText("Health").performScrollTo().performClick()
+
+            waitForText("Transactions")
+            waitForText("Main")
+            compose.onNodeWithText("Expenses", ignoreCase = true).assertIsDisplayed()
+            compose.onNodeWithText(rangeLabel(week)).assertIsDisplayed()
+            waitForText("Health")
+            compose.onNodeWithText("Leisure").assertDoesNotExist()
+
+            pressBack()
+            compose.waitUntil(10_000L) {
+                compose.onNodeWithContentDescription("Open menu").isDisplayed()
+            }
+            compose.onNodeWithText(rangeLabel(week)).performScrollTo().assertIsDisplayed()
+        }
+
+    @Test
+    fun periodCancelKeepsWeekAndApplyingOneDayFiltersBothTypes() =
+        withMainAccount(
+            seed = {
+                record("expense-health", EXPENSE, 700, week.start)
+                record("expense-leisure", EXPENSE, 300, week.endInclusive)
+                record("income-paycheck", INCOME, 2_000, week.start)
+            }
+        ) {
+            waitForText("110 RUB")
+            waitForText("10 RUB")
+            compose.onNodeWithText("Period").performClick()
+            waitForText("Select Period")
+            setDate("End date", week.start)
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText(rangeLabel(week)).assertIsDisplayed()
+            compose.onNodeWithText("Week").assertIsSelected()
+
+            compose.onNodeWithText("Period").performClick()
+            waitForText("Select Period")
+            setDate("End date", week.start)
+            compose.onNodeWithText("OK").performClick()
+            compose.onNodeWithText("Period").assertIsSelected()
+            compose
+                .onNodeWithText(rangeLabel(DateRange(week.start, week.start)))
+                .assertIsDisplayed()
+            compose.onNodeWithText("Leisure").assertDoesNotExist()
+            compose.onNodeWithText("Health").performScrollTo().assertIsDisplayed()
+
+            compose.onNodeWithText("Income", ignoreCase = true).performScrollTo().performClick()
+            compose.onNodeWithText("Income", ignoreCase = true).assertIsSelected()
+            compose.onNodeWithText("Period").assertIsSelected()
+            compose.onNodeWithText("Health").assertDoesNotExist()
+            assertCategory("Paycheck", "100%", "20 RUB")
+            compose.onNodeWithText("110 RUB").assertIsDisplayed()
+
+            compose.onNodeWithContentDescription("Transactions").performClick()
+            waitForText("Transactions")
+            waitForText("Main")
+            compose.onNodeWithText("Income", ignoreCase = true).assertIsDisplayed()
+            compose
+                .onNodeWithText(rangeLabel(DateRange(week.start, week.start)))
+                .assertIsDisplayed()
+            compose.onNodeWithText("Paycheck").assertDoesNotExist()
+        }
+
+    @Test
+    fun showsAnEmptyWeekAfterTheLastTransactionWasRemoved() =
+        withMainAccount(
+            seed = { database ->
+                record("expense-health", EXPENSE, 700, week.start)
+                database.withTransaction {
+                    database.openHelper.writableDatabase.execSQL("DELETE FROM transactions")
+                    database.trackerDao().updateBalance(MAIN_ACCOUNT_ID, 10_000L)
+                }
+            }
+        ) {
+            waitForText("There were no expenses in this week")
+            compose.onNodeWithText("100 RUB").assertIsDisplayed()
+            compose
+                .onNodeWithText("Start adding transactions to see the statistics")
+                .assertDoesNotExist()
+            compose.onNodeWithText("Health").assertDoesNotExist()
+        }
+
+    private fun withMainAccount(
+        seed: suspend TrackerRepository.(TrackerDatabase) -> Unit,
+        test: () -> Unit,
+    ) {
+        var testOwnsDatabase = false
+        try {
+            runBlocking {
+                TrackerDatabase.open(context).useDatabase {
+                    val repository = TrackerRepository(it)
+                    check(repository.getSetup() == null) {
+                        "Run Home summary UI tests on an uninitialized test installation."
+                    }
+                    testOwnsDatabase = true
+                    repository.initialize(Currency.RUB, 10_000L)
+                    repository.seed(it)
+                }
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { test() }
+        } finally {
+            if (testOwnsDatabase) context.deleteDatabase("fin-tracker.db")
+        }
+    }
+
+    private suspend fun TrackerRepository.record(
+        categoryId: String,
+        type: String,
+        amountMinor: Long,
+        date: LocalDate,
+    ) = addTransaction(categoryId, type, MAIN_ACCOUNT_ID, categoryId, amountMinor, date, "")
+
+    private fun assertCategory(name: String, percentage: String, amount: String) {
+        compose
+            .onNode(hasText(name) and hasText(percentage) and hasText(amount))
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    private fun setDate(field: String, date: LocalDate) {
+        compose.onNodeWithText(field, substring = true).performClick()
+        compose.onNodeWithContentDescription("Switch to text input mode").performClick()
+        val dateFormat = DateTimeFormatter.ofPattern("MMddyyyy", Locale.US)
+        compose.onNode(hasSetTextAction()).performTextReplacement(date.format(dateFormat))
+        compose.onNodeWithText("OK").performClick()
+        waitForText("Select Period")
+    }
+
+    private fun rangeLabel(range: DateRange): String {
+        val pattern =
+            if (range.start.year == today.year && range.endInclusive.year == today.year) "MMM d"
+            else "MMM d, yyyy"
+        val dateFormat = DateTimeFormatter.ofPattern(pattern, Locale.US)
+        if (range.start == range.endInclusive) return range.start.format(dateFormat)
+        return "${range.start.format(dateFormat)} – ${range.endInclusive.format(dateFormat)}"
+    }
+
+    private fun pressBack() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+
+    private fun waitForText(text: String) {
+        compose.waitUntil(10_000L) { compose.onNodeWithText(text).isDisplayed() }
+    }
+}
