@@ -1,0 +1,256 @@
+package io.github.welel.fintracker
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.welel.fintracker.data.EXPENSE
+import io.github.welel.fintracker.data.INCOME
+import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
+import io.github.welel.fintracker.data.TrackerDatabase
+import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.Currency
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AccountsTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun accountRequiresNameIconAndColorAndDefaultsToZero() {
+        initializeMain()
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                openAccounts()
+                openAddAccount()
+
+                text("Add").performClick()
+                text("Enter account name").assertExists()
+                fillField("Account name", "Zero account")
+                text("Add").performClick()
+                text("Select account icon").assertExists()
+                select("Bills")
+                text("Add").performClick()
+                text("Select account color").assertExists()
+                select("Blue")
+                select("Select currency")
+                compose
+                    .onNode(hasText("RUB") and hasClickAction() and hasAnyAncestor(isDialog()))
+                    .performClick()
+                text("Add").performClick()
+
+                waitForText("Zero account")
+                row("Zero account", "0 RUB").assertIsDisplayed()
+            }
+            withRepository { repository ->
+                val account = repository.accounts.first().single { it.name == "Zero account" }
+                assertEquals(0L, account.openingBalanceMinor)
+                assertEquals(0L, account.balanceMinor)
+                assertEquals("RUB", account.currencyCode)
+                assertEquals("", account.note)
+            }
+        } finally {
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
+    @Test
+    fun createsEditsAndReordersAccountsAcrossLaunches() {
+        // An external run can force-stop the app between these phases. The regular suite
+        // exercises the same workflow with a fresh Activity, ViewModel and Room connection.
+        val phase = InstrumentationRegistry.getArguments().getString("accountsRestart")
+        require(phase == null || phase == "prepare" || phase == "verify")
+        if (phase != "verify") initializeMain()
+        try {
+            if (phase != "verify") createAndEditAccounts()
+            if (phase != "prepare") verifyPersistedAccounts()
+        } finally {
+            if (phase != "prepare") context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
+    private fun createAndEditAccounts() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openAccounts()
+            addAccount("A", "10000")
+            addAccount("B", "500")
+            assertRows("B")
+            recordTransactionsOnB()
+
+            row("B", "500 RUB").performClick()
+            waitForText("Edit account")
+            fillField("Account name", "Savings")
+            select("More icons")
+            option("Cafe").performClick()
+            option("Cafe").assertIsSelected()
+            field("Account name").assertTextContains("Savings")
+            select("More colors")
+            option("Purple").performClick()
+            option("Purple").assertIsSelected()
+            fillField("Note", ACCOUNT_NOTE)
+            text("Do not include in total balance").performScrollTo().performClick()
+            text("Save").performClick()
+            assertRows("Savings")
+
+            row("Savings", "500 RUB").performTouchInput { longClick() }
+            text("Reorganize").performClick()
+            description("Move Savings up").performClick()
+            text("Save").performClick()
+            assertRows("Savings")
+            assertOrder()
+        }
+    }
+
+    private fun verifyPersistedAccounts() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openAccounts()
+            assertRows("Savings")
+            text("B").assertDoesNotExist()
+            assertOrder()
+
+            row("Savings", "500 RUB").performClick()
+            waitForText("Edit account")
+            field("Opening balance").performScrollTo().assertTextContains("500")
+            field("Account name").performScrollTo().assertTextContains("Savings")
+            text("Do not include in total balance").performScrollTo().assertIsOn()
+            field("Note").performScrollTo().assertTextContains(ACCOUNT_NOTE)
+
+            option("Cafe").performScrollTo().assertIsSelected()
+            option("Purple").performScrollTo().assertIsSelected()
+        }
+
+        withRepository { repository ->
+            val accounts = repository.accounts.first()
+            assertEquals(listOf("Main", "Savings", "A"), accounts.map { it.name })
+            val savings = accounts.single { it.name == "Savings" }
+            assertEquals("RUB", savings.currencyCode)
+            assertTrue(savings.excludeFromTotal)
+            assertEquals("cafe", savings.iconKey)
+            assertEquals(0xFF694DC0L, savings.colorArgb)
+            assertEquals(50_000L, savings.openingBalanceMinor)
+            assertEquals(50_000L, savings.balanceMinor)
+
+            val transactions = repository.transactions.first()
+            assertEquals(
+                setOf("linked-income", "linked-expense"),
+                transactions.map { it.id }.toSet(),
+            )
+            assertEquals(setOf(savings.id), transactions.map { it.accountId }.toSet())
+        }
+    }
+
+    private fun recordTransactionsOnB() = withRepository { repository ->
+        assertTrue(repository.transactions.first().isEmpty())
+        val id = repository.accounts.first().single { it.name == "B" }.id
+        val date = LocalDate.now()
+        repository.addTransaction("linked-income", INCOME, id, "income-paycheck", 100L, date, "")
+        repository.addTransaction("linked-expense", EXPENSE, id, "expense-health", 100L, date, "")
+    }
+
+    private fun assertRows(secondAccount: String) {
+        waitForText("10,500 RUB")
+        waitForText(secondAccount)
+        text("Total").assertIsDisplayed()
+        row("Main", "0 RUB").assertIsDisplayed()
+        row("A", "10,000 RUB").assertIsDisplayed()
+        row(secondAccount, "500 RUB").assertIsDisplayed()
+    }
+
+    private fun assertOrder() {
+        compose.waitUntil(10_000L) {
+            val main = row("Main", "0 RUB")
+            val savings = row("Savings", "500 RUB")
+            val a = row("A", "10,000 RUB")
+            if (listOf(main, savings, a).any { !it.isDisplayed() }) return@waitUntil false
+            val (mainTop, savingsTop, aTop) =
+                listOf(main, savings, a).map { it.fetchSemanticsNode().boundsInRoot.top }
+            mainTop < savingsTop && savingsTop < aTop
+        }
+    }
+
+    private fun addAccount(name: String, amount: String) {
+        openAddAccount()
+        fillField("Opening balance", amount)
+        fillField("Account name", name)
+        select("Gift")
+        select("Blue")
+        text("Add").performClick()
+        waitForText(name)
+    }
+
+    private fun openAccounts() {
+        compose.waitUntil(10_000L) { description("Open menu").isDisplayed() }
+        description("Open menu").performClick()
+        text("Accounts").performClick()
+        waitForText("Main")
+    }
+
+    private fun openAddAccount() {
+        description("Add account").performClick()
+        waitForText("Add account")
+    }
+
+    private fun initializeMain() = withRepository { repository ->
+        check(repository.getSetup() == null) {
+            "Run account UI tests on an uninitialized test installation."
+        }
+        repository.initialize(Currency.RUB, 0L)
+        assertEquals(MAIN_ACCOUNT_ID, repository.accounts.first().single().id)
+    }
+
+    private fun <T> withRepository(action: suspend (TrackerRepository) -> T): T = runBlocking {
+        TrackerDatabase.open(context).useDatabase { action(TrackerRepository(it)) }
+    }
+
+    private fun row(name: String, balance: String) =
+        compose.onNode(hasClickAction() and hasText(name) and hasText(balance))
+
+    private fun option(label: String) =
+        compose.onNode(hasClickAction() and (hasContentDescription(label) or hasText(label)))
+
+    private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label))
+
+    private fun select(label: String) = option(label).performScrollTo().performClick()
+
+    private fun fillField(label: String, value: String) =
+        field(label).performScrollTo().performTextReplacement(value)
+
+    private fun text(label: String) = compose.onNodeWithText(label)
+
+    private fun description(label: String) = compose.onNodeWithContentDescription(label)
+
+    private fun waitForText(label: String) =
+        compose.waitUntil(10_000L) { text(label).isDisplayed() }
+
+    private companion object {
+        const val DATABASE_NAME = "fin-tracker.db"
+        const val ACCOUNT_NOTE = "Emergency fund"
+    }
+}

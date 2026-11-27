@@ -8,8 +8,19 @@ import java.time.Clock
 import java.time.LocalDate
 
 internal const val MAIN_ACCOUNT_ID = "main"
+internal const val DEFAULT_ACCOUNT_ICON = "bills"
+internal const val DEFAULT_ACCOUNT_COLOR = 0xFF658D79L
 internal const val EXPENSE = "expense"
 internal const val INCOME = "income"
+
+internal data class AccountDetails(
+    val name: String,
+    val openingBalanceMinor: Long,
+    val iconKey: String,
+    val colorArgb: Long,
+    val note: String,
+    val excludeFromTotal: Boolean,
+)
 
 internal class TrackerRepository(
     private val database: TrackerDatabase,
@@ -43,6 +54,55 @@ internal class TrackerRepository(
     suspend fun getSetup(): SetupEntity? = dao.getSetup()
 
     suspend fun markTransactionHintSeen() = dao.markTransactionHintSeen()
+
+    suspend fun getAccount(id: String) = dao.getAccount(id)
+
+    suspend fun saveAccount(id: String, isNew: Boolean, details: AccountDetails) {
+        require(details.name.isNotBlank())
+        require(details.iconKey.isNotBlank())
+        database.withTransaction {
+            val existing = dao.getAccount(id)
+            if (isNew && existing != null) return@withTransaction
+            val account =
+                if (isNew) {
+                    val main = checkNotNull(dao.getAccount(MAIN_ACCOUNT_ID))
+                    AccountEntity(
+                        id = id,
+                        name = details.name,
+                        currencyCode = main.currencyCode,
+                        openingBalanceMinor = details.openingBalanceMinor,
+                        position = Math.incrementExact(dao.getLastAccountPosition() ?: -1),
+                    )
+                } else {
+                    checkNotNull(existing)
+                }
+            val balance =
+                account.balanceMinor
+                    .toBigInteger()
+                    .subtract(account.openingBalanceMinor.toBigInteger())
+                    .add(details.openingBalanceMinor.toBigInteger())
+                    .longValueExact()
+            val updated =
+                account.copy(
+                    name = details.name,
+                    openingBalanceMinor = details.openingBalanceMinor,
+                    balanceMinor = balance,
+                    iconKey = details.iconKey,
+                    colorArgb = details.colorArgb,
+                    note = details.note,
+                    excludeFromTotal = details.excludeFromTotal,
+                )
+            if (isNew) dao.insertAccount(updated) else dao.updateAccount(updated)
+        }
+    }
+
+    suspend fun reorderAccounts(orderedIds: List<String>) {
+        database.withTransaction {
+            val currentIds = dao.getAccountIdsInOrder()
+            check(orderedIds.size == currentIds.size && orderedIds.toSet() == currentIds.toSet())
+            orderedIds.forEachIndexed { position, id -> dao.updateAccountPosition(id, position) }
+        }
+    }
 
     suspend fun addTransaction(
         id: String,
