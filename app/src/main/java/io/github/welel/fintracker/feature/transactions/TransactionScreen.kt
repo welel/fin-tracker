@@ -75,6 +75,7 @@ internal fun TransactionScreen(
     hintVisible: Boolean,
     onType: (String) -> Unit,
     onAmount: (String) -> Unit,
+    onOpenCalculator: () -> Unit,
     onAccount: (String?) -> Unit,
     onCategory: (CategoryEntity) -> Unit,
     onDate: (LocalDate) -> Unit,
@@ -157,7 +158,18 @@ internal fun TransactionScreen(
                     modifier = Modifier.fillMaxWidth().bringIntoViewRequester(amountField),
                     enabled = active,
                     label = { Text(stringResource(R.string.transaction_amount)) },
-                    trailingIcon = { Text(currencyCode, modifier = Modifier.padding(end = 12.dp)) },
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(currencyCode)
+                            IconButton(onClick = onOpenCalculator, enabled = active) {
+                                Icon(
+                                    painterResource(R.drawable.symbol_calculator),
+                                    contentDescription =
+                                        stringResource(R.string.transaction_open_calculator),
+                                )
+                            }
+                        }
+                    },
                     singleLine = true,
                     isError = state.error == TransactionError.INVALID_AMOUNT,
                     supportingText =
