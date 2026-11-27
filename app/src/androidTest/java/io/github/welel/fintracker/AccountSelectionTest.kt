@@ -2,6 +2,7 @@ package io.github.welel.fintracker
 
 import android.view.KeyEvent
 import android.view.WindowInsets
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,9 +19,11 @@ import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.printToString
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -87,6 +90,7 @@ class AccountSelectionTest {
             assertHome("Total", "10,480 RUB")
             openAdd("A")
             description("Back").performClick()
+            assertHome("Total", "10,480 RUB")
 
             changeDefaultAccount(from = "A", to = "Not selected")
             assertHome("Total", "10,480 RUB")
@@ -185,9 +189,9 @@ class AccountSelectionTest {
 
     private fun changeDefaultAccount(from: String, to: String) {
         description("Open menu").performClick()
-        text("Settings").performClick()
-        waitFor(text("Personalization")).performClick()
-        waitFor(text("Add Transactions")).performClick()
+        waitFor(compose.onNode(hasClickAction() and hasText("Settings"))).performClick()
+        waitFor(compose.onNode(hasClickAction() and hasText("Personalization"))).performClick()
+        waitFor(compose.onNode(hasClickAction() and hasText("Add Transactions"))).performClick()
         waitFor(defaultAccountPreference(from)).performClick()
         selectMenuItem(to)
         waitFor(defaultAccountPreference(to))
@@ -278,7 +282,11 @@ class AccountSelectionTest {
     }
 
     private fun waitFor(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
-        compose.waitUntil(10_000L) { node.isDisplayed() }
+        try {
+            compose.waitUntil(10_000L) { node.isDisplayed() }
+        } catch (error: ComposeTimeoutException) {
+            throw AssertionError(compose.onRoot().printToString(), error)
+        }
         return node
     }
 
