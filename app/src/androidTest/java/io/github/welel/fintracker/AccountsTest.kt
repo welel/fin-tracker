@@ -137,7 +137,7 @@ class AccountsTest {
 
             row("Savings", "500 RUB").performClick()
             waitForText("Edit account")
-            field("Opening balance").performScrollTo().assertTextContains("500")
+            field("Balance").performScrollTo().assertTextContains("500")
             field("Account name").performScrollTo().assertTextContains("Savings")
             text("Do not include in total balance").performScrollTo().assertIsOn()
             field("Note").performScrollTo().assertTextContains(ACCOUNT_NOTE)

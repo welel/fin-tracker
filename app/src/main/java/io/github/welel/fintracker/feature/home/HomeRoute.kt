@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TrackerRepository
@@ -30,6 +31,7 @@ internal fun HomeRoute(
     repository: TrackerRepository,
     onMenu: () -> Unit,
     currency: Currency,
+    onEditBalance: (AccountEntity) -> Unit,
     onAddTransaction: (String, String?) -> Unit,
     onTransactions: (TransactionFilter, PeriodKind, LocalDate) -> Unit,
     loading: @Composable () -> Unit,
@@ -90,6 +92,7 @@ internal fun HomeRoute(
         balanceMinor = balanceMinor,
         currency = currency,
         onAccountSelected = { accountId = it },
+        onEditBalance = onEditBalance,
         summary = summary,
         categories = categoriesById,
         hasRecordedTransactions = home.any { it.hasRecordedTransactions },

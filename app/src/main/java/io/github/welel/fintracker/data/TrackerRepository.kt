@@ -4,9 +4,11 @@ import androidx.room.withTransaction
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
+import io.github.welel.fintracker.domain.currentDate
 import java.math.BigInteger
 import java.time.Clock
 import java.time.LocalDate
+import java.time.ZoneId
 
 internal const val MAIN_ACCOUNT_ID = "main"
 internal const val DEFAULT_ACCOUNT_ICON = "bills"
@@ -16,7 +18,7 @@ internal const val INCOME = "income"
 
 internal data class AccountDetails(
     val name: String,
-    val openingBalanceMinor: Long,
+    val balanceMinor: Long,
     val iconKey: String,
     val colorArgb: Long,
     val note: String,
@@ -30,6 +32,7 @@ internal fun List<AccountEntity>.totalBalanceMinor(): BigInteger = sumOf {
 internal class TrackerRepository(
     private val database: TrackerDatabase,
     private val clock: Clock = Clock.systemUTC(),
+    private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
     private val dao = database.trackerDao()
 
@@ -37,6 +40,11 @@ internal class TrackerRepository(
     val categories = dao.observeCategories()
     val transactions = dao.observeTransactions()
     val homeLedger = dao.observeHomeLedger()
+    val balanceHistory = dao.observeBalanceHistory()
+
+    fun observeShowBalanceAdjustments() = dao.observeShowBalanceAdjustments()
+
+    suspend fun setShowBalanceAdjustments(show: Boolean) = dao.setShowBalanceAdjustments(show)
 
     fun observeTransactions(
         accountId: String?,
@@ -71,7 +79,20 @@ internal class TrackerRepository(
 
     suspend fun getAccount(id: String) = dao.getAccount(id)
 
-    suspend fun saveAccount(id: String, isNew: Boolean, details: AccountDetails) {
+    suspend fun setAccountBalance(id: String, balanceMinor: Long) {
+        database.withTransaction {
+            val account = checkNotNull(dao.getAccount(id))
+            recordBalanceAdjustment(account, balanceMinor)
+            if (balanceMinor != account.balanceMinor) dao.updateBalance(id, balanceMinor)
+        }
+    }
+
+    suspend fun saveAccount(
+        id: String,
+        isNew: Boolean,
+        details: AccountDetails,
+        updateBalance: Boolean = true,
+    ) {
         require(details.name.isNotBlank())
         require(details.iconKey.isNotBlank())
         database.withTransaction {
@@ -84,22 +105,18 @@ internal class TrackerRepository(
                         id = id,
                         name = details.name,
                         currencyCode = main.currencyCode,
-                        openingBalanceMinor = details.openingBalanceMinor,
+                        openingBalanceMinor = details.balanceMinor,
                         position = Math.incrementExact(dao.getLastAccountPosition() ?: -1),
+                        openingEpochDay = todayEpochDay(),
                     )
                 } else {
                     checkNotNull(existing)
                 }
-            val balance =
-                account.balanceMinor
-                    .toBigInteger()
-                    .subtract(account.openingBalanceMinor.toBigInteger())
-                    .add(details.openingBalanceMinor.toBigInteger())
-                    .longValueExact()
+            val balance = if (updateBalance) details.balanceMinor else account.balanceMinor
+            if (!isNew) recordBalanceAdjustment(account, balance)
             val updated =
                 account.copy(
                     name = details.name,
-                    openingBalanceMinor = details.openingBalanceMinor,
                     balanceMinor = balance,
                     iconKey = details.iconKey,
                     colorArgb = details.colorArgb,
@@ -109,6 +126,15 @@ internal class TrackerRepository(
             if (isNew) dao.insertAccount(updated) else dao.updateAccount(updated)
         }
     }
+
+    private suspend fun recordBalanceAdjustment(account: AccountEntity, targetMinor: Long) {
+        val delta = Math.subtractExact(targetMinor, account.balanceMinor)
+        if (delta != 0L) {
+            dao.insertBalanceAdjustment(BalanceAdjustmentEntity(account.id, delta, todayEpochDay()))
+        }
+    }
+
+    private fun todayEpochDay() = currentDate(clock, zone).toEpochDay()
 
     suspend fun reorderAccounts(orderedIds: List<String>) {
         database.withTransaction {
@@ -209,7 +235,13 @@ internal class TrackerRepository(
         database.withTransaction {
             if (dao.getSetup() == null) {
                 dao.insertAccount(
-                    AccountEntity(MAIN_ACCOUNT_ID, "Main", currency.name, balanceMinor)
+                    AccountEntity(
+                        MAIN_ACCOUNT_ID,
+                        "Main",
+                        currency.name,
+                        balanceMinor,
+                        openingEpochDay = todayEpochDay(),
+                    )
                 )
                 dao.insertCategories(starterCategories)
                 dao.insertSetup(SetupEntity(currency.name))

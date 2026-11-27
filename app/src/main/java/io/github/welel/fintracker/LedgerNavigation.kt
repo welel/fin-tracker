@@ -3,6 +3,7 @@ package io.github.welel.fintracker
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,9 +63,14 @@ import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.feature.accounts.AccountFormRoute
 import io.github.welel.fintracker.feature.accounts.AccountFormViewModel
 import io.github.welel.fintracker.feature.accounts.AccountsRoute
+import io.github.welel.fintracker.feature.accounts.EditBalanceDialog
+import io.github.welel.fintracker.feature.accounts.EditBalanceViewModel
+import io.github.welel.fintracker.feature.accounts.TransferHistoryScreen
 import io.github.welel.fintracker.feature.calculator.CalculatorScreen
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.home.HomeRoute
+import io.github.welel.fintracker.feature.settings.BalanceVisibilityPreference
+import io.github.welel.fintracker.feature.settings.BalanceVisibilityViewModel
 import io.github.welel.fintracker.feature.settings.DefaultAccountPreference
 import io.github.welel.fintracker.feature.settings.DefaultAccountViewModel
 import io.github.welel.fintracker.feature.settings.SettingsLink
@@ -86,6 +92,8 @@ private enum class LedgerDestination(val title: Int, val icon: Int) {
 }
 
 private const val PERSONALIZATION = "personalization"
+private const val ADVANCED_CUSTOMIZATION = "advanced-customization"
+private const val TRANSFER_HISTORY = "transfer-history"
 private const val ADD_TRANSACTION_SETTINGS = "add-transaction-settings"
 private const val ACCOUNT_FORM = "account-form"
 private const val ACCOUNT_ID = "accountId"
@@ -116,6 +124,10 @@ internal fun LedgerNavigation(
     val defaultAccountModel: DefaultAccountViewModel =
         viewModel(
             factory = viewModelFactory { initializer { DefaultAccountViewModel(repository) } }
+        )
+    val balanceVisibilityModel: BalanceVisibilityViewModel =
+        viewModel(
+            factory = viewModelFactory { initializer { BalanceVisibilityViewModel(repository) } }
         )
     val currency = Currency.valueOf(setup.currencyCode)
     val navController = rememberNavController()
@@ -160,10 +172,20 @@ internal fun LedgerNavigation(
     ) {
         NavHost(navController, startDestination = LedgerDestination.HOME.name) {
             composable(LedgerDestination.HOME.name) {
+                val balanceModel: EditBalanceViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory {
+                                initializer {
+                                    EditBalanceViewModel(repository, createSavedStateHandle())
+                                }
+                            }
+                    )
                 HomeRoute(
                     repository = repository,
                     onMenu = openMenu,
                     currency = currency,
+                    onEditBalance = balanceModel::open,
                     onAddTransaction = { type, accountId ->
                         navController.navigate(
                             transactionFormRoute(TransactionFormMode.ADD, type, accountId)
@@ -178,6 +200,7 @@ internal fun LedgerNavigation(
                     },
                     loading = { LedgerLoading() },
                 )
+                EditBalanceDialog(balanceModel)
             }
             transactionsDestination(
                 repository = repository,
@@ -207,11 +230,23 @@ internal fun LedgerNavigation(
                     currency = currency,
                     onMenu = openMenu,
                     onAdd = { navController.navigate(ACCOUNT_FORM) { launchSingleTop = true } },
+                    onTransferHistory = {
+                        navController.navigate(TRANSFER_HISTORY) { launchSingleTop = true }
+                    },
                     onEdit = { id ->
                         navController.navigate("$ACCOUNT_FORM?$ACCOUNT_ID=${Uri.encode(id)}") {
                             launchSingleTop = true
                         }
                     },
+                    loading = { LedgerLoading() },
+                )
+            }
+            composable(TRANSFER_HISTORY) {
+                val history by
+                    repository.balanceHistory.collectAsStateWithLifecycle(initialValue = null)
+                TransferHistoryScreen(
+                    history,
+                    onBack = { navController.popBackStack() },
                     loading = { LedgerLoading() },
                 )
             }
@@ -274,11 +309,24 @@ internal fun LedgerNavigation(
             }
             composable(LedgerDestination.SETTINGS.name) {
                 LedgerPage(LedgerDestination.SETTINGS, openMenu) { padding ->
-                    Box(Modifier.padding(padding)) {
+                    Column(Modifier.padding(padding)) {
                         SettingsLink(R.string.personalization_title) {
                             navController.navigate(PERSONALIZATION) { launchSingleTop = true }
                         }
+                        SettingsLink(R.string.advanced_customization_title) {
+                            navController.navigate(ADVANCED_CUSTOMIZATION) {
+                                launchSingleTop = true
+                            }
+                        }
                     }
+                }
+            }
+            composable(ADVANCED_CUSTOMIZATION) {
+                SettingsScreen(
+                    R.string.advanced_customization_title,
+                    onBack = { navController.popBackStack() },
+                ) {
+                    BalanceVisibilityPreference(balanceVisibilityModel)
                 }
             }
             composable(PERSONALIZATION) {

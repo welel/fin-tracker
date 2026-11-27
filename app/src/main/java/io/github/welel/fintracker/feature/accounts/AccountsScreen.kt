@@ -59,6 +59,7 @@ internal fun AccountsRoute(
     onMenu: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
+    onTransferHistory: () -> Unit,
     loading: @Composable () -> Unit,
 ) {
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
@@ -146,6 +147,7 @@ internal fun AccountsRoute(
                 saving = saving,
                 saveError = saveError,
                 onEdit = onEdit,
+                onTransferHistory = onTransferHistory,
                 onReorganize = { draftOrder = ArrayList(current.map { it.id }) },
                 onMove = { from, to ->
                     draftOrder = ArrayList(ordered.map { it.id }).apply { add(to, removeAt(from)) }
@@ -164,6 +166,7 @@ private fun AccountsScreen(
     saving: Boolean,
     saveError: Boolean,
     onEdit: (String) -> Unit,
+    onTransferHistory: () -> Unit,
     onReorganize: () -> Unit,
     onMove: (Int, Int) -> Unit,
 ) {
@@ -187,6 +190,11 @@ private fun AccountsScreen(
                     ),
                     style = MaterialTheme.typography.headlineMedium,
                 )
+                if (!reorganizing) {
+                    TextButton(onClick = onTransferHistory) {
+                        Text(stringResource(R.string.transfer_history_title))
+                    }
+                }
                 if (saveError) {
                     Text(
                         stringResource(R.string.account_order_failed),
