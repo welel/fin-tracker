@@ -113,6 +113,27 @@ internal interface TrackerDao {
     )
     fun observeTransactions(): Flow<List<TransactionEntity>>
 
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE accountId = :accountId AND type = :type
+            AND (:categoryId IS NULL OR categoryId = :categoryId)
+            AND (:startDay IS NULL OR bookingEpochDay >= :startDay)
+            AND (:endDay IS NULL OR bookingEpochDay <= :endDay)
+        ORDER BY bookingEpochDay DESC, createdAtEpochMillis DESC, rowid DESC
+        """
+    )
+    fun observeTransactions(
+        accountId: String,
+        type: String,
+        categoryId: String?,
+        startDay: Long?,
+        endDay: Long?,
+    ): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    fun observeTransaction(id: String): Flow<TransactionEntity?>
+
     @Transaction
     @Query(
         """

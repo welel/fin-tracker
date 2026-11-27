@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -165,58 +163,6 @@ private fun HomeBalance(
                     contentDescription = stringResource(R.string.transactions_title),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun PeriodControls(
-    kind: PeriodKind,
-    rangeLabel: String,
-    onPeriodSelected: (PeriodKind) -> Unit,
-    onShiftPeriod: (Long) -> Unit,
-) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-    ) {
-        PeriodKind.entries.forEach { option ->
-            val label =
-                when (option) {
-                    PeriodKind.DAY -> R.string.day
-                    PeriodKind.WEEK -> R.string.week
-                    PeriodKind.MONTH -> R.string.month
-                    PeriodKind.YEAR -> R.string.year
-                    PeriodKind.CUSTOM -> R.string.period
-                }
-            FilterChip(
-                selected = kind == option,
-                onClick = { onPeriodSelected(option) },
-                label = { Text(stringResource(label)) },
-            )
-        }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = { onShiftPeriod(-1L) }) {
-            Icon(
-                painterResource(R.drawable.symbol_back),
-                contentDescription = stringResource(R.string.previous_period),
-            )
-        }
-        Text(
-            text = rangeLabel,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-        )
-        IconButton(onClick = { onShiftPeriod(1L) }) {
-            Icon(
-                painterResource(R.drawable.symbol_forward),
-                contentDescription = stringResource(R.string.next_period),
-            )
         }
     }
 }

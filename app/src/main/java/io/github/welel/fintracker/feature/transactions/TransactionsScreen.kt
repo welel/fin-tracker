@@ -1,0 +1,370 @@
+package io.github.welel.fintracker.feature.transactions
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.welel.fintracker.R
+import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.CategoryEntity
+import io.github.welel.fintracker.data.TransactionEntity
+import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.PeriodKind
+import io.github.welel.fintracker.domain.formatMinorAmount
+import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
+import io.github.welel.fintracker.feature.categories.categoryIcon
+import io.github.welel.fintracker.feature.home.PeriodControls
+import java.math.BigInteger
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val bookingDateFormat = DateTimeFormatter.ofPattern("MMMM d, yyyy (EEE)", Locale.US)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TransactionsScreen(
+    account: AccountEntity?,
+    accounts: List<AccountEntity>,
+    categories: Map<String, CategoryEntity>,
+    categoryFilter: CategoryEntity?,
+    transactions: List<TransactionEntity>?,
+    selectedTab: Int,
+    kind: PeriodKind,
+    rangeLabel: String,
+    onAccountSelected: (String) -> Unit,
+    onTabSelected: (Int) -> Unit,
+    onClearCategory: () -> Unit,
+    onPeriodSelected: (PeriodKind) -> Unit,
+    onShiftPeriod: ((Long) -> Unit)?,
+    onDetails: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val currency = account?.let { Currency.valueOf(it.currencyCode) }
+    val days = remember(transactions) { transactions.orEmpty().groupBy { it.bookingEpochDay } }
+    val total = remember(transactions) { transactions?.sumOf { it.amountMinor.toBigInteger() } }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                expandedHeight = 96.dp,
+                title = {
+                    Column {
+                        Text(
+                            stringResource(R.string.transactions_title),
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        if (account != null) AccountSelector(account, accounts, onAccountSelected)
+                    }
+                },
+                navigationIcon = { BackButton(onBack) },
+            )
+        }
+    ) { padding ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column {
+                        TransactionTypeTabs(selectedTab, onSelect = onTabSelected)
+                        PeriodControls(kind, rangeLabel, onPeriodSelected, onShiftPeriod)
+                    }
+                }
+            }
+            if (categoryFilter != null) {
+                item {
+                    InputChip(
+                        selected = true,
+                        onClick = onClearCategory,
+                        label = { Text(categoryFilter.name) },
+                        trailingIcon = {
+                            Icon(
+                                painterResource(R.drawable.symbol_backspace),
+                                contentDescription = stringResource(R.string.clear_category_filter),
+                            )
+                        },
+                    )
+                }
+            }
+            if (total != null && currency != null) {
+                item { TransactionTotal(total, currency) }
+            }
+            when {
+                transactions == null || account == null || currency == null ->
+                    item { TransactionLoading() }
+                transactions.isEmpty() ->
+                    item {
+                        Text(
+                            stringResource(R.string.transactions_empty),
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                else ->
+                    days.forEach { (day, rows) ->
+                        item(key = day) {
+                            Text(
+                                bookingDateLabel(day),
+                                modifier =
+                                    Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp)
+                                        .semantics { heading() },
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                        }
+                        items(rows, key = { it.id }) { transaction ->
+                            categories[transaction.categoryId]?.let { category ->
+                                TransactionRow(transaction, account.name, category, currency) {
+                                    onDetails(transaction.id)
+                                }
+                            }
+                        }
+                    }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountSelector(
+    account: AccountEntity,
+    accounts: List<AccountEntity>,
+    onAccountSelected: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectAccount = stringResource(R.string.transaction_select_account)
+    Box {
+        TextButton(
+            onClick = { expanded = true },
+            modifier = Modifier.semantics { contentDescription = selectAccount },
+        ) {
+            Text(account.name, style = MaterialTheme.typography.titleSmall)
+            Icon(
+                painterResource(R.drawable.symbol_forward),
+                contentDescription = null,
+                modifier = Modifier.padding(start = 4.dp).size(16.dp).rotate(90f),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            accounts.forEach { item ->
+                DropdownMenuItem(
+                    text = { Text(item.name) },
+                    onClick = {
+                        expanded = false
+                        onAccountSelected(item.id)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionTotal(total: BigInteger, currency: Currency) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(R.string.total),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(transactionAmountLabel(total, currency), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun TransactionRow(
+    transaction: TransactionEntity,
+    accountName: String,
+    category: CategoryEntity,
+    currency: Currency,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TransactionCategoryIcon(category)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(category.name, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    accountName,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (transaction.comment.isNotBlank()) {
+                    Text(
+                        transaction.comment,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            Text(
+                transactionAmountLabel(transaction.amountMinor.toBigInteger(), currency),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TransactionDetailsScreen(
+    transaction: TransactionEntity?,
+    account: AccountEntity?,
+    category: CategoryEntity?,
+    onBack: () -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        stringResource(R.string.transaction_details_title),
+                        modifier = Modifier.semantics { heading() },
+                    )
+                },
+                navigationIcon = { BackButton(onBack) },
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier =
+                Modifier.fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            if (transaction != null && account != null && category != null) {
+                val currency = Currency.valueOf(account.currencyCode)
+                DetailField(R.string.transaction_amount) {
+                    Text(
+                        transactionAmountLabel(transaction.amountMinor.toBigInteger(), currency),
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                }
+                DetailField(R.string.transaction_account) { Text(account.name) }
+                DetailField(R.string.transaction_category) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TransactionCategoryIcon(category)
+                        Text(category.name)
+                    }
+                }
+                DetailField(R.string.transaction_date) {
+                    Text(bookingDateLabel(transaction.bookingEpochDay))
+                }
+                if (transaction.comment.isNotBlank()) {
+                    DetailField(R.string.transaction_comment) { Text(transaction.comment) }
+                }
+            } else {
+                TransactionLoading()
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailField(label: Int, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            stringResource(label),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+        )
+        content()
+    }
+}
+
+@Composable
+private fun TransactionCategoryIcon(category: CategoryEntity) {
+    val color = Color(category.colorArgb.toInt())
+    Surface(shape = CircleShape, color = color.copy(alpha = 0.16f), contentColor = color) {
+        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+            Icon(painterResource(categoryIcon(category.iconKey)), contentDescription = null)
+        }
+    }
+}
+
+@Composable
+private fun BackButton(onBack: () -> Unit) {
+    IconButton(onClick = onBack) {
+        Icon(
+            painterResource(R.drawable.symbol_back),
+            contentDescription = stringResource(R.string.back),
+        )
+    }
+}
+
+@Composable
+private fun TransactionLoading() {
+    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
+    }
+}
+
+@Composable
+private fun transactionAmountLabel(amountMinor: BigInteger, currency: Currency): String =
+    stringResource(
+        R.string.money_with_currency,
+        formatMinorAmount(amountMinor, currency),
+        currency.name,
+    )
+
+private fun bookingDateLabel(epochDay: Long): String =
+    LocalDate.ofEpochDay(epochDay).format(bookingDateFormat)

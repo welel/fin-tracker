@@ -2,6 +2,7 @@ package io.github.welel.fintracker.data
 
 import androidx.room.withTransaction
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
 import java.time.Clock
 import java.time.LocalDate
@@ -20,6 +21,22 @@ internal class TrackerRepository(
     val categories = dao.observeCategories()
     val transactions = dao.observeTransactions()
     val homeLedger = dao.observeHomeLedger(MAIN_ACCOUNT_ID)
+
+    fun observeTransactions(
+        accountId: String,
+        type: String,
+        categoryId: String?,
+        range: DateRange?,
+    ) =
+        dao.observeTransactions(
+            accountId,
+            type,
+            categoryId,
+            range?.start?.toEpochDay(),
+            range?.endInclusive?.toEpochDay(),
+        )
+
+    fun observeTransaction(id: String) = dao.observeTransaction(id)
 
     suspend fun getSetup(): SetupEntity? = dao.getSetup()
 

@@ -62,7 +62,8 @@ import io.github.welel.fintracker.feature.home.HomeRoute
 import io.github.welel.fintracker.feature.transactions.TRANSACTION_TYPE_ARGUMENT
 import io.github.welel.fintracker.feature.transactions.TransactionScreen
 import io.github.welel.fintracker.feature.transactions.TransactionViewModel
-import io.github.welel.fintracker.feature.transactions.transactionsFilterDestination
+import io.github.welel.fintracker.feature.transactions.transactionDetailsRoute
+import io.github.welel.fintracker.feature.transactions.transactionsDestination
 import io.github.welel.fintracker.feature.transactions.transactionsRoute
 import kotlinx.coroutines.launch
 
@@ -136,13 +137,21 @@ internal fun LedgerNavigation(
                             launchSingleTop = true
                         }
                     },
-                    onTransactions = { filter ->
-                        navController.navigate(transactionsRoute(filter)) { launchSingleTop = true }
+                    onTransactions = { filter, kind, anchor ->
+                        navController.navigate(transactionsRoute(filter, kind, anchor)) {
+                            launchSingleTop = true
+                        }
                     },
                     loading = { LedgerLoading() },
                 )
             }
-            transactionsFilterDestination(repository) { navController.popBackStack() }
+            transactionsDestination(
+                repository = repository,
+                onDetails = { id ->
+                    navController.navigate(transactionDetailsRoute(id)) { launchSingleTop = true }
+                },
+                onBack = { navController.popBackStack() },
+            )
             composable(LedgerDestination.ACCOUNTS.name) {
                 val items by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
                 LedgerPage(LedgerDestination.ACCOUNTS, openMenu) { padding ->

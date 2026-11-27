@@ -46,6 +46,11 @@
     <string name="home_empty_income_period">There was no income in the selected period</string>
     <string name="category_share">%1$d%%</string>
     <string name="transactions_title">Transactions</string>
+    <string name="transactions_empty">There were no transactions in the selected period</string>
+    <string name="all_time">All time</string>
+    <string name="clear_category_filter">Clear category filter</string>
+    <string name="transaction_details_title">Transaction details</string>
+    <string name="transaction_category">Category</string>
     <string name="date_range">%1$s – %2$s</string>
     <string name="home_empty">Start adding transactions to see the statistics</string>
     <string name="money_with_currency">%1$s %2$s</string>

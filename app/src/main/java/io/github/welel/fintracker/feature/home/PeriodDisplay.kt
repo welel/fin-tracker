@@ -1,9 +1,25 @@
 package io.github.welel.fintracker.feature.home
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.domain.DateRange
+import io.github.welel.fintracker.domain.PeriodKind
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -18,4 +34,58 @@ internal fun DateRange.displayLabel(currentYear: Int): String {
         else fullDateFormat
     if (start == endInclusive) return start.format(format)
     return stringResource(R.string.date_range, start.format(format), endInclusive.format(format))
+}
+
+@Composable
+internal fun PeriodControls(
+    kind: PeriodKind,
+    rangeLabel: String,
+    onPeriodSelected: (PeriodKind) -> Unit,
+    onShiftPeriod: ((Long) -> Unit)?,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+    ) {
+        PeriodKind.entries.forEach { option ->
+            val label =
+                when (option) {
+                    PeriodKind.DAY -> R.string.day
+                    PeriodKind.WEEK -> R.string.week
+                    PeriodKind.MONTH -> R.string.month
+                    PeriodKind.YEAR -> R.string.year
+                    PeriodKind.CUSTOM -> R.string.period
+                }
+            FilterChip(
+                selected = kind == option,
+                onClick = { onPeriodSelected(option) },
+                label = { Text(stringResource(label)) },
+            )
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onShiftPeriod != null)
+            IconButton(onClick = { onShiftPeriod(-1L) }) {
+                Icon(
+                    painterResource(R.drawable.symbol_back),
+                    contentDescription = stringResource(R.string.previous_period),
+                )
+            }
+        Text(
+            text = rangeLabel,
+            modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        if (onShiftPeriod != null)
+            IconButton(onClick = { onShiftPeriod(1L) }) {
+                Icon(
+                    painterResource(R.drawable.symbol_forward),
+                    contentDescription = stringResource(R.string.next_period),
+                )
+            }
+    }
 }
