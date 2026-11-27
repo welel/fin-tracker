@@ -19,7 +19,7 @@ internal class TrackerRepository(
     val accounts = dao.observeAccounts()
     val categories = dao.observeCategories()
     val transactions = dao.observeTransactions()
-    val hasTransactions = dao.observeHasTransactions()
+    val homeLedger = dao.observeHomeLedger(MAIN_ACCOUNT_ID)
 
     suspend fun getSetup(): SetupEntity? = dao.getSetup()
 
@@ -57,6 +57,7 @@ internal class TrackerRepository(
                 )
             )
             dao.updateBalance(accountId, balanceMinor)
+            dao.markRecordedTransactions()
         }
     }
 

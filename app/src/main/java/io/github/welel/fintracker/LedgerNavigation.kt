@@ -51,7 +51,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.data.SetupEntity
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.domain.CalculatorState
@@ -59,10 +58,12 @@ import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.feature.accounts.AccountsScreen
 import io.github.welel.fintracker.feature.calculator.CalculatorScreen
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
-import io.github.welel.fintracker.feature.home.HomeScreen
+import io.github.welel.fintracker.feature.home.HomeRoute
 import io.github.welel.fintracker.feature.transactions.TRANSACTION_TYPE_ARGUMENT
 import io.github.welel.fintracker.feature.transactions.TransactionScreen
 import io.github.welel.fintracker.feature.transactions.TransactionViewModel
+import io.github.welel.fintracker.feature.transactions.transactionsFilterDestination
+import io.github.welel.fintracker.feature.transactions.transactionsRoute
 import kotlinx.coroutines.launch
 
 private enum class LedgerDestination(val title: Int, val icon: Int) {
@@ -127,26 +128,21 @@ internal fun LedgerNavigation(
     ) {
         NavHost(navController, startDestination = LedgerDestination.HOME.name) {
             composable(LedgerDestination.HOME.name) {
-                val items by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
-                val hasTransactions by
-                    repository.hasTransactions.collectAsStateWithLifecycle(initialValue = false)
-                val main = items?.firstOrNull { it.id == MAIN_ACCOUNT_ID }
-                LedgerPage(LedgerDestination.HOME, openMenu) { padding ->
-                    if (main == null) LedgerLoading()
-                    else {
-                        HomeScreen(
-                            main.balanceMinor,
-                            setup.currencyCode,
-                            hasTransactions,
-                            padding,
-                        ) { type ->
-                            navController.navigate("$ADD_TRANSACTION_DESTINATION/$type") {
-                                launchSingleTop = true
-                            }
+                HomeRoute(
+                    repository = repository,
+                    onMenu = openMenu,
+                    onAddTransaction = { type ->
+                        navController.navigate("$ADD_TRANSACTION_DESTINATION/$type") {
+                            launchSingleTop = true
                         }
-                    }
-                }
+                    },
+                    onTransactions = { filter ->
+                        navController.navigate(transactionsRoute(filter)) { launchSingleTop = true }
+                    },
+                    loading = { LedgerLoading() },
+                )
             }
+            transactionsFilterDestination(repository) { navController.popBackStack() }
             composable(LedgerDestination.ACCOUNTS.name) {
                 val items by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
                 LedgerPage(LedgerDestination.ACCOUNTS, openMenu) { padding ->

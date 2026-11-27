@@ -1,0 +1,108 @@
+package io.github.welel.fintracker.feature.home
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.welel.fintracker.data.EXPENSE
+import io.github.welel.fintracker.data.INCOME
+import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.DateRange
+import io.github.welel.fintracker.domain.PeriodKind
+import io.github.welel.fintracker.domain.SummaryEntry
+import io.github.welel.fintracker.domain.TransactionFilter
+import io.github.welel.fintracker.domain.currentDate
+import io.github.welel.fintracker.domain.summarizeCategories
+import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneId
+
+@Composable
+internal fun HomeRoute(
+    repository: TrackerRepository,
+    onMenu: () -> Unit,
+    onAddTransaction: (String) -> Unit,
+    onTransactions: (TransactionFilter) -> Unit,
+    loading: @Composable () -> Unit,
+    clock: Clock = Clock.systemUTC(),
+    zone: ZoneId = ZoneId.systemDefault(),
+) {
+    val ledger by repository.homeLedger.collectAsStateWithLifecycle(initialValue = null)
+    val categories by repository.categories.collectAsStateWithLifecycle(initialValue = null)
+    val home = ledger
+    val metadata = categories
+    if (home == null || metadata == null) {
+        loading()
+        return
+    }
+
+    val today = currentDate(clock, zone)
+    val locale = LocalConfiguration.current.locales[0]
+    var kind by rememberSaveable { mutableStateOf(PeriodKind.WEEK) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var anchorDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    var customEndDay by rememberSaveable { mutableLongStateOf(anchorDay) }
+    var showCustomPeriod by rememberSaveable { mutableStateOf(false) }
+    val anchor = LocalDate.ofEpochDay(anchorDay)
+    val range =
+        if (kind == PeriodKind.CUSTOM) DateRange(anchor, LocalDate.ofEpochDay(customEndDay))
+        else kind.rangeContaining(anchor, locale)
+    val filter =
+        TransactionFilter(home.account.id, if (selectedTab == 0) EXPENSE else INCOME, range)
+    val entries =
+        remember(home.transactions) {
+            home.transactions.map {
+                SummaryEntry(
+                    it.accountId,
+                    it.type,
+                    it.categoryId,
+                    it.amountMinor,
+                    LocalDate.ofEpochDay(it.bookingEpochDay),
+                )
+            }
+        }
+    val summary = remember(entries, filter) { summarizeCategories(entries, filter) }
+    val categoriesById = remember(metadata) { metadata.associateBy { it.id } }
+
+    HomeScreen(
+        account = home.account,
+        summary = summary,
+        categories = categoriesById,
+        hasRecordedTransactions = home.hasRecordedTransactions,
+        selectedTab = selectedTab,
+        kind = kind,
+        rangeLabel = range.displayLabel(today.year),
+        onMenu = onMenu,
+        onTabSelected = { selectedTab = it },
+        onPeriodSelected = { selection ->
+            if (selection == PeriodKind.CUSTOM) showCustomPeriod = true else kind = selection
+        },
+        onShiftPeriod = { direction ->
+            val adjacent = kind.adjacent(range, direction, locale)
+            anchorDay = adjacent.start.toEpochDay()
+            if (kind == PeriodKind.CUSTOM) customEndDay = adjacent.endInclusive.toEpochDay()
+        },
+        onAddTransaction = { onAddTransaction(filter.type) },
+        onCategory = { onTransactions(filter.copy(categoryId = it)) },
+        onTransactions = { onTransactions(filter) },
+    )
+
+    if (showCustomPeriod) {
+        CustomPeriodDialog(
+            initialRange = range,
+            onCancel = { showCustomPeriod = false },
+            onApply = {
+                anchorDay = it.start.toEpochDay()
+                customEndDay = it.endInclusive.toEpochDay()
+                kind = PeriodKind.CUSTOM
+                showCustomPeriod = false
+            },
+        )
+    }
+}
