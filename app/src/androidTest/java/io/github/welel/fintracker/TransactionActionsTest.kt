@@ -1,6 +1,5 @@
 package io.github.welel.fintracker
 
-import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -277,7 +276,7 @@ class TransactionActionsTest {
 
     private fun clickCategory(category: String) = text(category).performScrollTo().performClick()
 
-    private fun pressBack() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+    private fun pressBack() = compose.onNodeWithContentDescription("Back").performClick()
 
     private fun discardForm() {
         pressBack()

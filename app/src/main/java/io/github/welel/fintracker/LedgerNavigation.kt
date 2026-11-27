@@ -295,7 +295,7 @@ private fun TransactionRoute(
             model.requestExit(onExit)
         }
     }
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = !state.isSaved, onBack = onBack)
     LaunchedEffect(state.isSaved) { if (state.isSaved) onSaved() }
 
     val currentAccounts = accounts
