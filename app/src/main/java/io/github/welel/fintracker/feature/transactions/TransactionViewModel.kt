@@ -4,10 +4,12 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
 import io.github.welel.fintracker.domain.TransactionError
@@ -15,6 +17,7 @@ import io.github.welel.fintracker.domain.TransactionValidation
 import io.github.welel.fintracker.domain.currentDate
 import io.github.welel.fintracker.domain.sanitizeTransactionAmount
 import io.github.welel.fintracker.domain.validateTransaction
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -25,7 +28,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-internal const val TRANSACTION_TYPE_ARGUMENT = "initialType"
+internal enum class TransactionFormMode(val title: Int, val submit: Int) {
+    ADD(R.string.transaction_title, R.string.transaction_add),
+    EDIT(R.string.transaction_edit, R.string.save),
+    COPY(R.string.transaction_title, R.string.transaction_add),
+}
 
 internal data class TransactionUiState(
     val type: String,
@@ -43,32 +50,53 @@ internal data class TransactionUiState(
 internal class TransactionViewModel(
     private val repository: TrackerRepository,
     private val savedState: SavedStateHandle,
+    val mode: TransactionFormMode,
+    initialType: String,
+    source: TransactionEntity? = null,
+    sourceCurrency: Currency? = null,
     clock: Clock = Clock.systemUTC(),
     zone: ZoneId = ZoneId.systemDefault(),
 ) : ViewModel() {
     private val id =
-        savedState.get<String>("id") ?: UUID.randomUUID().toString().also { savedState["id"] = it }
+        if (mode == TransactionFormMode.EDIT) checkNotNull(source).id
+        else
+            savedState.get<String>("id")
+                ?: UUID.randomUUID().toString().also { savedState["id"] = it }
     val today: LocalDate = currentDate(clock, zone)
     private val initialDate =
         savedState.get<Long>("initialDate")?.let(LocalDate::ofEpochDay)
             ?: today.also { savedState["initialDate"] = it.toEpochDay() }
     private val initial =
-        TransactionUiState(
-            type = checkNotNull(savedState[TRANSACTION_TYPE_ARGUMENT]),
-            bookingDate = initialDate,
-        )
+        if (source == null) {
+            TransactionUiState(type = initialType, bookingDate = initialDate)
+        } else {
+            TransactionUiState(
+                type = source.type,
+                bookingDate = LocalDate.ofEpochDay(source.bookingEpochDay),
+                accountId = source.accountId,
+                amount =
+                    BigDecimal.valueOf(source.amountMinor, checkNotNull(sourceCurrency).minorDigits)
+                        .stripTrailingZeros()
+                        .toPlainString(),
+                categoryId = source.categoryId,
+                comment = source.comment,
+            )
+        }
     private val mutableState =
         MutableStateFlow(
             initial.copy(
                 type = savedState["type"] ?: initial.type,
                 bookingDate =
-                    savedState.get<Long>("bookingDate")?.let(LocalDate::ofEpochDay) ?: initialDate,
-                amount = savedState["amount"] ?: "",
+                    savedState.get<Long>("bookingDate")?.let(LocalDate::ofEpochDay)
+                        ?: initial.bookingDate,
+                amount = savedState["amount"] ?: initial.amount,
                 accountId =
                     if (savedState.contains("accountId")) savedState["accountId"]
                     else initial.accountId,
-                categoryId = savedState["categoryId"],
-                comment = savedState["comment"] ?: "",
+                categoryId =
+                    if (savedState.contains("categoryId")) savedState["categoryId"]
+                    else initial.categoryId,
+                comment = savedState["comment"] ?: initial.comment,
             )
         )
     val state = mutableState.asStateFlow()
@@ -100,12 +128,8 @@ internal class TransactionViewModel(
         val draft = mutableState.value
         if (draft.isSaving || draft.isSaved) return
         if (
-            draft.type == initial.type &&
-                draft.amount.isEmpty() &&
-                draft.accountId == initial.accountId &&
-                draft.categoryId == null &&
-                draft.bookingDate == initial.bookingDate &&
-                draft.comment.isEmpty()
+            mode != TransactionFormMode.COPY &&
+                draft.copy(error = null, confirmExit = false) == initial
         ) {
             onExit()
         } else {
@@ -117,7 +141,7 @@ internal class TransactionViewModel(
         mutableState.update { it.copy(confirmExit = false) }
     }
 
-    fun add(
+    fun save(
         accounts: List<AccountEntity>,
         categories: List<CategoryEntity>,
         defaultCurrency: Currency,
@@ -129,23 +153,41 @@ internal class TransactionViewModel(
         val currency = account?.let { Currency.valueOf(it.currencyCode) } ?: defaultCurrency
         val validation =
             validateTransaction(draft.amount, currency, account != null, category != null)
-        if (validation is TransactionValidation.Invalid) {
-            mutableState.update { it.copy(error = validation.error) }
-            return
-        }
+        val amountMinor =
+            when (validation) {
+                is TransactionValidation.Valid -> validation.amountMinor
+                is TransactionValidation.Invalid -> {
+                    mutableState.update { it.copy(error = validation.error) }
+                    return
+                }
+            }
+        val accountId = checkNotNull(account).id
+        val categoryId = checkNotNull(category).id
 
         mutableState.update { it.copy(isSaving = true, error = null) }
         viewModelScope.launch {
             try {
-                repository.addTransaction(
-                    id = id,
-                    type = draft.type,
-                    accountId = checkNotNull(account).id,
-                    categoryId = checkNotNull(category).id,
-                    amountMinor = (validation as TransactionValidation.Valid).amountMinor,
-                    bookingDate = draft.bookingDate,
-                    comment = draft.comment,
-                )
+                if (mode == TransactionFormMode.EDIT) {
+                    repository.updateTransaction(
+                        id,
+                        draft.type,
+                        accountId,
+                        categoryId,
+                        amountMinor,
+                        draft.bookingDate,
+                        draft.comment,
+                    )
+                } else {
+                    repository.addTransaction(
+                        id,
+                        draft.type,
+                        accountId,
+                        categoryId,
+                        amountMinor,
+                        draft.bookingDate,
+                        draft.comment,
+                    )
+                }
                 mutableState.update { it.copy(isSaved = true) }
             } catch (error: CancellationException) {
                 throw error

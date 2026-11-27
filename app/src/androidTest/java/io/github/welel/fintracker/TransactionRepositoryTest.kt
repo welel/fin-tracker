@@ -8,6 +8,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
@@ -105,6 +106,94 @@ class TransactionRepositoryTest {
             assertEquals(1, repository.transactions.first().size)
             assertEquals(-25L, repository.accounts.first().single().balanceMinor)
             assertTrue(checkNotNull(repository.getSetup()).hasRecordedTransactions)
+        }
+    }
+
+    @Test
+    fun failedEditAndDeletePreserveBothBalancesAndTheJournalAfterReopening() = runBlocking {
+        val name = "transaction-mutation-rollback-test.db"
+        val reserveId = "reserve"
+        context.deleteDatabase(name)
+        try {
+            val original =
+                openMigratedDatabase(name).useDatabase { database ->
+                    val repository = TrackerRepository(database, clock)
+                    repository.initialize(Currency.RUB, 10_000L)
+                    database
+                        .trackerDao()
+                        .insertAccount(AccountEntity(reserveId, "Reserve", "RUB", 5_000L))
+                    repository.addExpense(comment = "Original")
+                    val record = repository.transactions.first().single()
+
+                    database.openHelper.writableDatabase.execSQL(
+                        """
+                        CREATE TRIGGER block_edit BEFORE UPDATE ON transactions
+                        BEGIN
+                            SELECT RAISE(ABORT, 'simulated edit failure');
+                        END
+                        """
+                            .trimIndent()
+                    )
+                    val failedEdit = runCatching { repository.moveExpenseToReserve(record.id) }
+                    assertTrue(failedEdit.exceptionOrNull() is SQLiteConstraintException)
+                    database.openHelper.writableDatabase.execSQL("DROP TRIGGER block_edit")
+
+                    database.openHelper.writableDatabase.execSQL(
+                        """
+                        CREATE TRIGGER block_delete_balance BEFORE UPDATE OF balanceMinor ON accounts
+                        BEGIN
+                            SELECT RAISE(ABORT, 'simulated delete balance failure');
+                        END
+                        """
+                            .trimIndent()
+                    )
+                    val failedDelete = runCatching { repository.deleteTransaction(record.id) }
+                    assertTrue(failedDelete.exceptionOrNull() is SQLiteConstraintException)
+                    database.openHelper.writableDatabase.execSQL(
+                        "DROP TRIGGER block_delete_balance"
+                    )
+                    record
+                }
+
+            openMigratedDatabase(name).useDatabase { database ->
+                val repository = TrackerRepository(database, clock)
+                assertEquals(original, repository.transactions.first().single())
+                assertEquals(
+                    mapOf(MAIN_ACCOUNT_ID to 8_975L, reserveId to 5_000L),
+                    repository.accounts.first().associate { it.id to it.balanceMinor },
+                )
+
+                repository.moveExpenseToReserve(original.id)
+                val edited = repository.transactions.first().single()
+                assertEquals(
+                    original.copy(
+                        type = INCOME,
+                        accountId = reserveId,
+                        categoryId = "income-paycheck",
+                        amountMinor = 2_000L,
+                        bookingEpochDay = bookingDate.minusWeeks(1).toEpochDay(),
+                        comment = "Edited",
+                    ),
+                    edited,
+                )
+                assertEquals(
+                    mapOf(MAIN_ACCOUNT_ID to 10_000L, reserveId to 7_000L),
+                    repository.accounts.first().associate { it.id to it.balanceMinor },
+                )
+
+                repeat(2) { repository.deleteTransaction(edited.id) }
+            }
+
+            openMigratedDatabase(name).useDatabase { database ->
+                val repository = TrackerRepository(database, clock)
+                assertTrue(repository.transactions.first().isEmpty())
+                assertEquals(
+                    mapOf(MAIN_ACCOUNT_ID to 10_000L, reserveId to 5_000L),
+                    repository.accounts.first().associate { it.id to it.balanceMinor },
+                )
+            }
+        } finally {
+            context.deleteDatabase(name)
         }
     }
 
@@ -252,4 +341,15 @@ class TransactionRepositoryTest {
         categoryId: String = "expense-health",
         comment: String = "",
     ) = addTransaction("expense-1", EXPENSE, accountId, categoryId, 1_025L, bookingDate, comment)
+
+    private suspend fun TrackerRepository.moveExpenseToReserve(id: String) =
+        updateTransaction(
+            id,
+            INCOME,
+            "reserve",
+            "income-paycheck",
+            2_000L,
+            bookingDate.minusWeeks(1),
+            "Edited",
+        )
 }

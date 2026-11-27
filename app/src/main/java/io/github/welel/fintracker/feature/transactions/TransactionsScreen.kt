@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -30,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -265,8 +267,14 @@ internal fun TransactionDetailsScreen(
     transaction: TransactionEntity?,
     account: AccountEntity?,
     category: CategoryEntity?,
+    deletion: TransactionDeletion,
     onBack: () -> Unit,
+    onEdit: () -> Unit,
+    onCopy: () -> Unit,
+    onDelete: () -> Unit,
 ) {
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    val active = deletion == TransactionDeletion.IDLE || deletion == TransactionDeletion.FAILED
     Scaffold(
         topBar = {
             TopAppBar(
@@ -276,7 +284,17 @@ internal fun TransactionDetailsScreen(
                         modifier = Modifier.semantics { heading() },
                     )
                 },
-                navigationIcon = { BackButton(onBack) },
+                navigationIcon = { BackButton(onBack, enabled = active) },
+                actions = {
+                    if (transaction != null && account != null && category != null) {
+                        IconButton(onClick = onEdit, enabled = active) {
+                            Icon(
+                                painterResource(R.drawable.symbol_edit),
+                                contentDescription = stringResource(R.string.transaction_edit),
+                            )
+                        }
+                    }
+                },
             )
         }
     ) { padding ->
@@ -312,10 +330,49 @@ internal fun TransactionDetailsScreen(
                 if (transaction.comment.isNotBlank()) {
                     DetailField(R.string.transaction_comment) { Text(transaction.comment) }
                 }
+                Column {
+                    TextButton(onClick = onCopy, enabled = active) {
+                        Text(stringResource(R.string.transaction_copy))
+                    }
+                    TextButton(onClick = { confirmDelete = true }, enabled = active) {
+                        Text(
+                            stringResource(R.string.transaction_delete),
+                            color =
+                                if (active) MaterialTheme.colorScheme.error else Color.Unspecified,
+                        )
+                    }
+                    if (deletion == TransactionDeletion.FAILED) {
+                        Text(
+                            stringResource(R.string.transaction_delete_failed),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             } else {
                 TransactionLoading()
             }
         }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            text = { Text(stringResource(R.string.transaction_delete_prompt)) },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text(stringResource(R.string.no))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete()
+                    }
+                ) {
+                    Text(stringResource(R.string.yes))
+                }
+            },
+        )
     }
 }
 
@@ -342,8 +399,8 @@ private fun TransactionCategoryIcon(category: CategoryEntity) {
 }
 
 @Composable
-private fun BackButton(onBack: () -> Unit) {
-    IconButton(onClick = onBack) {
+private fun BackButton(onBack: () -> Unit, enabled: Boolean = true) {
+    IconButton(onClick = onBack, enabled = enabled) {
         Icon(
             painterResource(R.drawable.symbol_back),
             contentDescription = stringResource(R.string.back),

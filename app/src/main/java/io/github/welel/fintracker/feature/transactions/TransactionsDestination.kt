@@ -1,7 +1,9 @@
 package io.github.welel.fintracker.feature.transactions
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -12,6 +14,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
@@ -51,7 +57,9 @@ internal fun transactionDetailsRoute(id: String): String = "$DETAILS/${Uri.encod
 internal fun NavGraphBuilder.transactionsDestination(
     repository: TrackerRepository,
     onDetails: (String) -> Unit,
-    onBack: () -> Unit,
+    onEdit: (String) -> Unit,
+    onCopy: (String) -> Unit,
+    onBack: (NavBackStackEntry) -> Unit,
 ) {
     composable(
         route =
@@ -81,7 +89,7 @@ internal fun NavGraphBuilder.transactionsDestination(
             initialEndDay = arguments.getLong(END_DAY),
             initialCategoryId = arguments.getString(CATEGORY_ID),
             onDetails = onDetails,
-            onBack = onBack,
+            onBack = { onBack(entry) },
         )
     }
     composable(
@@ -89,15 +97,38 @@ internal fun NavGraphBuilder.transactionsDestination(
         arguments = listOf(navArgument(TRANSACTION_ID) { type = NavType.StringType }),
     ) { entry ->
         val id = requireNotNull(entry.arguments?.getString(TRANSACTION_ID))
-        val transactionFlow = remember(repository, id) { repository.observeTransaction(id) }
-        val transaction by transactionFlow.collectAsStateWithLifecycle(initialValue = null)
+        val model: TransactionDetailsViewModel =
+            viewModel(
+                factory =
+                    viewModelFactory { initializer { TransactionDetailsViewModel(repository, id) } }
+            )
+        val details by model.details.collectAsStateWithLifecycle(initialValue = null)
+        val deletion by model.deletion.collectAsStateWithLifecycle()
         val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
         val categories by
             repository.categories.collectAsStateWithLifecycle(initialValue = emptyList())
-        val record = transaction
+        val record = details?.record
         val account = accounts.firstOrNull { it.id == record?.accountId }
         val category = categories.firstOrNull { it.id == record?.categoryId }
-        TransactionDetailsScreen(record, account, category, onBack)
+        BackHandler(enabled = deletion == TransactionDeletion.DELETING) {}
+        val recordMissing = details != null && record == null
+        LaunchedEffect(deletion, recordMissing) {
+            if (
+                deletion == TransactionDeletion.DELETED ||
+                    (recordMissing && deletion != TransactionDeletion.DELETING)
+            )
+                onBack(entry)
+        }
+        TransactionDetailsScreen(
+            record,
+            account,
+            category,
+            deletion,
+            onBack = { onBack(entry) },
+            onEdit = { onEdit(id) },
+            onCopy = { onCopy(id) },
+            onDelete = model::delete,
+        )
     }
 }
 

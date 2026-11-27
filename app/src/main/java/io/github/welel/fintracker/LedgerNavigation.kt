@@ -1,5 +1,6 @@
 package io.github.welel.fintracker
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,18 +55,20 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.welel.fintracker.data.SetupEntity
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.domain.CalculatorState
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.feature.accounts.AccountsScreen
 import io.github.welel.fintracker.feature.calculator.CalculatorScreen
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.home.HomeRoute
-import io.github.welel.fintracker.feature.transactions.TRANSACTION_TYPE_ARGUMENT
+import io.github.welel.fintracker.feature.transactions.TransactionFormMode
 import io.github.welel.fintracker.feature.transactions.TransactionScreen
 import io.github.welel.fintracker.feature.transactions.TransactionViewModel
 import io.github.welel.fintracker.feature.transactions.transactionDetailsRoute
 import io.github.welel.fintracker.feature.transactions.transactionsDestination
 import io.github.welel.fintracker.feature.transactions.transactionsRoute
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private enum class LedgerDestination(val title: Int, val icon: Int) {
@@ -73,7 +77,12 @@ private enum class LedgerDestination(val title: Int, val icon: Int) {
     CATEGORIES(R.string.categories_title, R.drawable.symbol_categories),
 }
 
-private const val ADD_TRANSACTION_DESTINATION = "add-transaction"
+private const val TRANSACTION_FORM = "transaction-form"
+private const val FORM_MODE = "mode"
+private const val FORM_VALUE = "value"
+
+private fun transactionFormRoute(mode: TransactionFormMode, value: String) =
+    "$TRANSACTION_FORM/${mode.name}/${Uri.encode(value)}"
 
 private val calculatorStateSaver =
     listSaver<CalculatorState, Any>(
@@ -133,7 +142,9 @@ internal fun LedgerNavigation(
                     repository = repository,
                     onMenu = openMenu,
                     onAddTransaction = { type ->
-                        navController.navigate("$ADD_TRANSACTION_DESTINATION/$type") {
+                        navController.navigate(
+                            transactionFormRoute(TransactionFormMode.ADD, type)
+                        ) {
                             launchSingleTop = true
                         }
                     },
@@ -150,7 +161,21 @@ internal fun LedgerNavigation(
                 onDetails = { id ->
                     navController.navigate(transactionDetailsRoute(id)) { launchSingleTop = true }
                 },
-                onBack = { navController.popBackStack() },
+                onEdit = { id ->
+                    navController.navigate(transactionFormRoute(TransactionFormMode.EDIT, id)) {
+                        launchSingleTop = true
+                    }
+                },
+                onCopy = { id ->
+                    navController.navigate(transactionFormRoute(TransactionFormMode.COPY, id)) {
+                        launchSingleTop = true
+                    }
+                },
+                onBack = { screenEntry ->
+                    if (navController.currentBackStackEntry == screenEntry) {
+                        navController.popBackStack()
+                    }
+                },
             )
             composable(LedgerDestination.ACCOUNTS.name) {
                 val items by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
@@ -169,24 +194,74 @@ internal fun LedgerNavigation(
                 }
             }
             composable(
-                route = "$ADD_TRANSACTION_DESTINATION/{$TRANSACTION_TYPE_ARGUMENT}",
+                route = "$TRANSACTION_FORM/{$FORM_MODE}/{$FORM_VALUE}",
                 arguments =
-                    listOf(navArgument(TRANSACTION_TYPE_ARGUMENT) { type = NavType.StringType }),
+                    listOf(
+                        navArgument(FORM_MODE) { type = NavType.StringType },
+                        navArgument(FORM_VALUE) { type = NavType.StringType },
+                    ),
             ) { transactionEntry ->
+                val arguments = requireNotNull(transactionEntry.arguments)
+                val mode =
+                    TransactionFormMode.valueOf(requireNotNull(arguments.getString(FORM_MODE)))
+                val value = requireNotNull(arguments.getString(FORM_VALUE))
+                val onExit: () -> Unit = {
+                    if (navController.currentBackStackEntry == transactionEntry) {
+                        navController.popBackStack()
+                    }
+                }
+                val source =
+                    if (mode == TransactionFormMode.ADD) null
+                    else {
+                        val loaded by
+                            produceState<Pair<TransactionEntity, Currency>?>(
+                                null,
+                                repository,
+                                value,
+                            ) {
+                                val record = repository.getTransaction(value)
+                                val account =
+                                    repository.accounts.first().firstOrNull {
+                                        it.id == record?.accountId
+                                    }
+                                if (record == null || account == null) onExit()
+                                else this.value = record to Currency.valueOf(account.currencyCode)
+                            }
+                        if (loaded == null) {
+                            LedgerLoading()
+                            return@composable
+                        }
+                        loaded
+                    }
                 val model: TransactionViewModel =
                     viewModel(
                         factory =
                             viewModelFactory {
                                 initializer {
-                                    TransactionViewModel(repository, createSavedStateHandle())
+                                    TransactionViewModel(
+                                        repository,
+                                        createSavedStateHandle(),
+                                        mode,
+                                        initialType = source?.first?.type ?: value,
+                                        source = source?.first,
+                                        sourceCurrency = source?.second,
+                                    )
                                 }
                             }
                     )
-                TransactionRoute(model, setup, repository, onTransactionHintShown) {
-                    if (navController.currentBackStackEntry == transactionEntry) {
-                        navController.popBackStack()
-                    }
-                }
+                TransactionRoute(
+                    model,
+                    setup,
+                    repository,
+                    onTransactionHintShown,
+                    onExit = onExit,
+                    onSaved = {
+                        if (navController.currentBackStackEntry == transactionEntry) {
+                            navController.popBackStack()
+                            if (mode == TransactionFormMode.COPY) navController.popBackStack()
+                        }
+                    },
+                )
             }
         }
     }
@@ -199,6 +274,7 @@ private fun TransactionRoute(
     repository: TrackerRepository,
     onHintShown: () -> Unit,
     onExit: () -> Unit,
+    onSaved: () -> Unit,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
@@ -219,8 +295,8 @@ private fun TransactionRoute(
             model.requestExit(onExit)
         }
     }
-    BackHandler(onBack = onBack)
-    LaunchedEffect(state.isSaved) { if (state.isSaved) onExit() }
+    BackHandler(enabled = !state.isSaved, onBack = onBack)
+    LaunchedEffect(state.isSaved) { if (state.isSaved) onSaved() }
 
     val currentAccounts = accounts
     val currentCategories = categories
@@ -230,7 +306,9 @@ private fun TransactionRoute(
     }
     val currencyCode =
         currentAccounts.firstOrNull { it.id == state.accountId }?.currencyCode ?: setup.currencyCode
-    var hintVisible by rememberSaveable { mutableStateOf(!setup.transactionHintSeen) }
+    var hintVisible by rememberSaveable {
+        mutableStateOf(model.mode == TransactionFormMode.ADD && !setup.transactionHintSeen)
+    }
     LaunchedEffect(hintVisible, setup.transactionHintSeen) {
         if (hintVisible && !setup.transactionHintSeen) onHintShown()
     }
@@ -253,6 +331,7 @@ private fun TransactionRoute(
     formStateHolder.SaveableStateProvider("form") {
         TransactionScreen(
             state = state,
+            mode = model.mode,
             currencyCode = currencyCode,
             accounts = currentAccounts,
             categories = currentCategories,
@@ -270,10 +349,10 @@ private fun TransactionRoute(
             onDate = model::selectDate,
             onComment = model::changeComment,
             onDismissHint = { hintVisible = false },
-            onAdd = {
+            onSave = {
                 keyboard?.hide()
                 focus.clearFocus()
-                model.add(currentAccounts, currentCategories, Currency.valueOf(setup.currencyCode))
+                model.save(currentAccounts, currentCategories, Currency.valueOf(setup.currencyCode))
             },
             onBack = onBack,
             onKeepEditing = model::keepEditing,

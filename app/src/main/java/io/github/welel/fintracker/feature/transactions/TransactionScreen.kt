@@ -68,6 +68,7 @@ import java.util.Locale
 @Composable
 internal fun TransactionScreen(
     state: TransactionUiState,
+    mode: TransactionFormMode,
     currencyCode: String,
     accounts: List<AccountEntity>,
     categories: List<CategoryEntity>,
@@ -81,7 +82,7 @@ internal fun TransactionScreen(
     onDate: (LocalDate) -> Unit,
     onComment: (String) -> Unit,
     onDismissHint: () -> Unit,
-    onAdd: () -> Unit,
+    onSave: () -> Unit,
     onBack: () -> Unit,
     onKeepEditing: () -> Unit,
     onDiscard: () -> Unit,
@@ -108,7 +109,7 @@ internal fun TransactionScreen(
         modifier = Modifier.fillMaxSize().imePadding(),
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.transaction_title)) },
+                title = { Text(stringResource(mode.title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack, enabled = active) {
                         Icon(
@@ -129,12 +130,8 @@ internal fun TransactionScreen(
                     if (state.error == TransactionError.SAVE_FAILED) {
                         TransactionErrorText(R.string.transaction_save_failed)
                     }
-                    Button(onClick = onAdd, enabled = active, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            stringResource(
-                                if (state.isSaving) R.string.saving else R.string.transaction_add
-                            )
-                        )
+                    Button(onClick = onSave, enabled = active, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(if (state.isSaving) R.string.saving else mode.submit))
                     }
                 }
             }

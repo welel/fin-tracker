@@ -50,6 +50,12 @@
     <string name="all_time">All time</string>
     <string name="clear_category_filter">Clear category filter</string>
     <string name="transaction_details_title">Transaction details</string>
+    <string name="transaction_edit">Edit Transaction</string>
+    <string name="save">Save</string>
+    <string name="transaction_copy">Copy</string>
+    <string name="transaction_delete">Delete</string>
+    <string name="transaction_delete_prompt">Are you sure you want to delete the transaction?</string>
+    <string name="transaction_delete_failed">Couldn’t delete this transaction. Try again.</string>
     <string name="transaction_category">Category</string>
     <string name="date_range">%1$s – %2$s</string>
     <string name="home_empty">Start adding transactions to see the statistics</string>
