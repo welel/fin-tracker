@@ -10,8 +10,8 @@ import io.github.welel.fintracker.data.AccountDetails
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.editableMinorAmount
 import io.github.welel.fintracker.domain.parseOpeningBalance
-import java.math.BigDecimal
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,14 +72,14 @@ internal class AccountFormViewModel(
         source?.id
             ?: savedState.get<String>("accountId")
             ?: UUID.randomUUID().toString().also { savedState["accountId"] = it }
+    private val initialBalance =
+        savedState.get<Long>("initialBalance")
+            ?: source?.balanceMinor?.also { savedState["initialBalance"] = it }
     private val initialDraft =
         source?.let {
             AccountDraft(
                 name = it.name,
-                amount =
-                    BigDecimal.valueOf(it.openingBalanceMinor, currency.minorDigits)
-                        .stripTrailingZeros()
-                        .toPlainString(),
+                amount = editableMinorAmount(it.balanceMinor, currency),
                 iconKey = it.iconKey,
                 colorArgb = it.colorArgb,
                 note = it.note,
@@ -122,7 +122,7 @@ internal class AccountFormViewModel(
         val details =
             AccountDetails(
                 name = draft.name.trim(),
-                openingBalanceMinor = checkNotNull(amount),
+                balanceMinor = checkNotNull(amount),
                 iconKey = checkNotNull(draft.iconKey),
                 colorArgb = checkNotNull(draft.colorArgb),
                 note = draft.note,
@@ -131,7 +131,12 @@ internal class AccountFormViewModel(
         viewModelScope.launch {
             mutableState.value =
                 try {
-                    repository.saveAccount(id, isNew, details)
+                    repository.saveAccount(
+                        id,
+                        isNew,
+                        details,
+                        updateBalance = amount != initialBalance,
+                    )
                     current.copy(saved = true, error = null)
                 } catch (_: ArithmeticException) {
                     current.copy(error = AccountFormError.AMOUNT)

@@ -46,3 +46,6 @@ internal fun formatMinorAmount(amountMinor: BigInteger, currency: Currency): Str
             roundingMode = RoundingMode.UNNECESSARY
         }
         .format(BigDecimal(amountMinor, currency.minorDigits))
+
+internal fun editableMinorAmount(amountMinor: Long, currency: Currency): String =
+    BigDecimal.valueOf(amountMinor, currency.minorDigits).stripTrailingZeros().toPlainString()

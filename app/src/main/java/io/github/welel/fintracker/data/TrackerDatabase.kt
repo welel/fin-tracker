@@ -27,6 +27,7 @@ internal data class SetupEntity(
     @ColumnInfo(defaultValue = "0") val transactionHintSeen: Boolean = false,
     @ColumnInfo(defaultValue = "0") val hasRecordedTransactions: Boolean = false,
     val defaultAccountId: String? = null,
+    @ColumnInfo(defaultValue = "0") val showBalanceAdjustments: Boolean = false,
 )
 
 @Entity(tableName = "accounts")
@@ -41,6 +42,35 @@ internal data class AccountEntity(
     @ColumnInfo(defaultValue = "''") val note: String = "",
     @ColumnInfo(defaultValue = "0") val excludeFromTotal: Boolean = false,
     @ColumnInfo(defaultValue = "0") val position: Int = 0,
+    val openingEpochDay: Long? = null,
+)
+
+@Entity(
+    tableName = "balance_adjustments",
+    foreignKeys =
+        [
+            ForeignKey(
+                entity = AccountEntity::class,
+                parentColumns = ["id"],
+                childColumns = ["accountId"],
+            )
+        ],
+    indices = [Index("accountId")],
+)
+internal data class BalanceAdjustmentEntity(
+    val accountId: String,
+    val amountMinor: Long,
+    val bookingEpochDay: Long,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+)
+
+internal data class BalanceHistoryEntry(
+    val accountId: String,
+    val accountName: String,
+    val currencyCode: String,
+    val amountMinor: Long,
+    val bookingEpochDay: Long?,
+    val isInitial: Boolean,
 )
 
 @Entity(tableName = "categories", indices = [Index(value = ["type", "position"], unique = true)])
@@ -98,6 +128,34 @@ internal interface TrackerDao {
 
     @Query("UPDATE setup SET defaultAccountId = :id WHERE id = 1")
     suspend fun setDefaultAccount(id: String?)
+
+    @Query("SELECT showBalanceAdjustments FROM setup WHERE id = 1")
+    fun observeShowBalanceAdjustments(): Flow<Boolean>
+
+    @Query("UPDATE setup SET showBalanceAdjustments = :show WHERE id = 1")
+    suspend fun setShowBalanceAdjustments(show: Boolean)
+
+    @Insert suspend fun insertBalanceAdjustment(adjustment: BalanceAdjustmentEntity)
+
+    @Query(
+        """
+        SELECT accountId, accountName, currencyCode, amountMinor, bookingEpochDay, isInitial
+        FROM (
+            SELECT id AS accountId, name AS accountName, currencyCode,
+                openingBalanceMinor AS amountMinor, openingEpochDay AS bookingEpochDay,
+                1 AS isInitial, 0 AS adjustmentId
+            FROM accounts WHERE openingBalanceMinor != 0
+            UNION ALL
+            SELECT accounts.id, accounts.name, accounts.currencyCode,
+                balance_adjustments.amountMinor, balance_adjustments.bookingEpochDay,
+                0, balance_adjustments.id
+            FROM balance_adjustments JOIN accounts ON accounts.id = balance_adjustments.accountId
+            WHERE (SELECT showBalanceAdjustments FROM setup WHERE id = 1) = 1
+        )
+        ORDER BY bookingEpochDay DESC, adjustmentId DESC, accountId
+        """
+    )
+    fun observeBalanceHistory(): Flow<List<BalanceHistoryEntry>>
 
     @Insert suspend fun insertSetup(setup: SetupEntity)
 
@@ -190,8 +248,14 @@ internal interface TrackerDao {
 
 @Database(
     entities =
-        [SetupEntity::class, AccountEntity::class, CategoryEntity::class, TransactionEntity::class],
-    version = 5,
+        [
+            SetupEntity::class,
+            AccountEntity::class,
+            CategoryEntity::class,
+            TransactionEntity::class,
+            BalanceAdjustmentEntity::class,
+        ],
+    version = 6,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -203,8 +267,38 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     TrackerDatabase::class.java,
                     "fin-tracker.db",
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                )
                 .build()
+
+        internal val MIGRATION_5_6 =
+            object : Migration(5, 6) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN showBalanceAdjustments INTEGER NOT NULL DEFAULT 0"
+                    )
+                    db.execSQL("ALTER TABLE accounts ADD COLUMN openingEpochDay INTEGER")
+                    db.execSQL(
+                        """
+                        CREATE TABLE balance_adjustments (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            accountId TEXT NOT NULL,
+                            amountMinor INTEGER NOT NULL,
+                            bookingEpochDay INTEGER NOT NULL,
+                            FOREIGN KEY(accountId) REFERENCES accounts(id)
+                        )
+                        """
+                    )
+                    db.execSQL(
+                        "CREATE INDEX index_balance_adjustments_accountId ON balance_adjustments(accountId)"
+                    )
+                }
+            }
 
         internal val MIGRATION_4_5 =
             object : Migration(4, 5) {

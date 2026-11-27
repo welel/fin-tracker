@@ -50,6 +50,7 @@ internal fun HomeScreen(
     balanceMinor: BigInteger,
     currency: Currency,
     onAccountSelected: (String?) -> Unit,
+    onEditBalance: (AccountEntity) -> Unit,
     summary: CategorySummary,
     categories: Map<String, CategoryEntity>,
     hasRecordedTransactions: Boolean,
@@ -72,6 +73,7 @@ internal fun HomeScreen(
             balanceMinor,
             currency,
             onAccountSelected,
+            onEditBalance,
             onMenu,
             onTransactions,
         )
@@ -137,6 +139,7 @@ private fun HomeBalance(
     balanceMinor: BigInteger,
     currency: Currency,
     onAccountSelected: (String?) -> Unit,
+    onEditBalance: (AccountEntity) -> Unit,
     onMenu: () -> Unit,
     onTransactions: () -> Unit,
 ) {
@@ -165,11 +168,23 @@ private fun HomeBalance(
                     onAccountSelected,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
-                Text(
-                    moneyLabel(balanceMinor, currency),
-                    style = MaterialTheme.typography.headlineMedium,
-                    textAlign = TextAlign.Center,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        moneyLabel(balanceMinor, currency),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.headlineMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (selectedAccount != null) {
+                        IconButton(onClick = { onEditBalance(selectedAccount) }) {
+                            Icon(
+                                painterResource(R.drawable.symbol_edit),
+                                contentDescription =
+                                    stringResource(R.string.edit_balance_description),
+                            )
+                        }
+                    }
+                }
             }
             IconButton(onClick = onTransactions) {
                 Icon(

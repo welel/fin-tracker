@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -15,6 +16,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -25,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -38,7 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-internal enum class DefaultAccountSave {
+internal enum class PreferenceSaveState {
     IDLE,
     SAVING,
     FAILED,
@@ -47,23 +50,72 @@ internal enum class DefaultAccountSave {
 internal class DefaultAccountViewModel(private val repository: TrackerRepository) : ViewModel() {
     val accounts = repository.accounts
     val defaultId = repository.observeDefaultAccountId()
-    private val mutableSaveState = MutableStateFlow(DefaultAccountSave.IDLE)
+    private val mutableSaveState = MutableStateFlow(PreferenceSaveState.IDLE)
     val saveState = mutableSaveState.asStateFlow()
 
     fun select(id: String?) {
-        if (mutableSaveState.value == DefaultAccountSave.SAVING) return
-        mutableSaveState.value = DefaultAccountSave.SAVING
+        if (mutableSaveState.value == PreferenceSaveState.SAVING) return
+        mutableSaveState.value = PreferenceSaveState.SAVING
         viewModelScope.launch {
             try {
                 repository.setDefaultAccount(id)
-                mutableSaveState.value = DefaultAccountSave.IDLE
+                mutableSaveState.value = PreferenceSaveState.IDLE
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 Log.e("DefaultAccountViewModel", "Could not save default account", error)
-                mutableSaveState.value = DefaultAccountSave.FAILED
+                mutableSaveState.value = PreferenceSaveState.FAILED
             }
         }
+    }
+}
+
+internal class BalanceVisibilityViewModel(private val repository: TrackerRepository) : ViewModel() {
+    val visible = repository.observeShowBalanceAdjustments()
+    private val mutableSaveState = MutableStateFlow(PreferenceSaveState.IDLE)
+    val saveState = mutableSaveState.asStateFlow()
+
+    fun setVisible(visible: Boolean) {
+        if (mutableSaveState.value == PreferenceSaveState.SAVING) return
+        mutableSaveState.value = PreferenceSaveState.SAVING
+        viewModelScope.launch {
+            try {
+                repository.setShowBalanceAdjustments(visible)
+                mutableSaveState.value = PreferenceSaveState.IDLE
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.e("BalanceVisibility", "Could not save balance history visibility", error)
+                mutableSaveState.value = PreferenceSaveState.FAILED
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BalanceVisibilityPreference(model: BalanceVisibilityViewModel) {
+    val visible by model.visible.collectAsStateWithLifecycle(initialValue = null)
+    val saveState by model.saveState.collectAsStateWithLifecycle()
+    val enabled = visible != null && saveState != PreferenceSaveState.SAVING
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.show_balance_adjustments)) },
+        trailingContent = {
+            Switch(checked = visible == true, onCheckedChange = null, enabled = enabled)
+        },
+        modifier =
+            Modifier.toggleable(
+                value = visible == true,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = model::setVisible,
+            ),
+    )
+    if (saveState == PreferenceSaveState.FAILED) {
+        Text(
+            stringResource(R.string.balance_visibility_save_failed),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 }
 
@@ -120,7 +172,7 @@ internal fun DefaultAccountPreference(model: DefaultAccountViewModel) {
                 },
                 modifier =
                     Modifier.clickable(
-                        enabled = accounts.isNotEmpty() && saveState != DefaultAccountSave.SAVING
+                        enabled = accounts.isNotEmpty() && saveState != PreferenceSaveState.SAVING
                     ) {
                         expanded = true
                     },
@@ -135,7 +187,7 @@ internal fun DefaultAccountPreference(model: DefaultAccountViewModel) {
                 }
             }
         }
-        if (saveState == DefaultAccountSave.FAILED) {
+        if (saveState == PreferenceSaveState.FAILED) {
             Text(
                 stringResource(R.string.default_account_save_failed),
                 modifier = Modifier.padding(horizontal = 16.dp),

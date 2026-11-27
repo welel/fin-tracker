@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.R
@@ -153,7 +152,13 @@ private fun AccountFormScreen(
             OutlinedTextField(
                 value = draft.amount,
                 onValueChange = { amount -> onChange { it.copy(amount = amount) } },
-                label = { Text(stringResource(R.string.balance_label)) },
+                label = {
+                    Text(
+                        stringResource(
+                            if (isNew) R.string.balance_label else R.string.current_balance_label
+                        )
+                    )
+                },
                 placeholder = { Text(stringResource(R.string.zero_amount)) },
                 suffix = { Text(currencyCode) },
                 isError = state.error == AccountFormError.AMOUNT,
@@ -162,7 +167,7 @@ private fun AccountFormScreen(
                         { Text(stringResource(R.string.balance_invalid, currencyDigits)) }
                     } else null,
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth().bringIntoViewRequester(amountPosition),
             )
             OutlinedTextField(
