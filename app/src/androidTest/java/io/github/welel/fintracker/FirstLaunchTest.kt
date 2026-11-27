@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -148,7 +149,9 @@ class FirstLaunchTest {
     private fun assertMainAccount() {
         waitForText("Main")
         compose.onAllNodesWithText("Main").assertCountEquals(1)
-        compose.onNodeWithText("12.34 RUB").assertIsDisplayed()
+        compose
+            .onNode(hasClickAction() and hasText("Main") and hasText("12.34 RUB"))
+            .assertIsDisplayed()
     }
 
     private fun openSection(name: String) {

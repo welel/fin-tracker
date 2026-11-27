@@ -35,6 +35,11 @@ internal data class AccountEntity(
     val currencyCode: String,
     val openingBalanceMinor: Long,
     @ColumnInfo(defaultValue = "0") val balanceMinor: Long = openingBalanceMinor,
+    @ColumnInfo(defaultValue = "'bills'") val iconKey: String = DEFAULT_ACCOUNT_ICON,
+    @ColumnInfo(defaultValue = "4284845433") val colorArgb: Long = DEFAULT_ACCOUNT_COLOR,
+    @ColumnInfo(defaultValue = "''") val note: String = "",
+    @ColumnInfo(defaultValue = "0") val excludeFromTotal: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val position: Int = 0,
 )
 
 @Entity(tableName = "categories", indices = [Index(value = ["type", "position"], unique = true)])
@@ -91,9 +96,20 @@ internal interface TrackerDao {
     @Query("UPDATE setup SET transactionHintSeen = 1 WHERE id = 1")
     suspend fun markTransactionHintSeen()
 
-    @Query("SELECT * FROM accounts ORDER BY id") fun observeAccounts(): Flow<List<AccountEntity>>
+    @Query("SELECT * FROM accounts ORDER BY position, id")
+    fun observeAccounts(): Flow<List<AccountEntity>>
+
+    @Query("SELECT id FROM accounts ORDER BY position, id")
+    suspend fun getAccountIdsInOrder(): List<String>
+
+    @Query("SELECT MAX(position) FROM accounts") suspend fun getLastAccountPosition(): Int?
 
     @Insert suspend fun insertAccount(account: AccountEntity)
+
+    @Update suspend fun updateAccount(account: AccountEntity)
+
+    @Query("UPDATE accounts SET position = :position WHERE id = :id")
+    suspend fun updateAccountPosition(id: String, position: Int)
 
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun getAccount(id: String): AccountEntity?
@@ -166,7 +182,7 @@ internal interface TrackerDao {
 @Database(
     entities =
         [SetupEntity::class, AccountEntity::class, CategoryEntity::class, TransactionEntity::class],
-    version = 3,
+    version = 4,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -178,8 +194,27 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     TrackerDatabase::class.java,
                     "fin-tracker.db",
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
+
+        internal val MIGRATION_3_4 =
+            object : Migration(3, 4) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE accounts ADD COLUMN iconKey TEXT NOT NULL DEFAULT 'bills'"
+                    )
+                    db.execSQL(
+                        "ALTER TABLE accounts ADD COLUMN colorArgb INTEGER NOT NULL DEFAULT 4284845433"
+                    )
+                    db.execSQL("ALTER TABLE accounts ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+                    db.execSQL(
+                        "ALTER TABLE accounts ADD COLUMN excludeFromTotal INTEGER NOT NULL DEFAULT 0"
+                    )
+                    db.execSQL(
+                        "ALTER TABLE accounts ADD COLUMN position INTEGER NOT NULL DEFAULT 0"
+                    )
+                }
+            }
 
         internal val MIGRATION_2_3 =
             object : Migration(2, 3) {

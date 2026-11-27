@@ -1,0 +1,145 @@
+package io.github.welel.fintracker.feature.accounts
+
+import android.database.sqlite.SQLiteException
+import android.os.Bundle
+import androidx.core.os.bundleOf
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.welel.fintracker.data.AccountDetails
+import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.parseOpeningBalance
+import java.math.BigDecimal
+import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+internal enum class AccountFormError {
+    NAME,
+    ICON,
+    COLOR,
+    AMOUNT,
+    SAVE,
+}
+
+internal data class AccountDraft(
+    val name: String = "",
+    val amount: String = "",
+    val iconKey: String? = null,
+    val colorArgb: Long? = null,
+    val note: String = "",
+    val excludeFromTotal: Boolean = false,
+) {
+    fun toBundle() =
+        bundleOf(
+            "name" to name,
+            "amount" to amount,
+            "icon" to iconKey,
+            "color" to colorArgb,
+            "note" to note,
+            "excluded" to excludeFromTotal,
+        )
+}
+
+private fun Bundle.toAccountDraft() =
+    AccountDraft(
+        name = getString("name").orEmpty(),
+        amount = getString("amount").orEmpty(),
+        iconKey = getString("icon"),
+        colorArgb = getLong("color").takeIf { it != 0L },
+        note = getString("note").orEmpty(),
+        excludeFromTotal = getBoolean("excluded"),
+    )
+
+internal data class AccountFormState(
+    val draft: AccountDraft,
+    val error: AccountFormError? = null,
+    val saving: Boolean = false,
+    val saved: Boolean = false,
+)
+
+internal class AccountFormViewModel(
+    private val repository: TrackerRepository,
+    private val savedState: SavedStateHandle,
+    val currency: Currency,
+    source: AccountEntity?,
+) : ViewModel() {
+    val isNew = source == null
+    private val id =
+        source?.id
+            ?: savedState.get<String>("accountId")
+            ?: UUID.randomUUID().toString().also { savedState["accountId"] = it }
+    private val initialDraft =
+        source?.let {
+            AccountDraft(
+                name = it.name,
+                amount =
+                    BigDecimal.valueOf(it.openingBalanceMinor, currency.minorDigits)
+                        .stripTrailingZeros()
+                        .toPlainString(),
+                iconKey = it.iconKey,
+                colorArgb = it.colorArgb,
+                note = it.note,
+                excludeFromTotal = it.excludeFromTotal,
+            )
+        } ?: AccountDraft()
+    private val mutableState =
+        MutableStateFlow(
+            AccountFormState(savedState.get<Bundle>("draft")?.toAccountDraft() ?: initialDraft)
+        )
+    val state = mutableState.asStateFlow()
+
+    fun changeDraft(change: (AccountDraft) -> AccountDraft) {
+        val current = state.value
+        if (current.saving || current.saved) return
+        val draft = change(current.draft)
+        savedState["draft"] = draft.toBundle()
+        mutableState.value = AccountFormState(draft)
+    }
+
+    fun save() {
+        val current = state.value
+        if (current.saving || current.saved) return
+        val draft = current.draft
+        val amount = parseOpeningBalance(draft.amount, currency)
+        val error =
+            when {
+                draft.name.isBlank() -> AccountFormError.NAME
+                draft.iconKey == null -> AccountFormError.ICON
+                draft.colorArgb == null -> AccountFormError.COLOR
+                amount == null -> AccountFormError.AMOUNT
+                else -> null
+            }
+        if (error != null) {
+            mutableState.value = current.copy(error = error)
+            return
+        }
+
+        mutableState.value = current.copy(saving = true, error = null)
+        val details =
+            AccountDetails(
+                name = draft.name.trim(),
+                openingBalanceMinor = checkNotNull(amount),
+                iconKey = checkNotNull(draft.iconKey),
+                colorArgb = checkNotNull(draft.colorArgb),
+                note = draft.note,
+                excludeFromTotal = draft.excludeFromTotal,
+            )
+        viewModelScope.launch {
+            mutableState.value =
+                try {
+                    repository.saveAccount(id, isNew, details)
+                    current.copy(saved = true, error = null)
+                } catch (_: ArithmeticException) {
+                    current.copy(error = AccountFormError.AMOUNT)
+                } catch (_: SQLiteException) {
+                    current.copy(error = AccountFormError.SAVE)
+                } catch (_: IllegalStateException) {
+                    current.copy(error = AccountFormError.SAVE)
+                }
+        }
+    }
+}

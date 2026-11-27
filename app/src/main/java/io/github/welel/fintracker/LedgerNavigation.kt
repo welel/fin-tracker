@@ -53,12 +53,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.SetupEntity
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.domain.CalculatorState
 import io.github.welel.fintracker.domain.Currency
-import io.github.welel.fintracker.feature.accounts.AccountsScreen
+import io.github.welel.fintracker.feature.accounts.AccountFormRoute
+import io.github.welel.fintracker.feature.accounts.AccountFormViewModel
+import io.github.welel.fintracker.feature.accounts.AccountsRoute
 import io.github.welel.fintracker.feature.calculator.CalculatorScreen
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.home.HomeRoute
@@ -77,6 +80,8 @@ private enum class LedgerDestination(val title: Int, val icon: Int) {
     CATEGORIES(R.string.categories_title, R.drawable.symbol_categories),
 }
 
+private const val ACCOUNT_FORM = "account-form"
+private const val ACCOUNT_ID = "accountId"
 private const val TRANSACTION_FORM = "transaction-form"
 private const val FORM_MODE = "mode"
 private const val FORM_VALUE = "value"
@@ -178,12 +183,67 @@ internal fun LedgerNavigation(
                 },
             )
             composable(LedgerDestination.ACCOUNTS.name) {
-                val items by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
-                LedgerPage(LedgerDestination.ACCOUNTS, openMenu) { padding ->
-                    val currentAccounts = items
-                    if (currentAccounts == null) LedgerLoading()
-                    else AccountsScreen(currentAccounts, padding)
+                AccountsRoute(
+                    repository = repository,
+                    currency = Currency.valueOf(setup.currencyCode),
+                    onMenu = openMenu,
+                    onAdd = { navController.navigate(ACCOUNT_FORM) { launchSingleTop = true } },
+                    onEdit = { id ->
+                        navController.navigate("$ACCOUNT_FORM?$ACCOUNT_ID=${Uri.encode(id)}") {
+                            launchSingleTop = true
+                        }
+                    },
+                    loading = { LedgerLoading() },
+                )
+            }
+            composable(
+                route = "$ACCOUNT_FORM?$ACCOUNT_ID={$ACCOUNT_ID}",
+                arguments =
+                    listOf(
+                        navArgument(ACCOUNT_ID) {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        }
+                    ),
+            ) { formEntry ->
+                val id = formEntry.arguments?.getString(ACCOUNT_ID)
+                val onExit: () -> Unit = {
+                    if (navController.currentBackStackEntry == formEntry)
+                        navController.popBackStack()
                 }
+                val source =
+                    if (id == null) null
+                    else {
+                        val account by
+                            produceState<AccountEntity?>(null, repository, id) {
+                                val saved = repository.getAccount(id)
+                                if (saved == null) onExit() else value = saved
+                            }
+                        val loaded = account
+                        if (loaded == null) {
+                            LedgerLoading()
+                            return@composable
+                        }
+                        loaded
+                    }
+                val model: AccountFormViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory {
+                                initializer {
+                                    AccountFormViewModel(
+                                        repository,
+                                        createSavedStateHandle(),
+                                        Currency.valueOf(
+                                            source?.currencyCode ?: setup.currencyCode
+                                        ),
+                                        source,
+                                    )
+                                }
+                            }
+                    )
+                AccountFormRoute(model, onExit)
             }
             composable(LedgerDestination.CATEGORIES.name) {
                 val items by repository.categories.collectAsStateWithLifecycle(initialValue = null)

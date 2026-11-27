@@ -3,6 +3,7 @@ package io.github.welel.fintracker
 import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -256,28 +257,47 @@ class TransactionRepositoryTest {
         }
     }
 
-    private fun seedVersionTwoDatabase(name: String) {
-        val callback =
-            object : SupportSQLiteOpenHelper.Callback(2) {
-                override fun onCreate(db: SupportSQLiteDatabase): Unit =
-                    error("Expected an existing version one test database")
+    @Test
+    fun migratesVersionThreeAccountDefaultsAndPreservesLedger() = runBlocking {
+        val name = "account-migration-test.db"
+        context.deleteDatabase(name)
+        try {
+            createVersionOneDatabase(name)
+            seedVersionTwoDatabase(name)
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_2_3) { database ->
+                database.execSQL(
+                    "UPDATE room_master_table SET identity_hash = '91b63c0a00ea976fea0286902d5f8caf' WHERE id = 42"
+                )
+            }
 
-                override fun onUpgrade(
-                    db: SupportSQLiteDatabase,
-                    oldVersion: Int,
-                    newVersion: Int,
-                ) {
-                    check(oldVersion == 1 && newVersion == 2)
-                    TrackerDatabase.MIGRATION_1_2.migrate(db)
+            repeat(2) {
+                openMigratedDatabase(name).useDatabase { database ->
+                    val repository = TrackerRepository(database, clock)
+                    val account = repository.accounts.first().single()
+                    assertEquals(MAIN_ACCOUNT_ID, account.id)
+                    assertEquals("Main", account.name)
+                    assertEquals("RUB", account.currencyCode)
+                    assertEquals(1_000L, account.openingBalanceMinor)
+                    assertEquals(300L, account.balanceMinor)
+                    assertEquals("bills", account.iconKey)
+                    assertEquals(0xFF658D79L, account.colorArgb)
+                    assertEquals("", account.note)
+                    assertFalse(account.excludeFromTotal)
+                    assertEquals(0, account.position)
+
+                    val transaction = repository.transactions.first().single()
+                    assertEquals("expense-1", transaction.id)
+                    assertEquals(account.id, transaction.accountId)
+                    assertEquals(700L, transaction.amountMinor)
                 }
             }
-        val configuration =
-            SupportSQLiteOpenHelper.Configuration.builder(context)
-                .name(name)
-                .callback(callback)
-                .build()
-        FrameworkSQLiteOpenHelperFactory().create(configuration).use { helper ->
-            val database = helper.writableDatabase
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    private fun seedVersionTwoDatabase(name: String) =
+        upgradeTestDatabase(name, TrackerDatabase.MIGRATION_1_2) { database ->
             database.execSQL("UPDATE setup SET transactionHintSeen = 1")
             database.execSQL("UPDATE accounts SET balanceMinor = 300")
             database.execSQL(
@@ -287,6 +307,36 @@ class TransactionRepositoryTest {
             database.execSQL(
                 "UPDATE room_master_table SET identity_hash = 'c91f0d684cf9433932305f8f9b3147ea' WHERE id = 42"
             )
+        }
+
+    private fun upgradeTestDatabase(
+        name: String,
+        migration: Migration,
+        update: (SupportSQLiteDatabase) -> Unit,
+    ) {
+        val callback =
+            object : SupportSQLiteOpenHelper.Callback(migration.endVersion) {
+                override fun onCreate(db: SupportSQLiteDatabase): Unit =
+                    error("Expected an existing test database")
+
+                override fun onUpgrade(
+                    db: SupportSQLiteDatabase,
+                    oldVersion: Int,
+                    newVersion: Int,
+                ) {
+                    check(
+                        oldVersion == migration.startVersion && newVersion == migration.endVersion
+                    )
+                    migration.migrate(db)
+                }
+            }
+        val configuration =
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name)
+                .callback(callback)
+                .build()
+        FrameworkSQLiteOpenHelperFactory().create(configuration).use { helper ->
+            update(helper.writableDatabase)
         }
     }
 
@@ -333,7 +383,11 @@ class TransactionRepositoryTest {
 
     private fun openMigratedDatabase(name: String): TrackerDatabase =
         Room.databaseBuilder(context, TrackerDatabase::class.java, name)
-            .addMigrations(TrackerDatabase.MIGRATION_1_2, TrackerDatabase.MIGRATION_2_3)
+            .addMigrations(
+                TrackerDatabase.MIGRATION_1_2,
+                TrackerDatabase.MIGRATION_2_3,
+                TrackerDatabase.MIGRATION_3_4,
+            )
             .build()
 
     private suspend fun TrackerRepository.addExpense(
