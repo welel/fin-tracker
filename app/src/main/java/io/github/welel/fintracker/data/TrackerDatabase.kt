@@ -15,6 +15,7 @@ import androidx.room.Relation
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
@@ -134,6 +135,9 @@ internal interface TrackerDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     fun observeTransaction(id: String): Flow<TransactionEntity?>
 
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    suspend fun getTransaction(id: String): TransactionEntity?
+
     @Transaction
     @Query(
         """
@@ -153,6 +157,10 @@ internal interface TrackerDao {
     suspend fun hasTransaction(id: String): Boolean
 
     @Insert suspend fun insertTransaction(transaction: TransactionEntity)
+
+    @Update suspend fun updateTransaction(transaction: TransactionEntity)
+
+    @Query("DELETE FROM transactions WHERE id = :id") suspend fun deleteTransaction(id: String)
 }
 
 @Database(

@@ -38,6 +38,8 @@ internal class TrackerRepository(
 
     fun observeTransaction(id: String) = dao.observeTransaction(id)
 
+    suspend fun getTransaction(id: String) = dao.getTransaction(id)
+
     suspend fun getSetup(): SetupEntity? = dao.getSetup()
 
     suspend fun markTransactionHintSeen() = dao.markTransactionHintSeen()
@@ -51,16 +53,12 @@ internal class TrackerRepository(
         bookingDate: LocalDate,
         comment: String,
     ) {
-        require(type == EXPENSE || type == INCOME)
-        require(amountMinor > 0)
-        require(comment.length <= TRANSACTION_COMMENT_LIMIT)
+        validateTransactionFields(type, amountMinor, comment)
         database.withTransaction {
             if (dao.hasTransaction(id)) return@withTransaction
             val account = requireNotNull(dao.getAccount(accountId))
             require(dao.getCategory(categoryId)?.type == type)
-            val balanceMinor =
-                if (type == EXPENSE) Math.subtractExact(account.balanceMinor, amountMinor)
-                else Math.addExact(account.balanceMinor, amountMinor)
+            val balanceMinor = Math.addExact(account.balanceMinor, balanceEffect(type, amountMinor))
             dao.insertTransaction(
                 TransactionEntity(
                     id,
@@ -78,6 +76,61 @@ internal class TrackerRepository(
         }
     }
 
+    suspend fun updateTransaction(
+        id: String,
+        type: String,
+        accountId: String,
+        categoryId: String,
+        amountMinor: Long,
+        bookingDate: LocalDate,
+        comment: String,
+    ) {
+        validateTransactionFields(type, amountMinor, comment)
+        database.withTransaction {
+            val original = requireNotNull(dao.getTransaction(id))
+            val originalAccount = requireNotNull(dao.getAccount(original.accountId))
+            require(dao.getCategory(categoryId)?.type == type)
+            val oldEffect = balanceEffect(original.type, original.amountMinor)
+            val newEffect = balanceEffect(type, amountMinor)
+            if (originalAccount.id == accountId) {
+                val balance =
+                    originalAccount.balanceMinor
+                        .toBigInteger()
+                        .subtract(oldEffect.toBigInteger())
+                        .add(newEffect.toBigInteger())
+                        .longValueExact()
+                if (balance != originalAccount.balanceMinor) dao.updateBalance(accountId, balance)
+            } else {
+                val account = requireNotNull(dao.getAccount(accountId))
+                dao.updateBalance(
+                    originalAccount.id,
+                    Math.subtractExact(originalAccount.balanceMinor, oldEffect),
+                )
+                dao.updateBalance(accountId, Math.addExact(account.balanceMinor, newEffect))
+            }
+            dao.updateTransaction(
+                original.copy(
+                    type = type,
+                    accountId = accountId,
+                    categoryId = categoryId,
+                    amountMinor = amountMinor,
+                    bookingEpochDay = bookingDate.toEpochDay(),
+                    comment = comment,
+                )
+            )
+        }
+    }
+
+    suspend fun deleteTransaction(id: String) {
+        database.withTransaction {
+            val transaction = dao.getTransaction(id) ?: return@withTransaction
+            val account = requireNotNull(dao.getAccount(transaction.accountId))
+            val effect = balanceEffect(transaction.type, transaction.amountMinor)
+            dao.deleteTransaction(id)
+            dao.updateBalance(account.id, Math.subtractExact(account.balanceMinor, effect))
+        }
+    }
+
     suspend fun initialize(currency: Currency, balanceMinor: Long) {
         database.withTransaction {
             if (dao.getSetup() == null) {
@@ -90,6 +143,15 @@ internal class TrackerRepository(
         }
     }
 }
+
+private fun validateTransactionFields(type: String, amountMinor: Long, comment: String) {
+    require(type == EXPENSE || type == INCOME)
+    require(amountMinor > 0)
+    require(comment.length <= TRANSACTION_COMMENT_LIMIT)
+}
+
+private fun balanceEffect(type: String, amountMinor: Long): Long =
+    if (type == EXPENSE) -amountMinor else amountMinor
 
 private data class StarterCategory(val key: String, val name: String, val colorArgb: Long)
 
