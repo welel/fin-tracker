@@ -1,5 +1,6 @@
 package io.github.welel.fintracker
 
+import android.view.WindowInsets
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -51,7 +52,7 @@ class CreateTransferTest {
     @Test
     fun newTransferIsUnavailableWithOneActiveAccount() =
         withLedger(reserveArchived = true) {
-            ActivityScenario.launch(MainActivity::class.java).use {
+            launchLedger().use {
                 openDrawerItem("Accounts")
                 waitFor(text("Archive"))
                 waitFor(text("New transfer")).assertIsNotEnabled()
@@ -61,7 +62,7 @@ class CreateTransferTest {
 
     @Test
     fun requiresDistinctAccountsAndAValidAmountAndDiscardsOnlyAfterConfirmation() = withLedger {
-        ActivityScenario.launch(MainActivity::class.java).use {
+        launchLedger().use { activity ->
             openDrawerItem("Accounts")
             openForm()
             waitFor(action("Add")).assertIsNotEnabled()
@@ -87,10 +88,12 @@ class CreateTransferTest {
             amount.performTextReplacement("125,67")
             action("Add").assertIsEnabled()
 
+            hideKeyboard(activity)
             back()
             waitFor(text("Exit without saving?"))
             action("No").performClick()
             amount.performScrollTo().assertTextContains("125,67")
+            hideKeyboard(activity)
             back()
             waitFor(text("Exit without saving?"))
             action("Yes").performClick()
@@ -103,7 +106,7 @@ class CreateTransferTest {
     @Test
     fun calculatorTransferChangesBothBalancesAndStaysInHistoryAfterArchive() = withLedger {
         val firstDay = LocalDate.now()
-        ActivityScenario.launch(MainActivity::class.java).use {
+        launchLedger().use {
             openDrawerItem("Accounts")
             waitFor(text("2,100 RUB"))
             openForm()
@@ -128,7 +131,7 @@ class CreateTransferTest {
             waitFor(text("New transfer")).assertIsNotEnabled()
         }
 
-        ActivityScenario.launch(MainActivity::class.java).use {
+        launchLedger().use {
             openDrawerItem("Accounts")
             waitFor(action("Transfer history")).performClick()
             waitFor(text(COMMENT))
@@ -155,6 +158,24 @@ class CreateTransferTest {
     private fun openDrawerItem(label: String) {
         waitFor(description("Open menu")).performClick()
         waitFor(action(label)).performClick()
+    }
+
+    private fun launchLedger() =
+        ActivityScenario.launch(MainActivity::class.java).onActivity {
+            // The API 37 emulator can crash while persisting task thumbnails between tests.
+            it.setRecentsScreenshotEnabled(false)
+        }
+
+    private fun hideKeyboard(activity: ActivityScenario<MainActivity>) {
+        val ime = WindowInsets.Type.ime()
+        activity.onActivity { it.window.insetsController?.hide(ime) }
+        compose.waitUntil(10_000L) {
+            var visible = false
+            activity.onActivity {
+                visible = it.window.decorView.rootWindowInsets?.isVisible(ime) == true
+            }
+            !visible
+        }
     }
 
     private fun openForm() {
