@@ -1,5 +1,6 @@
 package io.github.welel.fintracker
 
+import android.view.WindowInsets
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -68,7 +69,7 @@ class TransferHistoryTest {
                 comment = editedComment,
             )
 
-        launchLedger().use {
+        launchLedger().use { activity ->
             openHistory()
             val originalRow =
                 hasClickAction() and
@@ -104,6 +105,7 @@ class TransferHistoryTest {
             description("Previous period").performClick()
             openTransfer(editedComment)
             openCopyAndAssertFields(movedDate)
+            hideKeyboard(activity)
             back()
             waitFor(text("Transfer details"))
             assertEquals(listOf(edited), readLedger(190_000L, 10_000L, 10_000L))
@@ -274,6 +276,18 @@ class TransferHistoryTest {
     }
 
     private fun back() = description("Back").performClick()
+
+    private fun hideKeyboard(activity: ActivityScenario<MainActivity>) {
+        val ime = WindowInsets.Type.ime()
+        activity.onActivity { it.window.insetsController?.hide(ime) }
+        compose.waitUntil(10_000L) {
+            var visible = false
+            activity.onActivity {
+                visible = it.window.decorView.rootWindowInsets?.isVisible(ime) == true
+            }
+            !visible
+        }
+    }
 
     private fun transferCount(comment: String) =
         compose.onAllNodes(hasClickAction() and hasText(comment)).fetchSemanticsNodes().size
