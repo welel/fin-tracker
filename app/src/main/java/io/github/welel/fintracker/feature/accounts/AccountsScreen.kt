@@ -62,6 +62,7 @@ internal fun AccountsRoute(
     onMenu: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
+    onDelete: (String) -> Unit,
     onTransferHistory: () -> Unit,
     onNewTransfer: () -> Unit,
     loading: @Composable () -> Unit,
@@ -156,6 +157,7 @@ internal fun AccountsRoute(
                 saveError = saveError,
                 archiveError = archiveError,
                 onEdit = onEdit,
+                onDelete = onDelete,
                 onTransferHistory = onTransferHistory,
                 onNewTransfer = onNewTransfer,
                 onReorganize = { draftOrder = ArrayList(active.map { it.id }) },
@@ -197,6 +199,7 @@ private fun AccountsScreen(
     saveError: Boolean,
     archiveError: Boolean,
     onEdit: (String) -> Unit,
+    onDelete: (String) -> Unit,
     onTransferHistory: () -> Unit,
     onNewTransfer: () -> Unit,
     onReorganize: () -> Unit,
@@ -277,6 +280,7 @@ private fun AccountsScreen(
                 onEdit = { onEdit(account.id) },
                 onReorganize = onReorganize,
                 onArchiveChange = if (active.size > 1) ({ onArchiveChange(account) }) else null,
+                onDelete = if (active.size > 1) ({ onDelete(account.id) }) else null,
                 reorganizing = reorganizing,
             ) {
                 MoveAccountButton(account.name, up = true, enabled = !saving && index > 0) {
@@ -317,6 +321,7 @@ private fun AccountsScreen(
                         onEdit = { onEdit(account.id) },
                         onReorganize = null,
                         onArchiveChange = { onArchiveChange(account) },
+                        onDelete = { onDelete(account.id) },
                         reorganizing = false,
                     ) {}
                 }
@@ -331,6 +336,7 @@ private fun AccountRow(
     onEdit: () -> Unit,
     onReorganize: (() -> Unit)?,
     onArchiveChange: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
     reorganizing: Boolean,
     moveActions: @Composable () -> Unit,
 ) {
@@ -388,6 +394,15 @@ private fun AccountRow(
                         onClick = {
                             menuOpen = false
                             onArchiveChange()
+                        },
+                    )
+                }
+                if (onDelete != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.transaction_delete)) },
+                        onClick = {
+                            menuOpen = false
+                            onDelete()
                         },
                     )
                 }

@@ -52,7 +52,11 @@ private enum class Picker(val title: Int) {
 }
 
 @Composable
-internal fun AccountFormRoute(model: AccountFormViewModel, onBack: () -> Unit) {
+internal fun AccountFormRoute(
+    model: AccountFormViewModel,
+    onBack: () -> Unit,
+    onDelete: (() -> Unit)?,
+) {
     val state by model.state.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -65,6 +69,14 @@ internal fun AccountFormRoute(model: AccountFormViewModel, onBack: () -> Unit) {
         isNew = model.isNew,
         onChange = model::changeDraft,
         onBack = onBack,
+        onDelete =
+            onDelete?.let { delete ->
+                {
+                    keyboard?.hide()
+                    focus.clearFocus()
+                    delete()
+                }
+            },
         onSave = {
             keyboard?.hide()
             focus.clearFocus()
@@ -83,6 +95,7 @@ private fun AccountFormScreen(
     onChange: ((AccountDraft) -> AccountDraft) -> Unit,
     onBack: () -> Unit,
     onSave: () -> Unit,
+    onDelete: (() -> Unit)?,
 ) {
     var picker by rememberSaveable { mutableStateOf<Picker?>(null) }
     val draft = state.draft
@@ -137,6 +150,14 @@ private fun AccountFormScreen(
                             }
                         )
                     )
+                }
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete, enabled = !state.saving && !state.saved) {
+                        Text(
+                            stringResource(R.string.transaction_delete),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
         },
