@@ -39,6 +39,32 @@ class TransactionRepositoryTest {
     private val clock = Clock.fixed(createdAt, ZoneOffset.UTC)
 
     @Test
+    fun concurrentArchiveRequestsLeaveOneActiveAccountAndAValidDefault() = runBlocking {
+        Room.inMemoryDatabaseBuilder(context, TrackerDatabase::class.java).build().useDatabase {
+            val repository = TrackerRepository(it, clock)
+            val otherId = "reserve"
+            repository.initialize(Currency.RUB, 30_000L)
+            it.trackerDao().insertAccount(AccountEntity(otherId, "Reserve", "RUB", 90_000L))
+            repository.setDefaultAccount(otherId)
+
+            val archiveMain = async { repository.setAccountArchived(MAIN_ACCOUNT_ID, true) }
+            val archiveOther = async { repository.setAccountArchived(otherId, true) }
+
+            assertEquals(1, listOf(archiveMain.await(), archiveOther.await()).count { it })
+            val active = repository.accounts.first().single { !it.archived }
+            val archived = repository.accounts.first().single { it.archived }
+            assertEquals(
+                otherId.takeIf { active.id == it },
+                repository.getSetup()?.defaultAccountId,
+            )
+            val failure = runCatching { repository.setDefaultAccount(archived.id) }
+            assertTrue(failure.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(repository.setAccountArchived(archived.id, false))
+            assertEquals(2, repository.accounts.first().count { !it.archived })
+        }
+    }
+
+    @Test
     fun correctionKeepsItsAmountAndBookingDateWhenAnOlderExpenseIsEdited() = runBlocking {
         val zone = ZoneId.of("Europe/Moscow")
         val adjustmentTime = Instant.parse("2026-11-25T21:30:00Z")
@@ -433,6 +459,56 @@ class TransactionRepositoryTest {
         }
     }
 
+    @Test
+    fun migratesVersionSixWithoutLosingExclusionDefaultOrBalanceHistory() = runBlocking {
+        val name = "account-archive-migration-test.db"
+        context.deleteDatabase(name)
+        try {
+            createVersionOneDatabase(name)
+            seedVersionTwoDatabase(name)
+            seedVersionThreeDatabase(name)
+            seedVersionFourDatabase(name)
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_4_5) {}
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_5_6) { database ->
+                database.execSQL(
+                    "UPDATE setup SET defaultAccountId = 'main', showBalanceAdjustments = 1"
+                )
+                database.execSQL("UPDATE accounts SET excludeFromTotal = 1, balanceMinor = 350")
+                database.execSQL(
+                    "INSERT INTO balance_adjustments (accountId, amountMinor, bookingEpochDay) VALUES ('main', 50, ?)",
+                    arrayOf(bookingDate.toEpochDay()),
+                )
+                database.execSQL(
+                    "UPDATE room_master_table SET identity_hash = 'e7652ff2418f92c4c70810dcc606859a' WHERE id = 42"
+                )
+            }
+
+            repeat(2) {
+                openMigratedDatabase(name).useDatabase { database ->
+                    val repository = TrackerRepository(database, clock)
+                    val setup = checkNotNull(repository.getSetup())
+                    assertEquals(MAIN_ACCOUNT_ID, setup.defaultAccountId)
+                    assertFalse(setup.excludeFromAllStatistics)
+                    assertTrue(repository.observeShowBalanceAdjustments().first())
+                    val account = repository.accounts.first().single()
+                    assertTrue(account.excludeFromTotal)
+                    assertFalse(account.archived)
+                    assertEquals(350L, account.balanceMinor)
+                    val expense = repository.transactions.first().single()
+                    assertEquals("expense-1", expense.id)
+                    assertEquals(account.id, expense.accountId)
+                    assertEquals(700L, expense.amountMinor)
+                    val correction = repository.balanceHistory.first().single { !it.isInitial }
+                    assertEquals(account.id, correction.accountId)
+                    assertEquals(50L, correction.amountMinor)
+                    assertEquals(bookingDate.toEpochDay(), correction.bookingEpochDay)
+                }
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
     private fun seedVersionTwoDatabase(name: String) =
         upgradeTestDatabase(name, TrackerDatabase.MIGRATION_1_2) { database ->
             database.execSQL("UPDATE setup SET transactionHintSeen = 1")
@@ -540,6 +616,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_3_4,
                 TrackerDatabase.MIGRATION_4_5,
                 TrackerDatabase.MIGRATION_5_6,
+                TrackerDatabase.MIGRATION_6_7,
             )
             .build()
 

@@ -28,6 +28,7 @@ internal data class SetupEntity(
     @ColumnInfo(defaultValue = "0") val hasRecordedTransactions: Boolean = false,
     val defaultAccountId: String? = null,
     @ColumnInfo(defaultValue = "0") val showBalanceAdjustments: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val excludeFromAllStatistics: Boolean = false,
 )
 
 @Entity(tableName = "accounts")
@@ -43,6 +44,7 @@ internal data class AccountEntity(
     @ColumnInfo(defaultValue = "0") val excludeFromTotal: Boolean = false,
     @ColumnInfo(defaultValue = "0") val position: Int = 0,
     val openingEpochDay: Long? = null,
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
 )
 
 @Entity(
@@ -115,6 +117,7 @@ internal data class HomeLedger(
     @Embedded val account: AccountEntity,
     val hasRecordedTransactions: Boolean,
     val defaultAccountId: String?,
+    val excludeFromAllStatistics: Boolean,
     @Relation(parentColumn = "id", entityColumn = "accountId")
     val transactions: List<TransactionEntity>,
 )
@@ -128,6 +131,12 @@ internal interface TrackerDao {
 
     @Query("UPDATE setup SET defaultAccountId = :id WHERE id = 1")
     suspend fun setDefaultAccount(id: String?)
+
+    @Query("SELECT excludeFromAllStatistics FROM setup WHERE id = 1")
+    fun observeExcludeFromAllStatistics(): Flow<Boolean>
+
+    @Query("UPDATE setup SET excludeFromAllStatistics = :exclude WHERE id = 1")
+    suspend fun setExcludeFromAllStatistics(exclude: Boolean)
 
     @Query("SELECT showBalanceAdjustments FROM setup WHERE id = 1")
     fun observeShowBalanceAdjustments(): Flow<Boolean>
@@ -165,8 +174,14 @@ internal interface TrackerDao {
     @Query("SELECT * FROM accounts ORDER BY position, id")
     fun observeAccounts(): Flow<List<AccountEntity>>
 
-    @Query("SELECT id FROM accounts ORDER BY position, id")
-    suspend fun getAccountIdsInOrder(): List<String>
+    @Query("SELECT * FROM accounts ORDER BY position, id")
+    suspend fun getAccountsInOrder(): List<AccountEntity>
+
+    @Query("SELECT COUNT(*) FROM accounts WHERE archived = 0")
+    suspend fun countActiveAccounts(): Int
+
+    @Query("UPDATE accounts SET archived = :archived WHERE id = :id")
+    suspend fun setAccountArchived(id: String, archived: Boolean)
 
     @Query("SELECT MAX(position) FROM accounts") suspend fun getLastAccountPosition(): Int?
 
@@ -199,7 +214,15 @@ internal interface TrackerDao {
     @Query(
         """
         SELECT * FROM transactions
-        WHERE (:accountId IS NULL OR accountId = :accountId) AND type = :type
+        WHERE (
+            (:accountId IS NOT NULL AND accountId = :accountId)
+            OR (:accountId IS NULL AND (
+                (SELECT excludeFromAllStatistics FROM setup WHERE id = 1) = 0
+                OR EXISTS (
+                    SELECT 1 FROM accounts WHERE id = transactions.accountId AND excludeFromTotal = 0
+                )
+            ))
+        ) AND type = :type
             AND (:categoryId IS NULL OR categoryId = :categoryId)
             AND (:startDay IS NULL OR bookingEpochDay >= :startDay)
             AND (:endDay IS NULL OR bookingEpochDay <= :endDay)
@@ -223,7 +246,8 @@ internal interface TrackerDao {
     @Transaction
     @Query(
         """
-        SELECT accounts.*, setup.hasRecordedTransactions, setup.defaultAccountId
+        SELECT accounts.*, setup.hasRecordedTransactions, setup.defaultAccountId,
+            setup.excludeFromAllStatistics
         FROM accounts CROSS JOIN setup
         WHERE setup.id = 1
         ORDER BY accounts.position, accounts.id
@@ -255,7 +279,7 @@ internal interface TrackerDao {
             TransactionEntity::class,
             BalanceAdjustmentEntity::class,
         ],
-    version = 6,
+    version = 7,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -273,8 +297,21 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
+                    MIGRATION_6_7,
                 )
                 .build()
+
+        internal val MIGRATION_6_7 =
+            object : Migration(6, 7) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN excludeFromAllStatistics INTEGER NOT NULL DEFAULT 0"
+                    )
+                    db.execSQL(
+                        "ALTER TABLE accounts ADD COLUMN archived INTEGER NOT NULL DEFAULT 0"
+                    )
+                }
+            }
 
         internal val MIGRATION_5_6 =
             object : Migration(5, 6) {

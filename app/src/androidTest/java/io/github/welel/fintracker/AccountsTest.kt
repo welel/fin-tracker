@@ -1,5 +1,6 @@
 package io.github.welel.fintracker
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -117,13 +119,13 @@ class AccountsTest {
             fillField("Note", ACCOUNT_NOTE)
             text("Do not include in total balance").performScrollTo().performClick()
             text("Save").performClick()
-            assertRows("Savings")
+            assertRows("Savings", excluded = true)
 
             row("Savings", "500 RUB").performTouchInput { longClick() }
             text("Reorganize").performClick()
             description("Move Savings up").performClick()
             text("Save").performClick()
-            assertRows("Savings")
+            assertRows("Savings", excluded = true)
             assertOrder()
         }
     }
@@ -131,7 +133,7 @@ class AccountsTest {
     private fun verifyPersistedAccounts() {
         ActivityScenario.launch(MainActivity::class.java).use {
             openAccounts()
-            assertRows("Savings")
+            assertRows("Savings", excluded = true)
             text("B").assertDoesNotExist()
             assertOrder()
 
@@ -174,8 +176,12 @@ class AccountsTest {
         repository.addTransaction("linked-expense", EXPENSE, id, "expense-health", 100L, date, "")
     }
 
-    private fun assertRows(secondAccount: String) {
+    private fun assertRows(secondAccount: String, excluded: Boolean = false) {
         waitForText("10,500 RUB")
+        if (excluded) {
+            waitForText("Including excluded accounts")
+            compose.onAllNodesWithText("10,000 RUB").assertCountEquals(2)
+        }
         waitForText(secondAccount)
         text("Total").assertIsDisplayed()
         row("Main", "0 RUB").assertIsDisplayed()

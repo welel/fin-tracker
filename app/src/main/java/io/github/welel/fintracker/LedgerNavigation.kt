@@ -73,6 +73,8 @@ import io.github.welel.fintracker.feature.settings.BalanceVisibilityPreference
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityViewModel
 import io.github.welel.fintracker.feature.settings.DefaultAccountPreference
 import io.github.welel.fintracker.feature.settings.DefaultAccountViewModel
+import io.github.welel.fintracker.feature.settings.ExclusionScopePreference
+import io.github.welel.fintracker.feature.settings.ExclusionScopeViewModel
 import io.github.welel.fintracker.feature.settings.SettingsLink
 import io.github.welel.fintracker.feature.settings.SettingsScreen
 import io.github.welel.fintracker.feature.transactions.TransactionFormMode
@@ -330,6 +332,11 @@ internal fun LedgerNavigation(
                 }
             }
             composable(PERSONALIZATION) {
+                val exclusionScopeModel: ExclusionScopeViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory { initializer { ExclusionScopeViewModel(repository) } }
+                    )
                 SettingsScreen(
                     R.string.personalization_title,
                     onBack = { navController.popBackStack() },
@@ -337,6 +344,7 @@ internal fun LedgerNavigation(
                     SettingsLink(R.string.transaction_title) {
                         navController.navigate(ADD_TRANSACTION_SETTINGS) { launchSingleTop = true }
                     }
+                    ExclusionScopePreference(exclusionScopeModel)
                 }
             }
             composable(ADD_TRANSACTION_SETTINGS) {

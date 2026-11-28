@@ -52,9 +52,11 @@ internal fun HomeRoute(
     val selectedAccount = accounts.firstOrNull { it.id == accountId }
     val defaultAccountId = home.firstOrNull()?.defaultAccountId
     val initialFormAccount =
-        selectedAccount
-            ?: accounts.firstOrNull { it.id == defaultAccountId }
-            ?: accounts.singleOrNull()
+        if (selectedAccount?.archived == true) null
+        else
+            selectedAccount
+                ?: accounts.firstOrNull { it.id == defaultAccountId && !it.archived }
+                ?: accounts.singleOrNull()
     val balanceMinor = selectedAccount?.balanceMinor?.toBigInteger() ?: accounts.totalBalanceMinor()
     val today = currentDate(clock, zone)
     val locale = LocalConfiguration.current.locales[0]
@@ -70,8 +72,12 @@ internal fun HomeRoute(
     val filter =
         TransactionFilter(selectedAccount?.id, if (selectedTab == 0) EXPENSE else INCOME, range)
     val entries =
-        remember(home) {
+        remember(home, selectedAccount) {
             home
+                .filter {
+                    if (selectedAccount != null) it.account.id == selectedAccount.id
+                    else !it.excludeFromAllStatistics || !it.account.excludeFromTotal
+                }
                 .flatMap { it.transactions }
                 .map {
                     SummaryEntry(

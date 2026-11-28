@@ -2,6 +2,7 @@ package io.github.welel.fintracker.feature.accounts
 
 import android.database.sqlite.SQLiteException
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,8 +39,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,6 +70,8 @@ internal fun AccountsRoute(
     var draftOrder by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
+    var archiveError by remember { mutableStateOf(false) }
+    var updatingArchive by remember { mutableStateOf(false) }
     val order = draftOrder
     val current = accounts
     val cancelReorder = {
@@ -138,17 +143,39 @@ internal fun AccountsRoute(
             loading()
         } else {
             val byId = current.associateBy { it.id }
-            val ordered = order?.mapNotNull(byId::get) ?: current
+            val active = current.filterNot { it.archived }
+            val ordered = order?.mapNotNull(byId::get) ?: active
             AccountsScreen(
-                accounts = ordered,
+                accounts = current,
+                active = ordered,
                 currency = currency,
                 padding = padding,
                 reorganizing = order != null,
                 saving = saving,
                 saveError = saveError,
+                archiveError = archiveError,
                 onEdit = onEdit,
                 onTransferHistory = onTransferHistory,
-                onReorganize = { draftOrder = ArrayList(current.map { it.id }) },
+                onReorganize = { draftOrder = ArrayList(active.map { it.id }) },
+                onArchiveChange = { account ->
+                    if (!updatingArchive) {
+                        updatingArchive = true
+                        archiveError = false
+                        scope.launch {
+                            try {
+                                val updated =
+                                    repository.setAccountArchived(account.id, !account.archived)
+                                archiveError = !updated
+                            } catch (_: SQLiteException) {
+                                archiveError = true
+                            } catch (_: IllegalStateException) {
+                                archiveError = true
+                            } finally {
+                                updatingArchive = false
+                            }
+                        }
+                    }
+                },
                 onMove = { from, to ->
                     draftOrder = ArrayList(ordered.map { it.id }).apply { add(to, removeAt(from)) }
                 },
@@ -160,16 +187,21 @@ internal fun AccountsRoute(
 @Composable
 private fun AccountsScreen(
     accounts: List<AccountEntity>,
+    active: List<AccountEntity>,
     currency: Currency,
     padding: PaddingValues,
     reorganizing: Boolean,
     saving: Boolean,
     saveError: Boolean,
+    archiveError: Boolean,
     onEdit: (String) -> Unit,
     onTransferHistory: () -> Unit,
     onReorganize: () -> Unit,
+    onArchiveChange: (AccountEntity) -> Unit,
     onMove: (Int, Int) -> Unit,
 ) {
+    val archived = accounts.filter { it.archived }
+    var archiveExpanded by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(20.dp),
@@ -190,6 +222,23 @@ private fun AccountsScreen(
                     ),
                     style = MaterialTheme.typography.headlineMedium,
                 )
+                if (accounts.any { it.excludeFromTotal }) {
+                    Text(
+                        stringResource(R.string.account_including_excluded),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Text(
+                        stringResource(
+                            R.string.money_with_currency,
+                            formatMinorAmount(
+                                accounts.totalBalanceMinor(includeExcluded = true),
+                                currency,
+                            ),
+                            currency.name,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 if (!reorganizing) {
                     TextButton(onClick = onTransferHistory) {
                         Text(stringResource(R.string.transfer_history_title))
@@ -202,13 +251,21 @@ private fun AccountsScreen(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+                if (archiveError && !reorganizing) {
+                    Text(
+                        stringResource(R.string.account_archive_failed),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
-        itemsIndexed(accounts, key = { _, account -> account.id }) { index, account ->
+        itemsIndexed(active, key = { _, account -> account.id }) { index, account ->
             AccountRow(
                 account = account,
                 onEdit = { onEdit(account.id) },
                 onReorganize = onReorganize,
+                onArchiveChange = if (active.size > 1) ({ onArchiveChange(account) }) else null,
                 reorganizing = reorganizing,
             ) {
                 MoveAccountButton(account.name, up = true, enabled = !saving && index > 0) {
@@ -217,9 +274,40 @@ private fun AccountsScreen(
                 MoveAccountButton(
                     account.name,
                     up = false,
-                    enabled = !saving && index < accounts.lastIndex,
+                    enabled = !saving && index < active.lastIndex,
                 ) {
                     onMove(index, index + 1)
+                }
+            }
+        }
+        if (!reorganizing && archived.isNotEmpty()) {
+            item {
+                val description = archiveStateDescription(archiveExpanded)
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .semantics { stateDescription = description }
+                            .clickable(role = Role.Button) { archiveExpanded = !archiveExpanded }
+                            .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.account_archive),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    ArchiveArrow(archiveExpanded)
+                }
+            }
+            if (archiveExpanded) {
+                itemsIndexed(archived, key = { _, account -> account.id }) { _, account ->
+                    AccountRow(
+                        account = account,
+                        onEdit = { onEdit(account.id) },
+                        onReorganize = null,
+                        onArchiveChange = { onArchiveChange(account) },
+                        reorganizing = false,
+                    ) {}
                 }
             }
         }
@@ -230,7 +318,8 @@ private fun AccountsScreen(
 private fun AccountRow(
     account: AccountEntity,
     onEdit: () -> Unit,
-    onReorganize: () -> Unit,
+    onReorganize: (() -> Unit)?,
+    onArchiveChange: (() -> Unit)?,
     reorganizing: Boolean,
     moveActions: @Composable () -> Unit,
 ) {
@@ -245,7 +334,7 @@ private fun AccountRow(
                 else
                     Modifier.combinedClickable(
                         onClick = onEdit,
-                        onLongClickLabel = stringResource(R.string.account_reorganize),
+                        onLongClickLabel = stringResource(R.string.account_actions),
                         onLongClick = { menuOpen = true },
                     )
             Row(
@@ -266,13 +355,31 @@ private fun AccountRow(
         }
         if (!reorganizing) {
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.account_reorganize)) },
-                    onClick = {
-                        menuOpen = false
-                        onReorganize()
-                    },
-                )
+                if (onReorganize != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.account_reorganize)) },
+                        onClick = {
+                            menuOpen = false
+                            onReorganize()
+                        },
+                    )
+                }
+                if (onArchiveChange != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (account.archived) R.string.account_unarchive
+                                    else R.string.account_move_to_archive
+                                )
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onArchiveChange()
+                        },
+                    )
+                }
             }
         }
     }
