@@ -1,6 +1,7 @@
 package io.github.welel.fintracker
 
 import android.net.Uri
+import android.view.WindowInsets as AndroidWindowInsets
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -511,14 +513,13 @@ private fun TransferRoute(
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
-    val ime = WindowInsets.ime
-    val density = LocalDensity.current
+    val view = LocalView.current
     var calculatorOpen by rememberSaveable { mutableStateOf(false) }
     val formStateHolder = rememberSaveableStateHolder()
     val onBack = {
         if (calculatorOpen) {
             calculatorOpen = false
-        } else if (ime.getBottom(density) > 0) {
+        } else if (view.rootWindowInsets?.isVisible(AndroidWindowInsets.Type.ime()) == true) {
             keyboard?.hide()
             focus.clearFocus()
         } else {
