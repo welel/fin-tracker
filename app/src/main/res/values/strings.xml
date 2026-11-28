@@ -18,6 +18,14 @@
     <string name="edit_balance_title">Edit Balance</string>
     <string name="edit_balance_description">Edit balance</string>
     <string name="edit">Edit</string>
+    <string name="transfer_new">New transfer</string>
+    <string name="transfer_create_title">Create transfer</string>
+    <string name="transfer_from_account">Transfer from account</string>
+    <string name="transfer_to_account">Transfer to account</string>
+    <string name="transfer_amount">Transfer amount</string>
+    <string name="transfer_invalid_amount">Enter an amount above zero with up to %1$d decimal places.</string>
+    <string name="transfer_changed">Transfer was changed</string>
+    <string name="transfer_save_failed">Couldn’t save this transfer. Check the accounts and amount, then try again.</string>
     <string name="transfer_history_title">Transfer history</string>
     <string name="transfer_history_empty">No entries in transfer history.</string>
     <string name="history_date_unavailable">Date unavailable</string>

@@ -1,0 +1,244 @@
+package io.github.welel.fintracker
+
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.printToString
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.welel.fintracker.data.AccountDetails
+import io.github.welel.fintracker.data.DEFAULT_ACCOUNT_COLOR
+import io.github.welel.fintracker.data.DEFAULT_ACCOUNT_ICON
+import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
+import io.github.welel.fintracker.data.TrackerDatabase
+import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.Currency
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class CreateTransferTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun newTransferIsUnavailableWithOneActiveAccount() =
+        withLedger(reserveArchived = true) {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                openDrawerItem("Accounts")
+                waitFor(text("Archive"))
+                waitFor(text("New transfer")).assertIsNotEnabled()
+                text("Create transfer").assertDoesNotExist()
+            }
+        }
+
+    @Test
+    fun requiresDistinctAccountsAndAValidAmountAndDiscardsOnlyAfterConfirmation() = withLedger {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openDrawerItem("Accounts")
+            openForm()
+            waitFor(action("Add")).assertIsNotEnabled()
+            action("Date").performClick()
+            waitFor(action("Cancel")).performClick()
+            back()
+            waitFor(text("New transfer"))
+            text("Exit without saving?").assertDoesNotExist()
+
+            openForm()
+            action(TO_ACCOUNT).assertIsNotEnabled()
+            selectSource()
+            action("Add").assertIsNotEnabled()
+            selectDestination()
+            waitFor(text("100 RUB"))
+            action("Add").assertIsNotEnabled()
+
+            val amount = field("Transfer amount").performScrollTo()
+            listOf("0", "125.671", "-1", "").forEach { input ->
+                amount.performTextReplacement(input)
+                action("Add").assertIsNotEnabled()
+            }
+            amount.performTextReplacement("125,67")
+            action("Add").assertIsEnabled()
+
+            back()
+            waitFor(text("Exit without saving?"))
+            action("No").performClick()
+            amount.performScrollTo().assertTextContains("125,67")
+            back()
+            waitFor(text("Exit without saving?"))
+            action("Yes").performClick()
+            waitFor(text("New transfer"))
+            waitFor(text("2,100 RUB"))
+            withRepository { assertTrue(it.transfers.first().isEmpty()) }
+        }
+    }
+
+    @Test
+    fun calculatorTransferChangesBothBalancesAndStaysInHistoryAfterArchive() = withLedger {
+        val firstDay = LocalDate.now()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openDrawerItem("Accounts")
+            waitFor(text("2,100 RUB"))
+            openForm()
+            selectSource()
+            selectDestination()
+
+            description("Open calculator").performScrollTo().performClick()
+            waitFor(text("Calculator"))
+            listOf("1", "2", "5", ".", "6", "7", "=").forEach { action(it).performClick() }
+            description("Use result").performClick()
+            waitFor(text("Create transfer"))
+            field("Transfer amount").performScrollTo().assertTextContains("125.67")
+            field("Comment").performScrollTo().performTextReplacement(COMMENT)
+            action("Add").performClick()
+
+            waitFor(text("2,100 RUB"))
+            waitFor(accountRow("Main", "1,874.33 RUB"))
+            waitFor(accountRow("Reserve", "225.67 RUB")).performTouchInput { longClick() }
+            waitFor(compose.onNode(hasText("Move to Archive") and hasAnyAncestor(isPopup())))
+                .performClick()
+            waitFor(text("Archive"))
+            waitFor(text("New transfer")).assertIsNotEnabled()
+        }
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openDrawerItem("Accounts")
+            waitFor(action("Transfer history")).performClick()
+            waitFor(text(COMMENT))
+            compose.onAllNodes(hasText(COMMENT)).assertCountEquals(1)
+            waitFor(text("125.67 RUB"))
+        }
+
+        withRepository { repository ->
+            val entry = repository.transfers.first().single()
+            assertEquals(MAIN_ACCOUNT_ID, entry.transfer.fromAccountId)
+            assertEquals(RESERVE_ID, entry.transfer.toAccountId)
+            assertEquals(12_567L, entry.transfer.fromAmountMinor)
+            assertEquals(12_567L, entry.transfer.toAmountMinor)
+            assertTrue(
+                entry.transfer.bookingEpochDay in
+                    firstDay.toEpochDay()..LocalDate.now().toEpochDay()
+            )
+            assertEquals(COMMENT, entry.transfer.comment)
+            assertTrue(checkNotNull(repository.getAccount(RESERVE_ID)).archived)
+            assertTrue(repository.transactions.first().isEmpty())
+        }
+    }
+
+    private fun openDrawerItem(label: String) {
+        waitFor(description("Open menu")).performClick()
+        waitFor(action(label)).performClick()
+    }
+
+    private fun openForm() {
+        waitFor(action("New transfer")).performClick()
+        waitFor(text("Create transfer"))
+        waitFor(action("Date"))
+    }
+
+    private fun selectSource() {
+        action(FROM_ACCOUNT).performScrollTo().performClick()
+        waitFor(accountOption("Main")).performClick()
+        waitFor(text("2,000 RUB"))
+    }
+
+    private fun selectDestination() {
+        action(TO_ACCOUNT).performScrollTo().performClick()
+        waitFor(accountOption("Reserve"))
+        compose.onNode(hasText("Main") and hasAnyAncestor(isDialog())).assertDoesNotExist()
+        accountOption("Reserve").performClick()
+    }
+
+    private fun accountOption(label: String) =
+        compose.onNode(hasText(label) and hasClickAction() and hasAnyAncestor(isDialog()))
+
+    private fun accountRow(name: String, balance: String) =
+        compose.onNode(hasClickAction() and hasText(name) and hasText(balance))
+
+    private fun text(label: String) = compose.onNodeWithText(label)
+
+    private fun action(label: String) = compose.onNode(hasClickAction() and hasText(label))
+
+    private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label))
+
+    private fun description(label: String) = compose.onNodeWithContentDescription(label)
+
+    private fun back() = description(context.getString(R.string.back)).performClick()
+
+    private fun waitFor(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
+        try {
+            compose.waitUntil(10_000L) { node.isDisplayed() }
+        } catch (error: ComposeTimeoutException) {
+            throw AssertionError(compose.onRoot().printToString(), error)
+        }
+        return node
+    }
+
+    private fun withLedger(reserveArchived: Boolean = false, test: () -> Unit) {
+        var ownsDatabase = false
+        try {
+            withRepository { repository ->
+                check(repository.getSetup() == null) {
+                    "Run create transfer UI tests on an uninitialized test installation."
+                }
+                ownsDatabase = true
+                repository.initialize(Currency.RUB, 200_000L)
+                repository.markTransactionHintSeen()
+                repository.saveAccount(
+                    RESERVE_ID,
+                    isNew = true,
+                    AccountDetails(
+                        "Reserve",
+                        10_000L,
+                        DEFAULT_ACCOUNT_ICON,
+                        DEFAULT_ACCOUNT_COLOR,
+                        "",
+                        false,
+                    ),
+                )
+                if (reserveArchived) repository.setAccountArchived(RESERVE_ID, archived = true)
+            }
+            test()
+        } finally {
+            if (ownsDatabase) context.deleteDatabase("fin-tracker.db")
+        }
+    }
+
+    private fun <T> withRepository(action: suspend (TrackerRepository) -> T): T = runBlocking {
+        TrackerDatabase.open(context).useDatabase { action(TrackerRepository(it)) }
+    }
+
+    private companion object {
+        const val RESERVE_ID = "reserve"
+        const val FROM_ACCOUNT = "Transfer from account"
+        const val TO_ACCOUNT = "Transfer to account"
+        const val COMMENT = "Move to reserve"
+    }
+}

@@ -75,6 +75,40 @@ internal data class BalanceHistoryEntry(
     val isInitial: Boolean,
 )
 
+@Entity(
+    tableName = "transfers",
+    foreignKeys =
+        [
+            ForeignKey(
+                entity = AccountEntity::class,
+                parentColumns = ["id"],
+                childColumns = ["fromAccountId"],
+            ),
+            ForeignKey(
+                entity = AccountEntity::class,
+                parentColumns = ["id"],
+                childColumns = ["toAccountId"],
+            ),
+        ],
+    indices = [Index("fromAccountId"), Index("toAccountId")],
+)
+internal data class TransferEntity(
+    @PrimaryKey val id: String,
+    val fromAccountId: String,
+    val toAccountId: String,
+    val fromAmountMinor: Long,
+    val toAmountMinor: Long,
+    val bookingEpochDay: Long,
+    val comment: String,
+)
+
+internal data class TransferHistoryEntry(
+    @Embedded val transfer: TransferEntity,
+    val fromAccountName: String,
+    val toAccountName: String,
+    val currencyCode: String,
+)
+
 @Entity(tableName = "categories", indices = [Index(value = ["type", "position"], unique = true)])
 internal data class CategoryEntity(
     @PrimaryKey val id: String,
@@ -165,6 +199,23 @@ internal interface TrackerDao {
         """
     )
     fun observeBalanceHistory(): Flow<List<BalanceHistoryEntry>>
+
+    @Query(
+        """
+        SELECT transfers.*, source.name AS fromAccountName, target.name AS toAccountName,
+            source.currencyCode
+        FROM transfers
+        JOIN accounts AS source ON source.id = transfers.fromAccountId
+        JOIN accounts AS target ON target.id = transfers.toAccountId
+        ORDER BY bookingEpochDay DESC, transfers.rowid DESC
+        """
+    )
+    fun observeTransfers(): Flow<List<TransferHistoryEntry>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM transfers WHERE id = :id)")
+    suspend fun hasTransfer(id: String): Boolean
+
+    @Insert suspend fun insertTransfer(transfer: TransferEntity)
 
     @Insert suspend fun insertSetup(setup: SetupEntity)
 
@@ -278,8 +329,9 @@ internal interface TrackerDao {
             CategoryEntity::class,
             TransactionEntity::class,
             BalanceAdjustmentEntity::class,
+            TransferEntity::class,
         ],
-    version = 7,
+    version = 8,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -298,8 +350,34 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_4_5,
                     MIGRATION_5_6,
                     MIGRATION_6_7,
+                    MIGRATION_7_8,
                 )
                 .build()
+
+        internal val MIGRATION_7_8 =
+            object : Migration(7, 8) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE transfers (
+                            id TEXT NOT NULL PRIMARY KEY,
+                            fromAccountId TEXT NOT NULL,
+                            toAccountId TEXT NOT NULL,
+                            fromAmountMinor INTEGER NOT NULL,
+                            toAmountMinor INTEGER NOT NULL,
+                            bookingEpochDay INTEGER NOT NULL,
+                            comment TEXT NOT NULL,
+                            FOREIGN KEY(fromAccountId) REFERENCES accounts(id),
+                            FOREIGN KEY(toAccountId) REFERENCES accounts(id)
+                        )
+                        """
+                    )
+                    db.execSQL(
+                        "CREATE INDEX index_transfers_fromAccountId ON transfers(fromAccountId)"
+                    )
+                    db.execSQL("CREATE INDEX index_transfers_toAccountId ON transfers(toAccountId)")
+                }
+            }
 
         internal val MIGRATION_6_7 =
             object : Migration(6, 7) {

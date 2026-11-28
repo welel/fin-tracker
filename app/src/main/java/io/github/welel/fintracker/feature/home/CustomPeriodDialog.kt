@@ -7,14 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -29,9 +25,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.domain.DateRange
-import java.time.Instant
+import io.github.welel.fintracker.feature.LedgerDatePicker
 import java.time.LocalDate
-import java.time.ZoneOffset
 
 private enum class Boundary(val label: Int) {
     START(R.string.period_start),
@@ -101,7 +96,7 @@ internal fun CustomPeriodDialog(
             },
         )
     } else {
-        PeriodDatePicker(
+        LedgerDatePicker(
             date = if (editing == Boundary.START) start else end,
             onCancel = { boundary = null },
             onApply = {
@@ -126,34 +121,5 @@ private fun DateBoundaryButton(
             Text(date.format(fullDateFormat))
         }
         Icon(painterResource(R.drawable.symbol_calendar), contentDescription = null)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PeriodDatePicker(date: LocalDate, onCancel: () -> Unit, onApply: (LocalDate) -> Unit) {
-    val picker =
-        rememberDatePickerState(
-            initialSelectedDateMillis =
-                date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-            yearRange = minOf(1900, date.year)..maxOf(2100, date.year),
-        )
-    DatePickerDialog(
-        onDismissRequest = onCancel,
-        confirmButton = {
-            TextButton(
-                enabled = picker.selectedDateMillis != null,
-                onClick = {
-                    picker.selectedDateMillis?.let {
-                        onApply(LocalDate.ofInstant(Instant.ofEpochMilli(it), ZoneOffset.UTC))
-                    }
-                },
-            ) {
-                Text(stringResource(R.string.ok))
-            }
-        },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
-    ) {
-        DatePicker(state = picker)
     }
 }
