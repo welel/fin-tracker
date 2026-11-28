@@ -65,6 +65,7 @@ private val bookingDateFormat = DateTimeFormatter.ofPattern("MMMM d, yyyy (EEE)"
 internal fun TransactionsScreen(
     account: AccountEntity?,
     accounts: List<AccountEntity>?,
+    deletedAccounts: List<AccountEntity>,
     currency: Currency,
     categories: Map<String, CategoryEntity>,
     categoryFilter: CategoryEntity?,
@@ -80,7 +81,10 @@ internal fun TransactionsScreen(
     onDetails: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    val accountsById = remember(accounts) { accounts.orEmpty().associateBy { it.id } }
+    val accountsById =
+        remember(accounts, deletedAccounts) {
+            (accounts.orEmpty() + deletedAccounts).associateBy { it.id }
+        }
     val balance = account?.balanceMinor?.toBigInteger() ?: accounts?.totalBalanceMinor()
     val days = remember(transactions) { transactions.orEmpty().groupBy { it.bookingEpochDay } }
     val total = remember(transactions) { transactions?.sumOf { it.amountMinor.toBigInteger() } }
@@ -272,7 +276,7 @@ internal fun TransactionDetailsScreen(
                 },
                 navigationIcon = { BackButton(onBack, enabled = active) },
                 actions = {
-                    if (transaction != null && account != null && category != null) {
+                    if (transaction != null && account?.deleted == false && category != null) {
                         IconButton(onClick = onEdit, enabled = active) {
                             Icon(
                                 painterResource(R.drawable.symbol_edit),
@@ -320,12 +324,15 @@ internal fun TransactionDetailsScreen(
                     TextButton(onClick = onCopy, enabled = active) {
                         Text(stringResource(R.string.transaction_copy))
                     }
-                    TextButton(onClick = { confirmDelete = true }, enabled = active) {
-                        Text(
-                            stringResource(R.string.transaction_delete),
-                            color =
-                                if (active) MaterialTheme.colorScheme.error else Color.Unspecified,
-                        )
+                    if (!account.deleted) {
+                        TextButton(onClick = { confirmDelete = true }, enabled = active) {
+                            Text(
+                                stringResource(R.string.transaction_delete),
+                                color =
+                                    if (active) MaterialTheme.colorScheme.error
+                                    else Color.Unspecified,
+                            )
+                        }
                     }
                     if (deletion == TransactionDeletion.FAILED) {
                         Text(

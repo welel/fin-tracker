@@ -9,6 +9,7 @@ import java.math.BigInteger
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.UUID
 
 internal const val MAIN_ACCOUNT_ID = "main"
 internal const val DEFAULT_ACCOUNT_ICON = "bills"
@@ -27,7 +28,7 @@ internal data class AccountDetails(
 
 internal fun List<AccountEntity>.totalBalanceMinor(includeExcluded: Boolean = false): BigInteger =
     sumOf {
-        if (includeExcluded || !it.excludeFromTotal) it.balanceMinor.toBigInteger()
+        if (!it.deleted && (includeExcluded || !it.excludeFromTotal)) it.balanceMinor.toBigInteger()
         else BigInteger.ZERO
     }
 
@@ -39,6 +40,7 @@ internal class TrackerRepository(
     private val dao = database.trackerDao()
 
     val accounts = dao.observeAccounts()
+    val deletedAccounts = dao.observeDeletedAccounts()
     val categories = dao.observeCategories()
     val transactions = dao.observeTransactions()
     val homeLedger = dao.observeHomeLedger()
@@ -82,7 +84,7 @@ internal class TrackerRepository(
 
     suspend fun setDefaultAccount(id: String?) {
         database.withTransaction {
-            require(id == null || dao.getAccount(id)?.archived == false)
+            require(id == null || dao.getAccount(id)?.let { !it.archived && !it.deleted } == true)
             dao.setDefaultAccount(id)
         }
     }
@@ -90,6 +92,7 @@ internal class TrackerRepository(
     suspend fun setAccountArchived(id: String, archived: Boolean): Boolean =
         database.withTransaction {
             val account = checkNotNull(dao.getAccount(id))
+            if (account.deleted) return@withTransaction false
             if (account.archived == archived) return@withTransaction true
             if (archived) {
                 if (dao.countActiveAccounts() <= 1) return@withTransaction false
@@ -99,13 +102,106 @@ internal class TrackerRepository(
             true
         }
 
+    suspend fun previewAccountDeletion(
+        id: String,
+        keepHistory: Boolean = true,
+    ): AccountDeletionPreview? = database.withTransaction { buildDeletionPreview(id, keepHistory) }
+
+    private suspend fun buildDeletionPreview(
+        id: String,
+        keepHistory: Boolean,
+    ): AccountDeletionPreview? {
+        val account = dao.getAccount(id) ?: return null
+        if (account.deleted || (!account.archived && dao.countActiveAccounts() <= 1)) return null
+        val others = dao.getAccountsInOrder().filter { it.id != id }
+        val transfers = dao.getAccountTransfers(id)
+        val deltas = mutableMapOf<String, BigInteger>()
+        if (!keepHistory) {
+            for (transfer in transfers) {
+                val fromSource = transfer.fromAccountId == id
+                val otherId = if (fromSource) transfer.toAccountId else transfer.fromAccountId
+                val reversal =
+                    if (fromSource) -transfer.toAmountMinor.toBigInteger()
+                    else transfer.fromAmountMinor.toBigInteger()
+                deltas[otherId] = (deltas[otherId] ?: BigInteger.ZERO) + reversal
+            }
+        }
+        return AccountDeletionPreview(
+            account = account,
+            keepHistory = keepHistory,
+            hasHistory = transfers.isNotEmpty() || dao.hasAccountEntries(id),
+            recipients = others.filter { !it.archived && it.currencyCode == account.currencyCode },
+            balanceChanges =
+                others.mapNotNull { other ->
+                    val delta = deltas[other.id]?.takeUnless { it == BigInteger.ZERO }
+                    delta?.let {
+                        AccountDeletionBalanceChange(other, other.balanceMinor.toBigInteger() + it)
+                    }
+                },
+        )
+    }
+
+    suspend fun deleteAccount(
+        preview: AccountDeletionPreview,
+        recipientId: String? = null,
+    ): Boolean =
+        database.withTransaction {
+            val account = preview.account
+            if (buildDeletionPreview(account.id, preview.keepHistory) != preview) {
+                return@withTransaction false
+            }
+            val recipient =
+                recipientId?.let { id ->
+                    preview.recipients.firstOrNull { it.id == id } ?: return@withTransaction false
+                }
+            if (recipient != null && account.balanceMinor == 0L) return@withTransaction false
+
+            if (!preview.keepHistory) {
+                dao.deleteAccountTransfers(account.id)
+                dao.deleteAccountTransactions(account.id)
+                dao.deleteAccountAdjustments(account.id)
+            }
+            if (dao.getSetup()?.defaultAccountId == account.id) dao.setDefaultAccount(null)
+            for (change in preview.balanceChanges) {
+                if (change.account.id != recipientId) {
+                    dao.updateBalance(change.account.id, change.balanceMinor.longValueExact())
+                }
+            }
+            if (preview.keepHistory || recipient != null) {
+                val retained =
+                    if (preview.keepHistory) account
+                    else account.copy(openingBalanceMinor = 0, openingEpochDay = null)
+                dao.updateAccount(retained.copy(deleted = true, balanceMinor = 0))
+            } else {
+                dao.deleteAccount(account.id)
+            }
+            if (recipient != null) {
+                dao.updateBalance(
+                    recipient.id,
+                    preview.balanceAfterTransfer(recipient).longValueExact(),
+                )
+                dao.insertTransfer(
+                    TransferEntity(
+                        UUID.randomUUID().toString(),
+                        account.id,
+                        recipient.id,
+                        account.balanceMinor,
+                        account.balanceMinor,
+                        todayEpochDay(),
+                        "",
+                    )
+                )
+            }
+            true
+        }
+
     suspend fun markTransactionHintSeen() = dao.markTransactionHintSeen()
 
     suspend fun getAccount(id: String) = dao.getAccount(id)
 
     suspend fun setAccountBalance(id: String, balanceMinor: Long) {
         database.withTransaction {
-            val account = checkNotNull(dao.getAccount(id))
+            val account = checkNotNull(dao.getAccount(id)).also { check(!it.deleted) }
             recordBalanceAdjustment(account, balanceMinor)
             if (balanceMinor != account.balanceMinor) dao.updateBalance(id, balanceMinor)
         }
@@ -124,17 +220,17 @@ internal class TrackerRepository(
             if (isNew && existing != null) return@withTransaction
             val account =
                 if (isNew) {
-                    val main = checkNotNull(dao.getAccount(MAIN_ACCOUNT_ID))
+                    val setup = checkNotNull(dao.getSetup())
                     AccountEntity(
                         id = id,
                         name = details.name,
-                        currencyCode = main.currencyCode,
+                        currencyCode = setup.currencyCode,
                         openingBalanceMinor = details.balanceMinor,
                         position = Math.incrementExact(dao.getLastAccountPosition() ?: -1),
                         openingEpochDay = todayEpochDay(),
                     )
                 } else {
-                    checkNotNull(existing)
+                    checkNotNull(existing).also { check(!it.deleted) }
                 }
             val balance = if (updateBalance) details.balanceMinor else account.balanceMinor
             if (!isNew) recordBalanceAdjustment(account, balance)
@@ -187,7 +283,8 @@ internal class TrackerRepository(
     suspend fun updateTransfer(transfer: TransferEntity): Boolean =
         database.withTransaction {
             val original = dao.getTransfer(transfer.id) ?: return@withTransaction false
-            if (!isValidTransfer(transfer, original)) return@withTransaction false
+            if (hasDeletedEndpoint(original) || !isValidTransfer(transfer, original))
+                return@withTransaction false
             dao.updateTransfer(transfer)
             applyTransferChange(transfer, original)
             true
@@ -196,10 +293,15 @@ internal class TrackerRepository(
     suspend fun deleteTransfer(id: String): Boolean =
         database.withTransaction {
             val original = dao.getTransfer(id) ?: return@withTransaction true
+            if (hasDeletedEndpoint(original)) return@withTransaction false
             dao.deleteTransfer(id)
             applyTransferChange(transfer = null, original = original)
             true
         }
+
+    private suspend fun hasDeletedEndpoint(transfer: TransferEntity): Boolean =
+        dao.getAccount(transfer.fromAccountId)?.deleted == true ||
+            dao.getAccount(transfer.toAccountId)?.deleted == true
 
     private suspend fun isValidTransfer(
         transfer: TransferEntity,
@@ -214,7 +316,9 @@ internal class TrackerRepository(
             return false
         val from = dao.getAccount(transfer.fromAccountId) ?: return false
         val to = dao.getAccount(transfer.toAccountId) ?: return false
-        return from.currencyCode == to.currencyCode &&
+        return !from.deleted &&
+            !to.deleted &&
+            from.currencyCode == to.currencyCode &&
             (!from.archived || from.id == original?.fromAccountId) &&
             (!to.archived || to.id == original?.toAccountId)
     }
@@ -252,7 +356,7 @@ internal class TrackerRepository(
         validateTransactionFields(type, amountMinor, comment)
         database.withTransaction {
             if (dao.hasTransaction(id)) return@withTransaction
-            val account = requireNotNull(dao.getAccount(accountId))
+            val account = requireNotNull(dao.getAccount(accountId)).also { check(!it.deleted) }
             require(dao.getCategory(categoryId)?.type == type)
             val balanceMinor = Math.addExact(account.balanceMinor, balanceEffect(type, amountMinor))
             dao.insertTransaction(
@@ -284,7 +388,8 @@ internal class TrackerRepository(
         validateTransactionFields(type, amountMinor, comment)
         database.withTransaction {
             val original = requireNotNull(dao.getTransaction(id))
-            val originalAccount = requireNotNull(dao.getAccount(original.accountId))
+            val originalAccount =
+                requireNotNull(dao.getAccount(original.accountId)).also { check(!it.deleted) }
             require(dao.getCategory(categoryId)?.type == type)
             val oldEffect = balanceEffect(original.type, original.amountMinor)
             val newEffect = balanceEffect(type, amountMinor)
@@ -297,7 +402,7 @@ internal class TrackerRepository(
                         .longValueExact()
                 if (balance != originalAccount.balanceMinor) dao.updateBalance(accountId, balance)
             } else {
-                val account = requireNotNull(dao.getAccount(accountId))
+                val account = requireNotNull(dao.getAccount(accountId)).also { check(!it.deleted) }
                 dao.updateBalance(
                     originalAccount.id,
                     Math.subtractExact(originalAccount.balanceMinor, oldEffect),
@@ -320,7 +425,8 @@ internal class TrackerRepository(
     suspend fun deleteTransaction(id: String) {
         database.withTransaction {
             val transaction = dao.getTransaction(id) ?: return@withTransaction
-            val account = requireNotNull(dao.getAccount(transaction.accountId))
+            val account =
+                requireNotNull(dao.getAccount(transaction.accountId)).also { check(!it.deleted) }
             val effect = balanceEffect(transaction.type, transaction.amountMinor)
             dao.deleteTransaction(id)
             dao.updateBalance(account.id, Math.subtractExact(account.balanceMinor, effect))

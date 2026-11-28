@@ -63,6 +63,8 @@ import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.domain.CalculatorState
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.feature.accounts.AccountDeletionDialog
+import io.github.welel.fintracker.feature.accounts.AccountDeletionViewModel
 import io.github.welel.fintracker.feature.accounts.AccountFormRoute
 import io.github.welel.fintracker.feature.accounts.AccountFormViewModel
 import io.github.welel.fintracker.feature.accounts.AccountsRoute
@@ -89,7 +91,6 @@ import io.github.welel.fintracker.feature.transactions.TransactionViewModel
 import io.github.welel.fintracker.feature.transactions.transactionDetailsRoute
 import io.github.welel.fintracker.feature.transactions.transactionsDestination
 import io.github.welel.fintracker.feature.transactions.transactionsRoute
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private enum class LedgerDestination(val title: Int, val icon: Int) {
@@ -235,11 +236,19 @@ internal fun LedgerNavigation(
                 },
             )
             composable(LedgerDestination.ACCOUNTS.name) {
+                val deletionModel: AccountDeletionViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory {
+                                initializer { AccountDeletionViewModel(repository) }
+                            }
+                    )
                 AccountsRoute(
                     repository = repository,
                     currency = currency,
                     onMenu = openMenu,
                     onAdd = { navController.navigate(ACCOUNT_FORM) { launchSingleTop = true } },
+                    onDelete = deletionModel::open,
                     onTransferHistory = {
                         navController.navigate(TRANSFER_HISTORY) { launchSingleTop = true }
                     },
@@ -253,6 +262,7 @@ internal fun LedgerNavigation(
                     },
                     loading = { LedgerLoading() },
                 )
+                AccountDeletionDialog(deletionModel)
             }
             transferHistoryDestination(
                 repository,
@@ -342,7 +352,7 @@ internal fun LedgerNavigation(
                         val account by
                             produceState<AccountEntity?>(null, repository, id) {
                                 val saved = repository.getAccount(id)
-                                if (saved == null) onExit() else value = saved
+                                if (saved == null || saved.deleted) onExit() else value = saved
                             }
                         val loaded = account
                         if (loaded == null) {
@@ -367,7 +377,22 @@ internal fun LedgerNavigation(
                                 }
                             }
                     )
-                AccountFormRoute(model, onExit)
+                val deletionModel: AccountDeletionViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory {
+                                initializer { AccountDeletionViewModel(repository) }
+                            }
+                    )
+                val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
+                val onDelete =
+                    id?.takeIf {
+                            source?.archived == true ||
+                                accounts.orEmpty().count { !it.archived } > 1
+                        }
+                        ?.let { accountId -> { deletionModel.open(accountId) } }
+                AccountFormRoute(model, onExit, onDelete)
+                AccountDeletionDialog(deletionModel, onDeleted = onExit)
             }
             composable(LedgerDestination.CATEGORIES.name) {
                 val items by repository.categories.collectAsStateWithLifecycle(initialValue = null)
@@ -455,11 +480,13 @@ internal fun LedgerNavigation(
                                 value,
                             ) {
                                 val record = repository.getTransaction(value)
-                                val account =
-                                    repository.accounts.first().firstOrNull {
-                                        it.id == record?.accountId
-                                    }
-                                if (record == null || account == null) onExit()
+                                val account = record?.let { repository.getAccount(it.accountId) }
+                                if (
+                                    record == null ||
+                                        account == null ||
+                                        (account.deleted && mode == TransactionFormMode.EDIT)
+                                )
+                                    onExit()
                                 else this.value = record to Currency.valueOf(account.currencyCode)
                             }
                         if (loaded == null) {
@@ -604,6 +631,11 @@ private fun TransactionRoute(
     if (currentAccounts == null || currentCategories == null) {
         LedgerLoading()
         return
+    }
+    LaunchedEffect(currentAccounts, state.accountId) {
+        if (state.accountId != null && currentAccounts.none { it.id == state.accountId }) {
+            model.selectAccount(null)
+        }
     }
     val currencyCode =
         currentAccounts.firstOrNull { it.id == state.accountId }?.currencyCode ?: setup.currencyCode

@@ -45,6 +45,7 @@ internal data class AccountEntity(
     @ColumnInfo(defaultValue = "0") val position: Int = 0,
     val openingEpochDay: Long? = null,
     @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val deleted: Boolean = false,
 )
 
 @Entity(
@@ -111,12 +112,13 @@ internal data class TransferHistoryEntry(
     val fromAccountName: String,
     val toAccountName: String,
     val currencyCode: String,
+    val hasDeletedAccount: Boolean,
 )
 
 private const val TRANSFER_HISTORY_QUERY =
     """
     SELECT transfers.*, source.name AS fromAccountName, target.name AS toAccountName,
-        source.currencyCode
+        source.currencyCode, (source.deleted OR target.deleted) AS hasDeletedAccount
     FROM transfers
     JOIN accounts AS source ON source.id = transfers.fromAccountId
     JOIN accounts AS target ON target.id = transfers.toAccountId
@@ -237,19 +239,45 @@ internal interface TrackerDao {
     @Query("UPDATE setup SET transactionHintSeen = 1 WHERE id = 1")
     suspend fun markTransactionHintSeen()
 
-    @Query("SELECT * FROM accounts ORDER BY position, id")
+    @Query("SELECT * FROM accounts WHERE deleted = 0 ORDER BY position, id")
     fun observeAccounts(): Flow<List<AccountEntity>>
 
-    @Query("SELECT * FROM accounts ORDER BY position, id")
+    @Query("SELECT * FROM accounts WHERE deleted = 1")
+    fun observeDeletedAccounts(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts WHERE deleted = 0 ORDER BY position, id")
     suspend fun getAccountsInOrder(): List<AccountEntity>
 
-    @Query("SELECT COUNT(*) FROM accounts WHERE archived = 0")
+    @Query("DELETE FROM accounts WHERE id = :id") suspend fun deleteAccount(id: String)
+
+    @Query(
+        """
+        SELECT EXISTS(SELECT 1 FROM transactions WHERE accountId = :id)
+            OR EXISTS(SELECT 1 FROM balance_adjustments WHERE accountId = :id)
+        """
+    )
+    suspend fun hasAccountEntries(id: String): Boolean
+
+    @Query("SELECT * FROM transfers WHERE fromAccountId = :id OR toAccountId = :id")
+    suspend fun getAccountTransfers(id: String): List<TransferEntity>
+
+    @Query("DELETE FROM transfers WHERE fromAccountId = :id OR toAccountId = :id")
+    suspend fun deleteAccountTransfers(id: String)
+
+    @Query("DELETE FROM transactions WHERE accountId = :id")
+    suspend fun deleteAccountTransactions(id: String)
+
+    @Query("DELETE FROM balance_adjustments WHERE accountId = :id")
+    suspend fun deleteAccountAdjustments(id: String)
+
+    @Query("SELECT COUNT(*) FROM accounts WHERE archived = 0 AND deleted = 0")
     suspend fun countActiveAccounts(): Int
 
     @Query("UPDATE accounts SET archived = :archived WHERE id = :id")
     suspend fun setAccountArchived(id: String, archived: Boolean)
 
-    @Query("SELECT MAX(position) FROM accounts") suspend fun getLastAccountPosition(): Int?
+    @Query("SELECT MAX(position) FROM accounts WHERE deleted = 0")
+    suspend fun getLastAccountPosition(): Int?
 
     @Insert suspend fun insertAccount(account: AccountEntity)
 
@@ -346,7 +374,7 @@ internal interface TrackerDao {
             BalanceAdjustmentEntity::class,
             TransferEntity::class,
         ],
-    version = 8,
+    version = 9,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -366,8 +394,16 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
+                    MIGRATION_8_9,
                 )
                 .build()
+
+        internal val MIGRATION_8_9 =
+            object : Migration(8, 9) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE accounts ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
+                }
+            }
 
         internal val MIGRATION_7_8 =
             object : Migration(7, 8) {

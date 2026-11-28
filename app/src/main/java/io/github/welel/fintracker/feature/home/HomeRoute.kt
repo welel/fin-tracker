@@ -1,6 +1,7 @@
 package io.github.welel.fintracker.feature.home
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -47,9 +48,10 @@ internal fun HomeRoute(
         return
     }
 
-    val accounts = remember(home) { home.map { it.account } }
+    val accounts = remember(home) { home.map { it.account }.filterNot { it.deleted } }
     var accountId by rememberSaveable { mutableStateOf<String?>(null) }
     val selectedAccount = accounts.firstOrNull { it.id == accountId }
+    LaunchedEffect(accountId, selectedAccount) { if (selectedAccount == null) accountId = null }
     val defaultAccountId = home.firstOrNull()?.defaultAccountId
     val initialFormAccount =
         if (selectedAccount?.archived == true) null

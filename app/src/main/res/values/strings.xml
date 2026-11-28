@@ -184,4 +184,19 @@
     <string name="account_color_teal">Teal</string>
     <string name="account_color_slate">Slate</string>
     <string name="account_color_brown">Brown</string>
+    <string name="account_delete_prompt">Delete account %1$s?</string>
+    <string name="account_delete_history_title">Confirm account deletion</string>
+    <string name="account_delete_all">Delete account along with all transactions</string>
+    <string name="account_delete_keep">Delete account from list, but keep transactions</string>
+    <string name="account_delete_continue">Continue</string>
+    <string name="account_delete_transfer_prompt">Transfer funds to another account?</string>
+    <string name="account_delete_current_balance">Account balance: %1$s</string>
+    <string name="account_delete_without_transfer">Delete without transfer</string>
+    <string name="account_delete_transfer">Transfer</string>
+    <string name="account_delete_select_recipient">Select destination account</string>
+    <string name="account_delete_confirm_transfer">Confirm balance transfer</string>
+    <string name="account_delete_transfer_summary">Transfer %1$s to %2$s and delete the account?</string>
+    <string name="account_delete_balance_changes">Balance changes from removing past transfers</string>
+    <string name="account_delete_balance_change">%1$s: %2$s → %3$s</string>
+    <string name="account_delete_failed">Couldn’t delete this account. Check the accounts and balances, then try again.</string>
 </resources>

@@ -55,7 +55,7 @@ internal fun TransferDetailsScreen(
                 },
                 navigationIcon = { AccountBackButton(onBack, enabled = active) },
                 actions = {
-                    if (entry != null) {
+                    if (entry?.hasDeletedAccount == false) {
                         IconButton(onClick = onEdit, enabled = active) {
                             Icon(
                                 painterResource(R.drawable.symbol_edit),
@@ -93,11 +93,15 @@ internal fun TransferDetailsScreen(
                     HistoryDetail(R.string.transaction_comment, transfer.comment)
                 }
                 Column {
-                    TextButton(onClick = onCopy, enabled = active) {
-                        Text(stringResource(R.string.transaction_copy))
+                    if (transfer.fromAmountMinor > 0) {
+                        TextButton(onClick = onCopy, enabled = active) {
+                            Text(stringResource(R.string.transaction_copy))
+                        }
                     }
-                    TextButton(onClick = { confirmDelete = true }, enabled = active) {
-                        Text(stringResource(R.string.transaction_delete))
+                    if (!entry.hasDeletedAccount) {
+                        TextButton(onClick = { confirmDelete = true }, enabled = active) {
+                            Text(stringResource(R.string.transaction_delete))
+                        }
                     }
                     if (deletion == TransferDeletion.FAILED) {
                         Text(

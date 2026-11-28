@@ -118,10 +118,12 @@ internal fun NavGraphBuilder.transactionsDestination(
         val details by model.details.collectAsStateWithLifecycle(initialValue = null)
         val deletion by model.deletion.collectAsStateWithLifecycle()
         val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
+        val deletedAccounts by
+            repository.deletedAccounts.collectAsStateWithLifecycle(initialValue = emptyList())
         val categories by
             repository.categories.collectAsStateWithLifecycle(initialValue = emptyList())
         val record = details?.record
-        val account = accounts.firstOrNull { it.id == record?.accountId }
+        val account = (accounts + deletedAccounts).firstOrNull { it.id == record?.accountId }
         val category = categories.firstOrNull { it.id == record?.categoryId }
         BackHandler(enabled = deletion == TransactionDeletion.DELETING) {}
         val recordMissing = details != null && record == null
@@ -176,6 +178,9 @@ private fun TransactionsRoute(
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
     val selectedAccount = accounts?.firstOrNull { it.id == accountId }
     val selectedId = if (accounts == null) accountId else selectedAccount?.id
+    LaunchedEffect(selectedId) { accountId = selectedId }
+    val deletedAccounts by
+        repository.deletedAccounts.collectAsStateWithLifecycle(initialValue = emptyList())
     val transactions =
         key(selectedId, type, categoryId, queryRange) {
             val flow =
@@ -192,6 +197,7 @@ private fun TransactionsRoute(
         account = selectedAccount,
         currency = currency,
         accounts = accounts,
+        deletedAccounts = deletedAccounts,
         categories = categoriesById,
         categoryFilter = categoriesById[categoryId],
         transactions = transactions,

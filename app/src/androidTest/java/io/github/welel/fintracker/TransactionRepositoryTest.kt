@@ -511,12 +511,12 @@ class TransactionRepositoryTest {
     }
 
     @Test
-    fun migratesVersionSevenAndReopensItsLedgerWithTransfers() = runBlocking {
+    fun migratesVersionEightAndPreservesExistingTransfers() = runBlocking {
         val name = "transfer-migration-test.db"
         val reserveId = "reserve"
         val transfer =
             TransferEntity(
-                id = "new-transfer",
+                id = "existing-transfer",
                 fromAccountId = MAIN_ACCOUNT_ID,
                 toAccountId = reserveId,
                 fromAmountMinor = 150L,
@@ -541,25 +541,44 @@ class TransactionRepositoryTest {
                 )
             }
 
-            val expense =
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_7_8) { database ->
+                database.execSQL(
+                    "UPDATE accounts SET balanceMinor = CASE id WHEN 'main' THEN 150 ELSE 300 END"
+                )
+                database.execSQL(
+                    "INSERT INTO transfers VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    arrayOf<Any>(
+                        transfer.id,
+                        transfer.fromAccountId,
+                        transfer.toAccountId,
+                        transfer.fromAmountMinor,
+                        transfer.toAmountMinor,
+                        transfer.bookingEpochDay,
+                        transfer.comment,
+                    ),
+                )
+                database.execSQL(
+                    "UPDATE room_master_table SET identity_hash = 'dc1d4729ed7e954900f988ddfccd5905' WHERE id = 42"
+                )
+            }
+
+            repeat(2) {
                 openMigratedDatabase(name).useDatabase { database ->
                     val repository = TrackerRepository(database, clock)
-                    assertTrue(repository.transfers.first().isEmpty())
-                    assertTrue(checkNotNull(repository.getAccount(reserveId)).archived)
-                    assertEquals(300L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
-                    val original = repository.transactions.first().single()
-                    assertEquals("Existing transaction", original.comment)
-                    assertTrue(repository.setAccountArchived(reserveId, archived = false))
-                    assertTrue(repository.saveTransfer(transfer))
-                    original
+                    assertEquals(
+                        "Existing transaction",
+                        repository.transactions.first().single().comment,
+                    )
+                    assertEquals(transfer, repository.transfers.first().single().transfer)
+                    assertEquals(150L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+                    val reserve = checkNotNull(repository.getAccount(reserveId))
+                    assertTrue(reserve.archived)
+                    assertEquals(300L, reserve.balanceMinor)
+                    assertEquals(
+                        setOf(MAIN_ACCOUNT_ID, reserveId),
+                        repository.accounts.first().map { it.id }.toSet(),
+                    )
                 }
-
-            openMigratedDatabase(name).useDatabase { database ->
-                val repository = TrackerRepository(database, clock)
-                assertEquals(expense, repository.transactions.first().single())
-                assertEquals(transfer, repository.transfers.first().single().transfer)
-                assertEquals(150L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
-                assertEquals(300L, repository.getAccount(reserveId)?.balanceMinor)
             }
         } finally {
             context.deleteDatabase(name)
@@ -675,6 +694,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_5_6,
                 TrackerDatabase.MIGRATION_6_7,
                 TrackerDatabase.MIGRATION_7_8,
+                TrackerDatabase.MIGRATION_8_9,
             )
             .build()
 
