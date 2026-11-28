@@ -15,6 +15,7 @@ import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.domain.Currency
 import java.time.Clock
 import java.time.Instant
@@ -509,6 +510,62 @@ class TransactionRepositoryTest {
         }
     }
 
+    @Test
+    fun migratesVersionSevenAndReopensItsLedgerWithTransfers() = runBlocking {
+        val name = "transfer-migration-test.db"
+        val reserveId = "reserve"
+        val transfer =
+            TransferEntity(
+                id = "new-transfer",
+                fromAccountId = MAIN_ACCOUNT_ID,
+                toAccountId = reserveId,
+                fromAmountMinor = 150L,
+                toAmountMinor = 150L,
+                bookingEpochDay = bookingDate.toEpochDay(),
+                comment = "Move to reserve",
+            )
+        context.deleteDatabase(name)
+        try {
+            createVersionOneDatabase(name)
+            seedVersionTwoDatabase(name)
+            seedVersionThreeDatabase(name)
+            seedVersionFourDatabase(name)
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_4_5) {}
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_5_6) {}
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_6_7) { database ->
+                database.execSQL(
+                    "INSERT INTO accounts (id, name, currencyCode, openingBalanceMinor, balanceMinor, archived) VALUES ('reserve', 'Reserve', 'RUB', 150, 150, 1)"
+                )
+                database.execSQL(
+                    "UPDATE room_master_table SET identity_hash = '8557215ae5efa23dfd24355676493c72' WHERE id = 42"
+                )
+            }
+
+            val expense =
+                openMigratedDatabase(name).useDatabase { database ->
+                    val repository = TrackerRepository(database, clock)
+                    assertTrue(repository.transfers.first().isEmpty())
+                    assertTrue(checkNotNull(repository.getAccount(reserveId)).archived)
+                    assertEquals(300L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+                    val original = repository.transactions.first().single()
+                    assertEquals("Existing transaction", original.comment)
+                    assertTrue(repository.setAccountArchived(reserveId, archived = false))
+                    assertTrue(repository.saveTransfer(transfer))
+                    original
+                }
+
+            openMigratedDatabase(name).useDatabase { database ->
+                val repository = TrackerRepository(database, clock)
+                assertEquals(expense, repository.transactions.first().single())
+                assertEquals(transfer, repository.transfers.first().single().transfer)
+                assertEquals(150L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+                assertEquals(300L, repository.getAccount(reserveId)?.balanceMinor)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
     private fun seedVersionTwoDatabase(name: String) =
         upgradeTestDatabase(name, TrackerDatabase.MIGRATION_1_2) { database ->
             database.execSQL("UPDATE setup SET transactionHintSeen = 1")
@@ -617,6 +674,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_4_5,
                 TrackerDatabase.MIGRATION_5_6,
                 TrackerDatabase.MIGRATION_6_7,
+                TrackerDatabase.MIGRATION_7_8,
             )
             .build()
 

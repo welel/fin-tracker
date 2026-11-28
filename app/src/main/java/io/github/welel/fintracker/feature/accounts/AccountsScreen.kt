@@ -63,6 +63,7 @@ internal fun AccountsRoute(
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
     onTransferHistory: () -> Unit,
+    onNewTransfer: () -> Unit,
     loading: @Composable () -> Unit,
 ) {
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
@@ -156,6 +157,7 @@ internal fun AccountsRoute(
                 archiveError = archiveError,
                 onEdit = onEdit,
                 onTransferHistory = onTransferHistory,
+                onNewTransfer = onNewTransfer,
                 onReorganize = { draftOrder = ArrayList(active.map { it.id }) },
                 onArchiveChange = { account ->
                     if (!updatingArchive) {
@@ -196,6 +198,7 @@ private fun AccountsScreen(
     archiveError: Boolean,
     onEdit: (String) -> Unit,
     onTransferHistory: () -> Unit,
+    onNewTransfer: () -> Unit,
     onReorganize: () -> Unit,
     onArchiveChange: (AccountEntity) -> Unit,
     onMove: (Int, Int) -> Unit,
@@ -240,8 +243,16 @@ private fun AccountsScreen(
                     )
                 }
                 if (!reorganizing) {
-                    TextButton(onClick = onTransferHistory) {
-                        Text(stringResource(R.string.transfer_history_title))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onTransferHistory) {
+                            Text(stringResource(R.string.transfer_history_title))
+                        }
+                        TextButton(
+                            onClick = onNewTransfer,
+                            enabled = active.count { it.currencyCode == currency.name } >= 2,
+                        ) {
+                            Text(stringResource(R.string.transfer_new))
+                        }
                     }
                 }
                 if (saveError) {

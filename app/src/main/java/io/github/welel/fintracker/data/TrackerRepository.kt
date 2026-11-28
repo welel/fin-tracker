@@ -43,6 +43,7 @@ internal class TrackerRepository(
     val transactions = dao.observeTransactions()
     val homeLedger = dao.observeHomeLedger()
     val balanceHistory = dao.observeBalanceHistory()
+    val transfers = dao.observeTransfers()
 
     fun observeShowBalanceAdjustments() = dao.observeShowBalanceAdjustments()
 
@@ -169,6 +170,30 @@ internal class TrackerRepository(
             }
         }
     }
+
+    suspend fun saveTransfer(transfer: TransferEntity): Boolean =
+        database.withTransaction {
+            if (dao.hasTransfer(transfer.id)) return@withTransaction true
+            if (
+                transfer.fromAccountId == transfer.toAccountId ||
+                    transfer.fromAmountMinor <= 0 ||
+                    transfer.fromAmountMinor != transfer.toAmountMinor ||
+                    transfer.comment.length > TRANSACTION_COMMENT_LIMIT
+            ) {
+                return@withTransaction false
+            }
+            val from = dao.getAccount(transfer.fromAccountId) ?: return@withTransaction false
+            val to = dao.getAccount(transfer.toAccountId) ?: return@withTransaction false
+            if (from.archived || to.archived || from.currencyCode != to.currencyCode) {
+                return@withTransaction false
+            }
+            val debit = Math.subtractExact(from.balanceMinor, transfer.fromAmountMinor)
+            val credit = Math.addExact(to.balanceMinor, transfer.toAmountMinor)
+            dao.insertTransfer(transfer)
+            dao.updateBalance(from.id, debit)
+            dao.updateBalance(to.id, credit)
+            true
+        }
 
     suspend fun addTransaction(
         id: String,

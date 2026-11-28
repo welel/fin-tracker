@@ -65,6 +65,8 @@ import io.github.welel.fintracker.feature.accounts.AccountFormViewModel
 import io.github.welel.fintracker.feature.accounts.AccountsRoute
 import io.github.welel.fintracker.feature.accounts.EditBalanceDialog
 import io.github.welel.fintracker.feature.accounts.EditBalanceViewModel
+import io.github.welel.fintracker.feature.accounts.TransferFormScreen
+import io.github.welel.fintracker.feature.accounts.TransferFormViewModel
 import io.github.welel.fintracker.feature.accounts.TransferHistoryScreen
 import io.github.welel.fintracker.feature.calculator.CalculatorScreen
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
@@ -96,6 +98,7 @@ private enum class LedgerDestination(val title: Int, val icon: Int) {
 private const val PERSONALIZATION = "personalization"
 private const val ADVANCED_CUSTOMIZATION = "advanced-customization"
 private const val TRANSFER_HISTORY = "transfer-history"
+private const val TRANSFER_FORM = "transfer-form"
 private const val ADD_TRANSACTION_SETTINGS = "add-transaction-settings"
 private const val ACCOUNT_FORM = "account-form"
 private const val ACCOUNT_ID = "accountId"
@@ -235,6 +238,9 @@ internal fun LedgerNavigation(
                     onTransferHistory = {
                         navController.navigate(TRANSFER_HISTORY) { launchSingleTop = true }
                     },
+                    onNewTransfer = {
+                        navController.navigate(TRANSFER_FORM) { launchSingleTop = true }
+                    },
                     onEdit = { id ->
                         navController.navigate("$ACCOUNT_FORM?$ACCOUNT_ID=${Uri.encode(id)}") {
                             launchSingleTop = true
@@ -246,11 +252,34 @@ internal fun LedgerNavigation(
             composable(TRANSFER_HISTORY) {
                 val history by
                     repository.balanceHistory.collectAsStateWithLifecycle(initialValue = null)
+                val transfers by
+                    repository.transfers.collectAsStateWithLifecycle(initialValue = null)
                 TransferHistoryScreen(
                     history,
+                    transfers,
                     onBack = { navController.popBackStack() },
                     loading = { LedgerLoading() },
                 )
+            }
+            composable(TRANSFER_FORM) { formEntry ->
+                val model: TransferFormViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory {
+                                initializer {
+                                    TransferFormViewModel(
+                                        repository,
+                                        createSavedStateHandle(),
+                                        currency,
+                                    )
+                                }
+                            }
+                    )
+                TransferRoute(model, repository) {
+                    if (navController.currentBackStackEntry == formEntry) {
+                        navController.popBackStack()
+                    }
+                }
             }
             composable(
                 route = "$ACCOUNT_FORM?$ACCOUNT_ID={$ACCOUNT_ID}",
@@ -436,6 +465,71 @@ internal fun LedgerNavigation(
 }
 
 @Composable
+private fun TransferRoute(
+    model: TransferFormViewModel,
+    repository: TrackerRepository,
+    onExit: () -> Unit,
+) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    var calculatorOpen by rememberSaveable { mutableStateOf(false) }
+    val formStateHolder = rememberSaveableStateHolder()
+    val onBack = {
+        if (calculatorOpen) {
+            calculatorOpen = false
+        } else if (ime.getBottom(density) > 0) {
+            keyboard?.hide()
+            focus.clearFocus()
+        } else {
+            model.requestExit(onExit)
+        }
+    }
+    BackHandler(enabled = !state.saved, onBack = onBack)
+    LaunchedEffect(state.saved) { if (state.saved) onExit() }
+
+    val currentAccounts = accounts
+    if (currentAccounts == null) {
+        LedgerLoading()
+    } else if (calculatorOpen) {
+        LedgerCalculator(
+            onUseResult = { amount ->
+                model.changeDraft { it.copy(amount = amount) }
+                calculatorOpen = false
+            },
+            onBack = onBack,
+        )
+    } else {
+        formStateHolder.SaveableStateProvider("form") {
+            TransferFormScreen(
+                state = state,
+                currency = model.currency,
+                accounts = currentAccounts,
+                onChange = model::changeDraft,
+                onSource = model::selectSource,
+                onComment = model::changeComment,
+                onOpenCalculator = {
+                    keyboard?.hide()
+                    focus.clearFocus()
+                    calculatorOpen = true
+                },
+                onSave = {
+                    keyboard?.hide()
+                    focus.clearFocus()
+                    model.save()
+                },
+                onBack = onBack,
+                onKeepEditing = model::keepEditing,
+                onDiscard = onExit,
+            )
+        }
+    }
+}
+
+@Composable
 private fun TransactionRoute(
     model: TransactionViewModel,
     setup: SetupEntity,
@@ -481,13 +575,7 @@ private fun TransactionRoute(
         if (hintVisible && !setup.transactionHintSeen) onHintShown()
     }
     if (calculatorOpen) {
-        var calculator by
-            rememberSaveable(stateSaver = calculatorStateSaver) {
-                mutableStateOf(CalculatorState())
-            }
-        CalculatorScreen(
-            state = calculator,
-            onKey = { calculator = calculator.press(it) },
+        LedgerCalculator(
             onUseResult = {
                 model.applyCalculatedAmount(it)
                 calculatorOpen = false
@@ -527,6 +615,18 @@ private fun TransactionRoute(
             onDiscard = onExit,
         )
     }
+}
+
+@Composable
+private fun LedgerCalculator(onUseResult: (String) -> Unit, onBack: () -> Unit) {
+    var calculator by
+        rememberSaveable(stateSaver = calculatorStateSaver) { mutableStateOf(CalculatorState()) }
+    CalculatorScreen(
+        state = calculator,
+        onKey = { calculator = calculator.press(it) },
+        onUseResult = onUseResult,
+        onBack = onBack,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
