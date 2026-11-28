@@ -45,6 +45,10 @@ internal class TrackerRepository(
     val balanceHistory = dao.observeBalanceHistory()
     val transfers = dao.observeTransfers()
 
+    fun observeTransfer(id: String) = dao.observeTransfer(id)
+
+    suspend fun getTransfer(id: String) = dao.getTransfer(id)
+
     fun observeShowBalanceAdjustments() = dao.observeShowBalanceAdjustments()
 
     suspend fun setShowBalanceAdjustments(show: Boolean) = dao.setShowBalanceAdjustments(show)
@@ -174,26 +178,67 @@ internal class TrackerRepository(
     suspend fun saveTransfer(transfer: TransferEntity): Boolean =
         database.withTransaction {
             if (dao.hasTransfer(transfer.id)) return@withTransaction true
-            if (
-                transfer.fromAccountId == transfer.toAccountId ||
-                    transfer.fromAmountMinor <= 0 ||
-                    transfer.fromAmountMinor != transfer.toAmountMinor ||
-                    transfer.comment.length > TRANSACTION_COMMENT_LIMIT
-            ) {
-                return@withTransaction false
-            }
-            val from = dao.getAccount(transfer.fromAccountId) ?: return@withTransaction false
-            val to = dao.getAccount(transfer.toAccountId) ?: return@withTransaction false
-            if (from.archived || to.archived || from.currencyCode != to.currencyCode) {
-                return@withTransaction false
-            }
-            val debit = Math.subtractExact(from.balanceMinor, transfer.fromAmountMinor)
-            val credit = Math.addExact(to.balanceMinor, transfer.toAmountMinor)
+            if (!isValidTransfer(transfer, original = null)) return@withTransaction false
             dao.insertTransfer(transfer)
-            dao.updateBalance(from.id, debit)
-            dao.updateBalance(to.id, credit)
+            applyTransferChange(transfer, original = null)
             true
         }
+
+    suspend fun updateTransfer(transfer: TransferEntity): Boolean =
+        database.withTransaction {
+            val original = dao.getTransfer(transfer.id) ?: return@withTransaction false
+            if (!isValidTransfer(transfer, original)) return@withTransaction false
+            dao.updateTransfer(transfer)
+            applyTransferChange(transfer, original)
+            true
+        }
+
+    suspend fun deleteTransfer(id: String): Boolean =
+        database.withTransaction {
+            val original = dao.getTransfer(id) ?: return@withTransaction true
+            dao.deleteTransfer(id)
+            applyTransferChange(transfer = null, original = original)
+            true
+        }
+
+    private suspend fun isValidTransfer(
+        transfer: TransferEntity,
+        original: TransferEntity?,
+    ): Boolean {
+        if (
+            transfer.fromAccountId == transfer.toAccountId ||
+                transfer.fromAmountMinor <= 0 ||
+                transfer.fromAmountMinor != transfer.toAmountMinor ||
+                transfer.comment.length > TRANSACTION_COMMENT_LIMIT
+        )
+            return false
+        val from = dao.getAccount(transfer.fromAccountId) ?: return false
+        val to = dao.getAccount(transfer.toAccountId) ?: return false
+        return from.currencyCode == to.currencyCode &&
+            (!from.archived || from.id == original?.fromAccountId) &&
+            (!to.archived || to.id == original?.toAccountId)
+    }
+
+    private suspend fun applyTransferChange(transfer: TransferEntity?, original: TransferEntity?) {
+        val deltas = mutableMapOf<String, BigInteger>()
+        fun addDelta(id: String, amount: BigInteger) {
+            deltas[id] = (deltas[id] ?: BigInteger.ZERO) + amount
+        }
+        original?.let {
+            addDelta(it.fromAccountId, it.fromAmountMinor.toBigInteger())
+            addDelta(it.toAccountId, -it.toAmountMinor.toBigInteger())
+        }
+        transfer?.let {
+            addDelta(it.fromAccountId, -it.fromAmountMinor.toBigInteger())
+            addDelta(it.toAccountId, it.toAmountMinor.toBigInteger())
+        }
+        for ((id, delta) in deltas) {
+            if (delta == BigInteger.ZERO) continue
+            val account = checkNotNull(dao.getAccount(id))
+            val balance = (account.balanceMinor.toBigInteger() + delta).longValueExact()
+            dao.updateBalance(id, balance)
+        }
+    }
 
     suspend fun addTransaction(
         id: String,

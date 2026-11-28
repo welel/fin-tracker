@@ -12,6 +12,7 @@ import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
 import io.github.welel.fintracker.domain.currentDate
+import io.github.welel.fintracker.domain.editableMinorAmount
 import io.github.welel.fintracker.domain.parseOpeningBalance
 import java.time.Clock
 import java.time.LocalDate
@@ -65,16 +66,28 @@ internal class TransferFormViewModel(
     private val repository: TrackerRepository,
     private val savedState: SavedStateHandle,
     val currency: Currency,
+    original: TransferEntity? = null,
+    val editing: Boolean = false,
     clock: Clock = Clock.systemUTC(),
     zone: ZoneId = ZoneId.systemDefault(),
 ) : ViewModel() {
     private val id =
-        savedState.get<String>("transferId")
-            ?: UUID.randomUUID().toString().also { savedState["transferId"] = it }
-    private val initialDate =
-        savedState.get<Long>("initialDate")?.let(LocalDate::ofEpochDay)
-            ?: currentDate(clock, zone).also { savedState["initialDate"] = it.toEpochDay() }
-    private val initialDraft = TransferDraft(initialDate)
+        original?.id?.takeIf { editing }
+            ?: savedState.get<String>("draftTransferId")
+            ?: UUID.randomUUID().toString().also { savedState["draftTransferId"] = it }
+    val originalForEdit = original?.takeIf { editing }
+    private val initialDraft =
+        savedState.get<Bundle>("initialDraft")?.toTransferDraft()
+            ?: (original?.let {
+                    TransferDraft(
+                        LocalDate.ofEpochDay(it.bookingEpochDay),
+                        it.fromAccountId,
+                        it.toAccountId,
+                        editableMinorAmount(it.fromAmountMinor, currency),
+                        it.comment,
+                    )
+                } ?: TransferDraft(currentDate(clock, zone)))
+                .also { savedState["initialDraft"] = it.toBundle() }
     private val mutableState =
         MutableStateFlow(
             TransferFormState(savedState.get<Bundle>("draft")?.toTransferDraft() ?: initialDraft)
@@ -136,7 +149,8 @@ internal class TransferFormViewModel(
         viewModelScope.launch {
             val saved =
                 try {
-                    repository.saveTransfer(transfer)
+                    if (editing) repository.updateTransfer(transfer)
+                    else repository.saveTransfer(transfer)
                 } catch (_: SQLiteException) {
                     false
                 } catch (_: ArithmeticException) {

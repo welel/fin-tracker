@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.formatMinorAmount
 import io.github.welel.fintracker.feature.LedgerDatePicker
@@ -58,7 +59,7 @@ private enum class TransferSide(val label: Int) {
     RECIPIENT(R.string.transfer_to_account),
 }
 
-private val transferDateFormat =
+internal val transferDateFormat =
     DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(Locale.US)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,6 +68,7 @@ internal fun TransferFormScreen(
     state: TransferFormState,
     currency: Currency,
     accounts: List<AccountEntity>,
+    originalForEdit: TransferEntity?,
     onChange: ((TransferDraft) -> TransferDraft) -> Unit,
     onSource: (AccountEntity) -> Unit,
     onComment: (String) -> Unit,
@@ -79,10 +81,17 @@ internal fun TransferFormScreen(
     var choosingSide by rememberSaveable { mutableStateOf<TransferSide?>(null) }
     var choosingDate by rememberSaveable { mutableStateOf(false) }
     val draft = state.draft
-    val eligible = accounts.filter { !it.archived && it.currencyCode == currency.name }
-    val source = eligible.firstOrNull { it.id == draft.fromAccountId }
+    val currencyAccounts = accounts.filter { it.currencyCode == currency.name }
+    val eligible = currencyAccounts.filterNot { it.archived }
+    val source = currencyAccounts.firstOrNull { it.id == draft.fromAccountId }
     val recipients = eligible.filter { it.id != source?.id }
-    val recipient = recipients.firstOrNull { it.id == draft.toAccountId }
+    val recipient = currencyAccounts.firstOrNull { it.id == draft.toAccountId }
+    val validSource =
+        source != null && (!source.archived || source.id == originalForEdit?.fromAccountId)
+    val validRecipient =
+        recipient != null &&
+            recipient.id != source?.id &&
+            (!recipient.archived || recipient.id == originalForEdit?.toAccountId)
     val amountMinor = draft.amountMinor(currency)
     val invalidAmount = draft.amount.isNotBlank() && amountMinor == null
 
@@ -92,7 +101,10 @@ internal fun TransferFormScreen(
             TopAppBar(
                 title = {
                     Text(
-                        stringResource(R.string.transfer_create_title),
+                        stringResource(
+                            if (originalForEdit == null) R.string.transfer_create_title
+                            else R.string.transfer_edit_title
+                        ),
                         Modifier.semantics { heading() },
                     )
                 },
@@ -113,15 +125,16 @@ internal fun TransferFormScreen(
                     Button(
                         onClick = onSave,
                         enabled =
-                            state.editable &&
-                                source != null &&
-                                recipient != null &&
-                                amountMinor != null,
+                            state.editable && validSource && validRecipient && amountMinor != null,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
                             stringResource(
-                                if (state.saving) R.string.saving else R.string.transaction_add
+                                when {
+                                    state.saving -> R.string.saving
+                                    originalForEdit != null -> R.string.save
+                                    else -> R.string.transaction_add
+                                }
                             )
                         )
                     }

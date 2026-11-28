@@ -1,6 +1,7 @@
 package io.github.welel.fintracker
 
 import android.net.Uri
+import android.view.WindowInsets as AndroidWindowInsets
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -58,6 +60,7 @@ import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.SetupEntity
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransactionEntity
+import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.domain.CalculatorState
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.feature.accounts.AccountFormRoute
@@ -65,9 +68,10 @@ import io.github.welel.fintracker.feature.accounts.AccountFormViewModel
 import io.github.welel.fintracker.feature.accounts.AccountsRoute
 import io.github.welel.fintracker.feature.accounts.EditBalanceDialog
 import io.github.welel.fintracker.feature.accounts.EditBalanceViewModel
+import io.github.welel.fintracker.feature.accounts.TRANSFER_HISTORY
 import io.github.welel.fintracker.feature.accounts.TransferFormScreen
 import io.github.welel.fintracker.feature.accounts.TransferFormViewModel
-import io.github.welel.fintracker.feature.accounts.TransferHistoryScreen
+import io.github.welel.fintracker.feature.accounts.transferHistoryDestination
 import io.github.welel.fintracker.feature.calculator.CalculatorScreen
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.home.HomeRoute
@@ -97,8 +101,9 @@ private enum class LedgerDestination(val title: Int, val icon: Int) {
 
 private const val PERSONALIZATION = "personalization"
 private const val ADVANCED_CUSTOMIZATION = "advanced-customization"
-private const val TRANSFER_HISTORY = "transfer-history"
 private const val TRANSFER_FORM = "transfer-form"
+private const val TRANSFER_ID = "transferId"
+private const val EDIT_TRANSFER = "edit"
 private const val ADD_TRANSACTION_SETTINGS = "add-transaction-settings"
 private const val ACCOUNT_FORM = "account-form"
 private const val ACCOUNT_ID = "accountId"
@@ -249,19 +254,55 @@ internal fun LedgerNavigation(
                     loading = { LedgerLoading() },
                 )
             }
-            composable(TRANSFER_HISTORY) {
-                val history by
-                    repository.balanceHistory.collectAsStateWithLifecycle(initialValue = null)
-                val transfers by
-                    repository.transfers.collectAsStateWithLifecycle(initialValue = null)
-                TransferHistoryScreen(
-                    history,
-                    transfers,
-                    onBack = { navController.popBackStack() },
-                    loading = { LedgerLoading() },
-                )
-            }
-            composable(TRANSFER_FORM) { formEntry ->
+            transferHistoryDestination(
+                repository,
+                navController,
+                onOpenForm = { id, editing ->
+                    navController.navigate(
+                        "$TRANSFER_FORM?$TRANSFER_ID=${Uri.encode(id)}&$EDIT_TRANSFER=$editing"
+                    ) {
+                        launchSingleTop = true
+                    }
+                },
+                loading = { LedgerLoading() },
+            )
+            composable(
+                route =
+                    "$TRANSFER_FORM?$TRANSFER_ID={$TRANSFER_ID}&$EDIT_TRANSFER={$EDIT_TRANSFER}",
+                arguments =
+                    listOf(
+                        navArgument(TRANSFER_ID) {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                        navArgument(EDIT_TRANSFER) {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        },
+                    ),
+            ) { formEntry ->
+                val id = formEntry.arguments?.getString(TRANSFER_ID)
+                val editing = formEntry.arguments?.getBoolean(EDIT_TRANSFER) == true
+                val loaded by
+                    produceState<Pair<TransferEntity?, Boolean>>(
+                        initialValue = null to (id == null),
+                        repository,
+                        id,
+                    ) {
+                        if (id != null) value = repository.getTransfer(id) to true
+                    }
+                val (original, ready) = loaded
+                val onExit: () -> Unit = {
+                    if (navController.currentBackStackEntry == formEntry) {
+                        navController.popBackStack()
+                    }
+                }
+                if (!ready || (id != null && original == null)) {
+                    LedgerLoading()
+                    LaunchedEffect(ready) { if (ready) onExit() }
+                    return@composable
+                }
                 val model: TransferFormViewModel =
                     viewModel(
                         factory =
@@ -271,15 +312,13 @@ internal fun LedgerNavigation(
                                         repository,
                                         createSavedStateHandle(),
                                         currency,
+                                        original,
+                                        editing,
                                     )
                                 }
                             }
                     )
-                TransferRoute(model, repository) {
-                    if (navController.currentBackStackEntry == formEntry) {
-                        navController.popBackStack()
-                    }
-                }
+                TransferRoute(model, repository, onExit)
             }
             composable(
                 route = "$ACCOUNT_FORM?$ACCOUNT_ID={$ACCOUNT_ID}",
@@ -474,14 +513,13 @@ private fun TransferRoute(
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
-    val ime = WindowInsets.ime
-    val density = LocalDensity.current
+    val view = LocalView.current
     var calculatorOpen by rememberSaveable { mutableStateOf(false) }
     val formStateHolder = rememberSaveableStateHolder()
     val onBack = {
         if (calculatorOpen) {
             calculatorOpen = false
-        } else if (ime.getBottom(density) > 0) {
+        } else if (view.rootWindowInsets?.isVisible(AndroidWindowInsets.Type.ime()) == true) {
             keyboard?.hide()
             focus.clearFocus()
         } else {
@@ -508,6 +546,7 @@ private fun TransferRoute(
                 state = state,
                 currency = model.currency,
                 accounts = currentAccounts,
+                originalForEdit = model.originalForEdit,
                 onChange = model::changeDraft,
                 onSource = model::selectSource,
                 onComment = model::changeComment,
