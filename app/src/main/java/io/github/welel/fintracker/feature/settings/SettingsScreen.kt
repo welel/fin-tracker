@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -29,6 +30,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -69,6 +72,78 @@ internal class DefaultAccountViewModel(private val repository: TrackerRepository
         }
     }
 }
+
+internal class ExclusionScopeViewModel(private val repository: TrackerRepository) : ViewModel() {
+    val excludeFromAll = repository.observeExcludeFromAllStatistics()
+    private val mutableSaveState = MutableStateFlow(PreferenceSaveState.IDLE)
+    val saveState = mutableSaveState.asStateFlow()
+
+    fun select(excludeFromAll: Boolean) {
+        if (mutableSaveState.value == PreferenceSaveState.SAVING) return
+        mutableSaveState.value = PreferenceSaveState.SAVING
+        viewModelScope.launch {
+            try {
+                repository.setExcludeFromAllStatistics(excludeFromAll)
+                mutableSaveState.value = PreferenceSaveState.IDLE
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.e("ExclusionScopeViewModel", "Could not save exclusion scope", error)
+                mutableSaveState.value = PreferenceSaveState.FAILED
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ExclusionScopePreference(model: ExclusionScopeViewModel) {
+    val excludeFromAll by model.excludeFromAll.collectAsStateWithLifecycle(initialValue = null)
+    val saveState by model.saveState.collectAsStateWithLifecycle()
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.exclude_from_balance)) },
+            supportingContent = {
+                excludeFromAll?.let { Text(stringResource(exclusionScopeLabel(it))) }
+            },
+            modifier =
+                Modifier.clickable(
+                    enabled = excludeFromAll != null && saveState != PreferenceSaveState.SAVING
+                ) {
+                    expanded = true
+                },
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            listOf(false, true).forEach { exclude ->
+                val checked = excludeFromAll == exclude
+                DropdownMenuItem(
+                    text = { Text(stringResource(exclusionScopeLabel(exclude))) },
+                    onClick = {
+                        expanded = false
+                        model.select(exclude)
+                    },
+                    leadingIcon = { RadioButton(selected = checked, onClick = null) },
+                    modifier =
+                        Modifier.semantics {
+                            role = Role.RadioButton
+                            selected = checked
+                        },
+                )
+            }
+        }
+    }
+    if (saveState == PreferenceSaveState.FAILED) {
+        Text(
+            stringResource(R.string.exclude_scope_save_failed),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+@StringRes
+private fun exclusionScopeLabel(excludeFromAll: Boolean) =
+    if (excludeFromAll) R.string.exclude_all_statistics else R.string.exclude_total_only
 
 internal class BalanceVisibilityViewModel(private val repository: TrackerRepository) : ViewModel() {
     val visible = repository.observeShowBalanceAdjustments()
@@ -153,7 +228,8 @@ internal fun SettingsLink(@StringRes title: Int, onClick: () -> Unit) {
 
 @Composable
 internal fun DefaultAccountPreference(model: DefaultAccountViewModel) {
-    val accounts by model.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val allAccounts by model.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val accounts = allAccounts.filterNot { it.archived }
     val defaultId by model.defaultId.collectAsStateWithLifecycle(initialValue = null)
     val saveState by model.saveState.collectAsStateWithLifecycle()
     val unselected = stringResource(R.string.transaction_account_unselected)

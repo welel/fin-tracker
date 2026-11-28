@@ -56,6 +56,7 @@ import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.domain.TransactionError
+import io.github.welel.fintracker.feature.accounts.AccountMenuItems
 import io.github.welel.fintracker.feature.categories.CategoryItem
 import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
 import java.time.Instant
@@ -313,14 +314,9 @@ private fun TransactionAccount(
                         expanded = false
                     },
                 )
-                accounts.forEach { account ->
-                    DropdownMenuItem(
-                        text = { Text(account.name) },
-                        onClick = {
-                            onAccount(account.id)
-                            expanded = false
-                        },
-                    )
+                AccountMenuItems(accounts) { id ->
+                    onAccount(id)
+                    expanded = false
                 }
             }
         }

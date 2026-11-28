@@ -25,9 +25,11 @@ internal data class AccountDetails(
     val excludeFromTotal: Boolean,
 )
 
-internal fun List<AccountEntity>.totalBalanceMinor(): BigInteger = sumOf {
-    it.balanceMinor.toBigInteger()
-}
+internal fun List<AccountEntity>.totalBalanceMinor(includeExcluded: Boolean = false): BigInteger =
+    sumOf {
+        if (includeExcluded || !it.excludeFromTotal) it.balanceMinor.toBigInteger()
+        else BigInteger.ZERO
+    }
 
 internal class TrackerRepository(
     private val database: TrackerDatabase,
@@ -45,6 +47,11 @@ internal class TrackerRepository(
     fun observeShowBalanceAdjustments() = dao.observeShowBalanceAdjustments()
 
     suspend fun setShowBalanceAdjustments(show: Boolean) = dao.setShowBalanceAdjustments(show)
+
+    fun observeExcludeFromAllStatistics() = dao.observeExcludeFromAllStatistics()
+
+    suspend fun setExcludeFromAllStatistics(exclude: Boolean) =
+        dao.setExcludeFromAllStatistics(exclude)
 
     fun observeTransactions(
         accountId: String?,
@@ -70,10 +77,22 @@ internal class TrackerRepository(
 
     suspend fun setDefaultAccount(id: String?) {
         database.withTransaction {
-            require(id == null || dao.getAccount(id) != null)
+            require(id == null || dao.getAccount(id)?.archived == false)
             dao.setDefaultAccount(id)
         }
     }
+
+    suspend fun setAccountArchived(id: String, archived: Boolean): Boolean =
+        database.withTransaction {
+            val account = checkNotNull(dao.getAccount(id))
+            if (account.archived == archived) return@withTransaction true
+            if (archived) {
+                if (dao.countActiveAccounts() <= 1) return@withTransaction false
+                if (dao.getSetup()?.defaultAccountId == id) dao.setDefaultAccount(null)
+            }
+            dao.setAccountArchived(id, archived)
+            true
+        }
 
     suspend fun markTransactionHintSeen() = dao.markTransactionHintSeen()
 
@@ -138,9 +157,16 @@ internal class TrackerRepository(
 
     suspend fun reorderAccounts(orderedIds: List<String>) {
         database.withTransaction {
-            val currentIds = dao.getAccountIdsInOrder()
+            val current = dao.getAccountsInOrder()
+            val currentIds = current.filterNot { it.archived }.map { it.id }
             check(orderedIds.size == currentIds.size && orderedIds.toSet() == currentIds.toSet())
-            orderedIds.forEachIndexed { position, id -> dao.updateAccountPosition(id, position) }
+            val reordered = orderedIds.iterator()
+            current.forEachIndexed { position, account ->
+                dao.updateAccountPosition(
+                    if (account.archived) account.id else reordered.next(),
+                    position,
+                )
+            }
         }
     }
 
