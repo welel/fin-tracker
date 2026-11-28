@@ -73,7 +73,11 @@ internal data class BalanceHistoryEntry(
     val amountMinor: Long,
     val bookingEpochDay: Long?,
     val isInitial: Boolean,
-)
+    val adjustmentId: Long,
+) {
+    val key: String
+        get() = if (isInitial) "initial:$accountId" else "adjustment:$adjustmentId"
+}
 
 @Entity(
     tableName = "transfers",
@@ -108,6 +112,15 @@ internal data class TransferHistoryEntry(
     val toAccountName: String,
     val currencyCode: String,
 )
+
+private const val TRANSFER_HISTORY_QUERY =
+    """
+    SELECT transfers.*, source.name AS fromAccountName, target.name AS toAccountName,
+        source.currencyCode
+    FROM transfers
+    JOIN accounts AS source ON source.id = transfers.fromAccountId
+    JOIN accounts AS target ON target.id = transfers.toAccountId
+"""
 
 @Entity(tableName = "categories", indices = [Index(value = ["type", "position"], unique = true)])
 internal data class CategoryEntity(
@@ -182,7 +195,8 @@ internal interface TrackerDao {
 
     @Query(
         """
-        SELECT accountId, accountName, currencyCode, amountMinor, bookingEpochDay, isInitial
+        SELECT accountId, accountName, currencyCode, amountMinor, bookingEpochDay, isInitial,
+            adjustmentId
         FROM (
             SELECT id AS accountId, name AS accountName, currencyCode,
                 openingBalanceMinor AS amountMinor, openingEpochDay AS bookingEpochDay,
@@ -200,22 +214,23 @@ internal interface TrackerDao {
     )
     fun observeBalanceHistory(): Flow<List<BalanceHistoryEntry>>
 
-    @Query(
-        """
-        SELECT transfers.*, source.name AS fromAccountName, target.name AS toAccountName,
-            source.currencyCode
-        FROM transfers
-        JOIN accounts AS source ON source.id = transfers.fromAccountId
-        JOIN accounts AS target ON target.id = transfers.toAccountId
-        ORDER BY bookingEpochDay DESC, transfers.rowid DESC
-        """
-    )
+    @Query(TRANSFER_HISTORY_QUERY + " ORDER BY bookingEpochDay DESC, transfers.rowid DESC")
     fun observeTransfers(): Flow<List<TransferHistoryEntry>>
+
+    @Query(TRANSFER_HISTORY_QUERY + " WHERE transfers.id = :id")
+    fun observeTransfer(id: String): Flow<TransferHistoryEntry?>
+
+    @Query("SELECT * FROM transfers WHERE id = :id")
+    suspend fun getTransfer(id: String): TransferEntity?
 
     @Query("SELECT EXISTS(SELECT 1 FROM transfers WHERE id = :id)")
     suspend fun hasTransfer(id: String): Boolean
 
     @Insert suspend fun insertTransfer(transfer: TransferEntity)
+
+    @Update suspend fun updateTransfer(transfer: TransferEntity)
+
+    @Query("DELETE FROM transfers WHERE id = :id") suspend fun deleteTransfer(id: String)
 
     @Insert suspend fun insertSetup(setup: SetupEntity)
 

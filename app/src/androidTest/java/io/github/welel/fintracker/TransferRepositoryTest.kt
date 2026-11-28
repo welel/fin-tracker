@@ -117,6 +117,66 @@ class TransferRepositoryTest {
         }
     }
 
+    @Test
+    fun changingBothAccountsReversesTheOldTransferAndPreservesItsIdentity() = runBlocking {
+        withAccounts { database, repository ->
+            database.trackerDao().insertAccount(AccountEntity("savings", "Savings", "RUB", 0))
+            assertTrue(repository.saveTransfer(transfer))
+
+            val updated =
+                transfer.copy(
+                    fromAccountId = RESERVE_ID,
+                    toAccountId = "savings",
+                    fromAmountMinor = 10_000L,
+                    toAmountMinor = 10_000L,
+                    bookingEpochDay = transfer.bookingEpochDay - 7,
+                    comment = "Moved from reserve to savings",
+                )
+            assertTrue(repository.updateTransfer(updated))
+            assertTrue(repository.updateTransfer(updated))
+            assertEquals(listOf(updated), repository.transfers.first().map { it.transfer })
+            assertEquals(200_000L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+            assertEquals(0L, repository.getAccount(RESERVE_ID)?.balanceMinor)
+            assertEquals(10_000L, repository.getAccount("savings")?.balanceMinor)
+
+            assertTrue(repository.deleteTransfer(updated.id))
+            assertBalances(repository, source = 200_000L, destination = 10_000L)
+            assertEquals(0L, repository.getAccount("savings")?.balanceMinor)
+            assertTrue(repository.transfers.first().isEmpty())
+        }
+    }
+
+    @Test
+    fun failedEditsAndDeletesLeaveBothBalancesAndTheOriginalRowUntouched() = runBlocking {
+        withAccounts { database, repository ->
+            assertTrue(repository.saveTransfer(transfer))
+            val sqlite = database.openHelper.writableDatabase
+            sqlite.execSQL(
+                """
+                CREATE TRIGGER block_transfer_balance_change BEFORE UPDATE OF balanceMinor ON accounts
+                WHEN NEW.id = '$RESERVE_ID'
+                  AND (SELECT balanceMinor FROM accounts WHERE id = '$MAIN_ACCOUNT_ID') != 187433
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated failure updating recipient');
+                END
+                """
+                    .trimIndent()
+            )
+            val updated = transfer.copy(fromAmountMinor = 10_000L, toAmountMinor = 10_000L)
+
+            val editFailure = runCatching { repository.updateTransfer(updated) }.exceptionOrNull()
+            assertTrue(editFailure is SQLiteConstraintException)
+            assertBalances(repository, source = 187_433L, destination = 22_567L)
+            assertEquals(transfer, repository.transfers.first().single().transfer)
+
+            val deleteFailure =
+                runCatching { repository.deleteTransfer(transfer.id) }.exceptionOrNull()
+            assertTrue(deleteFailure is SQLiteConstraintException)
+            assertBalances(repository, source = 187_433L, destination = 22_567L)
+            assertEquals(transfer, repository.transfers.first().single().transfer)
+        }
+    }
+
     private suspend fun withAccounts(action: suspend (TrackerDatabase, TrackerRepository) -> Unit) {
         Room.inMemoryDatabaseBuilder(context, TrackerDatabase::class.java).build().useDatabase {
             val repository = TrackerRepository(it)
