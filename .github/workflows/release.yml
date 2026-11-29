@@ -1,0 +1,88 @@
+name: Android release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stable-android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release tag
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - name: Install Android SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
+      - name: Build release APK
+        run: ./gradlew :app:assembleRelease
+      - name: Sign APK and generate update metadata
+        env:
+          FIN_TRACKER_KEYSTORE_BASE64: ${{ secrets.FIN_TRACKER_KEYSTORE_BASE64 }}
+          FIN_TRACKER_STORE_PASSWORD: ${{ secrets.FIN_TRACKER_STORE_PASSWORD }}
+          FIN_TRACKER_KEY_PASSWORD: ${{ secrets.FIN_TRACKER_KEY_PASSWORD }}
+        run: bash tools/sign-release.sh "$GITHUB_REF_NAME" dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signed-release
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v4
+        with:
+          name: signed-release
+          path: dist
+      - name: Publish stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          metadata=fin-tracker-update.json
+
+          latest="$(gh release list --exclude-drafts --exclude-pre-releases \
+            --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')"
+          if [[ -n "$latest" ]]; then
+            gh release download "$latest" --pattern "$metadata" --dir previous
+            jq -e --slurpfile previous "previous/$metadata" '
+              .versionCode > $previous[0].versionCode and
+              .signingCertificateSha256 == $previous[0].signingCertificateSha256
+            ' "dist/$metadata"
+          fi
+
+          # A failed upload can leave a draft. A rerun can safely replace its assets.
+          existing="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == "'"$tag"'") | .draft')"
+          case "$existing" in
+            "") gh release create "$tag" --verify-tag --draft --title "$tag" --generate-notes ;;
+            true) ;;
+            *) echo "Release $tag is already published" >&2; exit 1 ;;
+          esac
+          gh release upload "$tag" dist/fin-tracker.apk "dist/$metadata" --clobber
+          gh release edit "$tag" --draft=false --latest

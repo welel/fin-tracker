@@ -33,6 +33,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.welel.fintracker.feature.setup.BalanceScreen
 import io.github.welel.fintracker.feature.setup.CurrencyScreen
+import io.github.welel.fintracker.feature.update.UpdatePrompt
 import io.github.welel.fintracker.feature.welcome.WelcomeScreen
 
 private const val WELCOME_DESTINATION = "welcome"
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     TrackerApp()
+                    if (!BuildConfig.DEBUG) UpdatePrompt()
                 }
             }
         }
