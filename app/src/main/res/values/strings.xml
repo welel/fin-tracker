@@ -199,4 +199,13 @@
     <string name="account_delete_balance_changes">Balance changes from removing past transfers</string>
     <string name="account_delete_balance_change">%1$s: %2$s → %3$s</string>
     <string name="account_delete_failed">Couldn’t delete this account. Check the accounts and balances, then try again.</string>
+    <string name="update_available">Update available</string>
+    <string name="update_version">Version %1$s is ready to download.</string>
+    <string name="update_action">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading update</string>
+    <string name="update_percent">%1$d%%</string>
+    <string name="update_download_failed">Couldn’t download the update</string>
+    <string name="update_download_failed_message">Try again when you have a connection. If the update still fails, keep using this version.</string>
+    <string name="update_install_failed">Couldn’t open or complete the installation</string>
 </resources>
