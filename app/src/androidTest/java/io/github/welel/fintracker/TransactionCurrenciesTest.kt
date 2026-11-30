@@ -243,7 +243,10 @@ class TransactionCurrenciesTest {
 
     private fun waitFor(matcher: SemanticsMatcher) {
         compose.waitUntil(10_000L) {
-            compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+            compose
+                .onAllNodes(matcher)
+                .fetchSemanticsNodes(atLeastOneRootRequired = false)
+                .isNotEmpty()
         }
     }
 }
