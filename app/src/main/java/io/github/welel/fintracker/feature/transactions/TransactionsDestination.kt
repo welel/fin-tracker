@@ -173,6 +173,7 @@ private fun TransactionsRoute(
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(TransactionSort.DATE) }
     var kind by rememberSaveable { mutableStateOf(initialKind) }
     var anchorDay by rememberSaveable { mutableLongStateOf(initialAnchorDay) }
     var customEndDay by rememberSaveable { mutableLongStateOf(initialEndDay) }
@@ -196,11 +197,11 @@ private fun TransactionsRoute(
             checkingScope = true
         }
     }
-    val deletedAccounts by
-        repository.deletedAccounts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val deletedAccounts =
+        repository.deletedAccounts.collectAsStateWithLifecycle(initialValue = null).value
     val accountsById =
         remember(accounts, deletedAccounts) {
-            (accounts.orEmpty() + deletedAccounts).associateBy { it.id }
+            (accounts.orEmpty() + deletedAccounts.orEmpty()).associateBy { it.id }
         }
     val categories = repository.categories.collectAsStateWithLifecycle(initialValue = null).value
     val tags = repository.tags.collectAsStateWithLifecycle(initialValue = null).value
@@ -242,10 +243,16 @@ private fun TransactionsRoute(
             result
         }
     val query = search.trim()
+    val ready =
+        accounts != null &&
+            deletedAccounts != null &&
+            categories != null &&
+            tags != null &&
+            !checkingScope
     val transactions =
-        remember(rows, selections, checkingScope, query, accountsById, categoriesById) {
+        remember(rows, selections, ready, query, categoriesById) {
             rows
-                ?.takeUnless { checkingScope }
+                ?.takeIf { ready }
                 ?.filter { row ->
                     val transaction = row.transaction
                     selections.matches(transaction.categoryId) { id ->
@@ -256,11 +263,17 @@ private fun TransactionsRoute(
                             categoriesById[transaction.categoryId]
                                 ?.name
                                 ?.contains(query, ignoreCase = true) == true ||
-                            accountsById[transaction.accountId]
-                                ?.name
-                                ?.contains(query, ignoreCase = true) == true ||
                             row.tags.any { it.name.contains(query, ignoreCase = true) })
                 }
+        }
+    val sortedTransactions =
+        remember(transactions, sort) {
+            when (sort) {
+                TransactionSort.DATE -> transactions
+                // The stable sort keeps the date, creation time, and ID order of the query.
+                TransactionSort.AMOUNT ->
+                    transactions?.sortedByDescending { it.transaction.amountMinor }
+            }
         }
 
     TransactionsScreen(
@@ -274,7 +287,10 @@ private fun TransactionsRoute(
         tagFilters = selections.tagIds.mapNotNull { tagsById[it] },
         searching = searching,
         search = search,
-        onSearchChange = { search = it },
+        onSearchChange = {
+            search = it
+            listState.requestScrollToItem(0)
+        },
         onToggleSearch = {
             searching = !searching
             if (!searching) search = ""
@@ -283,7 +299,14 @@ private fun TransactionsRoute(
         onFilters =
             if (checkingScope || categories == null || tags == null) null
             else ({ showFilters = true }),
-        transactions = transactions,
+        transactions = sortedTransactions,
+        sort = sort,
+        onSortSelected = {
+            if (sort != it) {
+                sort = it
+                listState.requestScrollToItem(0)
+            }
+        },
         selectedTab = if (type == EXPENSE) 0 else 1,
         kind = kind,
         rangeLabel =

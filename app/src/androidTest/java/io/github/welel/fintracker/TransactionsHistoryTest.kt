@@ -1,6 +1,7 @@
 package io.github.welel.fintracker
 
 import android.view.KeyEvent
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -9,16 +10,19 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -31,12 +35,14 @@ import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.domain.Currency
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +54,7 @@ class TransactionsHistoryTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+    private val historyClock = Clock.fixed(Instant.parse("2026-11-25T12:00:00Z"), ZoneOffset.UTC)
     private val weekStart = LocalDate.of(2026, 11, 22)
     private val weekEnd = LocalDate.of(2026, 11, 28)
     private val bookingDate = LocalDate.of(2026, 11, 25)
@@ -308,6 +315,203 @@ class TransactionsHistoryTest {
             compose.onNodeWithContentDescription("Clear tag filters").assertDoesNotExist()
         }
 
+    @Test
+    fun searchMatchesTagCategoryAndCommentWithinAppliedFilters() =
+        withLedger(seed = { seedSearch() }) {
+            selectWeekOnHome()
+            openHistory()
+            assertTotal("1,000 RUB")
+            compose.onNodeWithContentDescription("Search transactions").performClick()
+            val field = compose.onNode(hasSetTextAction() and hasText("Search transactions"))
+            val health = row("Main", "Health", "250 RUB", "Pharmacy")
+            val groceries = row("Main", "Groceries", "100 RUB", "Market")
+            val leisure = row("Reserve", "Leisure", "650 RUB", "Cinema")
+
+            field.performTextReplacement("ENDon")
+            assertTotal("250 RUB")
+            health.assertIsDisplayed()
+            groceries.assertDoesNotExist()
+            leisure.assertDoesNotExist()
+
+            field.performTextReplacement("oCER")
+            assertTotal("100 RUB")
+            groceries.assertIsDisplayed()
+            health.assertDoesNotExist()
+
+            field.performTextReplacement("iNEm")
+            assertTotal("650 RUB")
+            leisure.assertIsDisplayed()
+            groceries.assertDoesNotExist()
+
+            openFilters()
+            compose.onNodeWithText("Selectively").performClick()
+            selectCategory("Health")
+            applyFilters()
+            assertTotal("0 RUB")
+            compose.onNodeWithText("No transactions match your search").assertIsDisplayed()
+            leisure.assertDoesNotExist()
+
+            compose.onNodeWithContentDescription("Clear search").performClick()
+            assertTotal("250 RUB")
+            field.assertIsDisplayed()
+            compose
+                .onNodeWithContentDescription("Remove category filter Health")
+                .assertIsDisplayed()
+            health.assertIsDisplayed()
+        }
+
+    @Test
+    fun amountSortFlattensDaysAndKeepsTheTotal() =
+        withLedger(seed = { seedSearch() }) {
+            selectWeekOnHome()
+            openHistory()
+            assertTotal("1,000 RUB")
+            val health = row("Main", "Health", "250 RUB", "Pharmacy")
+            val groceries = row("Main", "Groceries", "100 RUB", "Market")
+            val leisure = row("Reserve", "Leisure", "650 RUB", "Cinema")
+            val monday = compose.onNodeWithText("November 23, 2026 (Mon)")
+            val wednesday = compose.onNodeWithText(bookingDayLabel)
+            assertAbove(wednesday, groceries)
+            assertAbove(groceries, health)
+            assertAbove(health, monday)
+            assertAbove(monday, leisure)
+
+            selectSort(from = "Date", to = "Amount")
+            assertTotal("1,000 RUB")
+            wednesday.assertDoesNotExist()
+            monday.assertDoesNotExist()
+            assertAbove(leisure, health)
+            assertAbove(health, groceries)
+
+            selectSort(from = "Amount", to = "Date")
+            assertTotal("1,000 RUB")
+            assertAbove(wednesday, monday)
+            assertAbove(health, leisure)
+        }
+
+    @Test
+    fun equalAmountsUseDateCreationTimeAndIdAndBackRestoresScrolledSearch() =
+        withLedger(
+            seed = { database ->
+                val recent =
+                    TrackerRepository(database, Clock.offset(historyClock, Duration.ofSeconds(1)))
+                addTransaction(
+                    "same-z",
+                    EXPENSE,
+                    MAIN_ACCOUNT_ID,
+                    "expense-health",
+                    2_500,
+                    bookingDate,
+                    "Batch Z",
+                )
+                addTransaction(
+                    "same-a",
+                    EXPENSE,
+                    MAIN_ACCOUNT_ID,
+                    "expense-health",
+                    2_500,
+                    bookingDate,
+                    "Batch A",
+                )
+                recent.addTransaction(
+                    "new",
+                    EXPENSE,
+                    MAIN_ACCOUNT_ID,
+                    "expense-health",
+                    2_500,
+                    bookingDate,
+                    "Batch New",
+                )
+                recent.addTransaction(
+                    "older",
+                    EXPENSE,
+                    MAIN_ACCOUNT_ID,
+                    "expense-health",
+                    2_500,
+                    bookingDate.minusDays(1),
+                    "Batch Older",
+                )
+                repeat(15) { index ->
+                    addTransaction(
+                        "extra-$index",
+                        EXPENSE,
+                        MAIN_ACCOUNT_ID,
+                        "expense-health",
+                        1_000,
+                        bookingDate,
+                        "Batch extra $index",
+                    )
+                }
+            }
+        ) {
+            selectWeekOnHome()
+            openHistory()
+            assertTotal("250 RUB")
+            compose.onNodeWithContentDescription("Search transactions").performClick()
+            compose
+                .onNode(hasSetTextAction() and hasText("Search transactions"))
+                .performTextReplacement("bATCH")
+            selectSort(from = "Date", to = "Amount")
+            fun equalAmount(comment: String) = row("Main", "Health", "25 RUB", comment)
+            assertAbove(equalAmount("Batch New"), equalAmount("Batch Z"))
+            assertAbove(equalAmount("Batch Z"), equalAmount("Batch A"))
+            assertAbove(equalAmount("Batch A"), equalAmount("Batch Older"))
+
+            val list = compose.onNode(hasScrollToIndexAction())
+            val last = row("Main", "Health", "10 RUB", "Batch extra 0")
+            list.performScrollToNode(hasClickAction() and hasText("Batch extra 0"))
+            val previousTop = last.getUnclippedBoundsInRoot().top
+            last.performClick()
+            waitForText("Transaction details")
+            pressBack()
+            waitFor(last)
+            assertEquals(previousTop, last.getUnclippedBoundsInRoot().top)
+
+            list.performScrollToNode(hasSetTextAction() and hasText("bATCH"))
+            compose.onNode(hasSetTextAction() and hasText("bATCH")).assertIsDisplayed()
+            compose.onNodeWithContentDescription("Sort transactions by Amount").assertIsDisplayed()
+            assertTotal("250 RUB")
+        }
+
+    private fun selectSort(from: String, to: String) {
+        compose.onNodeWithContentDescription("Sort transactions by $from").performClick()
+        compose
+            .onNode(hasText(to) and hasClickAction() and hasAnyAncestor(isPopup()))
+            .performClick()
+    }
+
+    private suspend fun TrackerRepository.seedSearch() {
+        val tag = createTag("WeekendOnly").id
+        addTransaction(
+            "health",
+            EXPENSE,
+            MAIN_ACCOUNT_ID,
+            "expense-health",
+            25_000,
+            bookingDate,
+            "Pharmacy",
+            setOf(tag),
+        )
+        addTransaction(
+            "market",
+            EXPENSE,
+            MAIN_ACCOUNT_ID,
+            "expense-groceries",
+            10_000,
+            bookingDate,
+            "Market",
+        )
+        addTransaction(
+            "cinema",
+            EXPENSE,
+            "reserve",
+            "expense-leisure",
+            65_000,
+            bookingDate.minusDays(2),
+            "Cinema",
+        )
+    }
+
     private suspend fun TrackerRepository.seedFilters() {
         val t1 = createTag("T1").id
         val t2 = createTag("T2").id
@@ -410,16 +614,16 @@ class TransactionsHistoryTest {
         )
     }
 
+    @OptIn(ExperimentalTestApi::class)
     private fun withLedger(
-        seed: suspend TrackerRepository.() -> Unit = { seedHistory() },
+        seed: suspend TrackerRepository.(TrackerDatabase) -> Unit = { seedHistory() },
         test: () -> Unit,
     ) {
         var ownsDatabase = false
         try {
             runBlocking {
                 TrackerDatabase.open(context).useDatabase { database ->
-                    val clock = Clock.fixed(Instant.parse("2026-11-25T12:00:00Z"), ZoneOffset.UTC)
-                    val repository = TrackerRepository(database, clock)
+                    val repository = TrackerRepository(database, historyClock)
                     check(repository.getSetup() == null) {
                         "Run history UI tests on an uninitialized test installation."
                     }
@@ -428,10 +632,13 @@ class TransactionsHistoryTest {
                     database
                         .trackerDao()
                         .insertAccount(AccountEntity("reserve", "Reserve", "RUB", 0))
-                    repository.seed()
+                    repository.seed(database)
                 }
             }
-            ActivityScenario.launch(MainActivity::class.java).use { test() }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                compose.waitUntilAtLeastOneExists(isRoot(), timeoutMillis = 30_000)
+                test()
+            }
         } finally {
             if (ownsDatabase) context.deleteDatabase("fin-tracker.db")
         }

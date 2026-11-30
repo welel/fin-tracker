@@ -105,6 +105,11 @@
     <string name="transaction_filters">Filters</string>
     <string name="search_transactions">Search transactions</string>
     <string name="close_transaction_search">Close search</string>
+    <string name="clear_transaction_search">Clear search</string>
+    <string name="transaction_search_empty">No transactions match your search</string>
+    <string name="transaction_sort">Sort transactions by %1$s</string>
+    <string name="transaction_sort_date">Date</string>
+    <string name="transaction_sort_amount">Amount</string>
     <string name="search_categories">Search categories</string>
     <string name="search_tags">Search tags</string>
     <string name="filter_all">All</string>
