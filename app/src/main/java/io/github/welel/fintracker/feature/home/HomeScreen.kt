@@ -49,6 +49,8 @@ internal fun HomeScreen(
     accounts: List<AccountEntity>,
     balanceMinor: BigInteger?,
     currency: Currency,
+    ratesTimestamp: String?,
+    ratesStale: Boolean,
     onAccountSelected: (String?) -> Unit,
     onEditBalance: (AccountEntity) -> Unit,
     summary: CategorySummary?,
@@ -75,6 +77,8 @@ internal fun HomeScreen(
             accounts,
             balanceMinor,
             currency,
+            ratesTimestamp,
+            ratesStale,
             onAccountSelected,
             onEditBalance,
             onMenu,
@@ -150,6 +154,8 @@ private fun HomeBalance(
     accounts: List<AccountEntity>,
     balanceMinor: BigInteger?,
     currency: Currency,
+    ratesTimestamp: String?,
+    ratesStale: Boolean,
     onAccountSelected: (String?) -> Unit,
     onEditBalance: (AccountEntity) -> Unit,
     onMenu: () -> Unit,
@@ -196,6 +202,17 @@ private fun HomeBalance(
                             )
                         }
                     }
+                }
+                if (ratesTimestamp != null) {
+                    Text(
+                        stringResource(
+                            if (ratesStale) R.string.home_last_estimate
+                            else R.string.home_rates_as_of,
+                            ratesTimestamp,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
             IconButton(onClick = onTransactions) {

@@ -22,6 +22,33 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -W -n io.github.welel.fintracker/.MainActivity
 ```
 
+### Фиксированные курсы для ручной проверки
+
+В debug-сборке можно задать источник и часы снимка. Команды ниже записывают настройки в данные установленного приложения. После записи откройте Home заново, например вернувшись с другого экрана.
+
+```sh
+set_exchange_rates() {
+    adb shell "run-as io.github.welel.fintracker sh -c 'mkdir -p files && printf \"%s\\n\" \"mode=$1\" \"now=$2\" > files/exchange-rate-fixture.tmp && mv files/exchange-rate-fixture.tmp files/exchange-rate-fixture.properties'"
+}
+
+set_exchange_rates first 2026-01-15T12:00:00Z
+```
+
+Часы котировок фиксируются на переданном времени в UTC. Режимы:
+
+- `first` — USD = 1, RUB = 90, EUR = 0.9, USDT = 1.01.
+- `second` — тот же набор с RUB = 95.
+- `offline` — ошибка подключения, работает в том числе в авиарежиме.
+- `invalid` — ответ без USDT.
+
+Для пустого кэша возьмите чистую тестовую установку и задайте `offline` до первого открытия Home. Чтобы сохранить набор, выберите `first` и откройте Home. После этого задайте `offline`, `invalid` или `second` со временем `2026-01-16T12:00:00Z` и вернитесь на Home. Перезапуск сохраняет снимок. Для перехода с одного успешного набора на другой сдвиньте часы минимум на 24 часа от времени последнего успешного снимка.
+
+Удаление файла настройки возвращает часы устройства и источник Coinbase. Для обновления снимка продолжает действовать интервал 24 часа.
+
+```sh
+adb shell run-as io.github.welel.fintracker rm -f files/exchange-rate-fixture.properties
+```
+
 ## Автоматические проверки
 
 ```sh

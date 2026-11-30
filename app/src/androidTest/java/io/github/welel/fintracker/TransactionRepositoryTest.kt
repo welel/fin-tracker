@@ -890,6 +890,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_8_9,
                 TrackerDatabase.MIGRATION_9_10,
                 TrackerDatabase.MIGRATION_10_11,
+                TrackerDatabase.MIGRATION_11_12,
             )
             .build()
 

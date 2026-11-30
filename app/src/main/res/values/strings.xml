@@ -177,6 +177,8 @@
     <string name="account_color">Color</string>
     <string name="account_currency">Select currency</string>
     <string name="account_currency_locked">Currency can only be changed for a zero-balance account with no posted movements.</string>
+    <string name="home_rates_as_of">Rates as of %1$s</string>
+    <string name="home_last_estimate">Last estimate · %1$s</string>
     <string name="money_total_unavailable">Unavailable without exchange rates</string>
     <string name="account_exclude">Do not include in total balance</string>
     <string name="account_including_excluded">Including excluded accounts</string>

@@ -65,6 +65,7 @@ import io.github.welel.fintracker.data.TaggedTransaction
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransferHistoryEntry
 import io.github.welel.fintracker.data.currency
+import io.github.welel.fintracker.data.rates.ExchangeRateState
 import io.github.welel.fintracker.domain.CalculatorState
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.feature.accounts.AccountDeletionDialog
@@ -100,6 +101,7 @@ import io.github.welel.fintracker.feature.transactions.TransactionViewModel
 import io.github.welel.fintracker.feature.transactions.transactionDetailsRoute
 import io.github.welel.fintracker.feature.transactions.transactionsDestination
 import io.github.welel.fintracker.feature.transactions.transactionsRoute
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -144,6 +146,8 @@ private val calculatorStateSaver =
 internal fun LedgerNavigation(
     setup: SetupEntity,
     repository: TrackerRepository,
+    exchangeRates: StateFlow<ExchangeRateState>,
+    onRefreshExchangeRates: () -> Unit,
     onTransactionHintShown: () -> Unit,
 ) {
     val defaultAccountModel: DefaultAccountViewModel =
@@ -208,6 +212,8 @@ internal fun LedgerNavigation(
                     )
                 HomeRoute(
                     repository = repository,
+                    exchangeRates = exchangeRates,
+                    onRefreshExchangeRates = onRefreshExchangeRates,
                     onMenu = openMenu,
                     currency = currency,
                     onEditBalance = balanceModel::open,

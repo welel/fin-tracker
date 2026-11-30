@@ -107,7 +107,13 @@ private fun TrackerApp(model: TrackerViewModel = viewModel()) {
         }
         LaunchState.SetupRequired -> SetupNavigation(model)
         is LaunchState.Ready ->
-            LedgerNavigation(state.setup, model.repository, model::markTransactionHintShown)
+            LedgerNavigation(
+                state.setup,
+                model.repository,
+                model.exchangeRates,
+                model::refreshExchangeRates,
+                model::markTransactionHintShown,
+            )
     }
 }
 

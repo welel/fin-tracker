@@ -1,6 +1,7 @@
 package io.github.welel.fintracker
 
 import android.app.Application
+import android.database.sqlite.SQLiteException
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -8,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import io.github.welel.fintracker.data.SetupEntity
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.rates.ExchangeRateRepository
+import io.github.welel.fintracker.data.rates.appExchangeRateFeed
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.parseOpeningBalance
 import kotlinx.coroutines.CancellationException
@@ -45,6 +48,9 @@ internal class TrackerViewModel(
 ) : AndroidViewModel(application) {
     private val database = TrackerDatabase.open(application)
     val repository = TrackerRepository(database)
+    private val rates =
+        ExchangeRateRepository(database.exchangeRateDao()) { appExchangeRateFeed(application) }
+    val exchangeRates = rates.state
 
     private val mutableLaunchState = MutableStateFlow<LaunchState>(LaunchState.Loading)
     val launchState = mutableLaunchState.asStateFlow()
@@ -76,6 +82,16 @@ internal class TrackerViewModel(
             } catch (error: Exception) {
                 Log.e("TrackerViewModel", "Could not load saved setup", error)
                 mutableLaunchState.value = LaunchState.Unavailable
+            }
+        }
+    }
+
+    fun refreshExchangeRates() {
+        viewModelScope.launch {
+            try {
+                rates.refresh()
+            } catch (error: SQLiteException) {
+                Log.w("TrackerViewModel", "Could not read or save exchange rates", error)
             }
         }
     }
