@@ -81,6 +81,8 @@ internal fun TransactionScreen(
     onAccount: (String?) -> Unit,
     onCategory: (CategoryEntity) -> Unit,
     onDate: (LocalDate) -> Unit,
+    showComment: Boolean,
+    tags: (@Composable (enabled: Boolean) -> Unit)?,
     onComment: (String) -> Unit,
     onDismissHint: () -> Unit,
     onSave: () -> Unit,
@@ -214,15 +216,18 @@ internal fun TransactionScreen(
                     }
                 }
                 TransactionDates(state.bookingDate, today, active, onDate)
-                OutlinedTextField(
-                    value = state.comment,
-                    onValueChange = onComment,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = active,
-                    label = { Text(stringResource(R.string.transaction_comment)) },
-                    minLines = 2,
-                    maxLines = 4,
-                )
+                tags?.invoke(active)
+                if (showComment) {
+                    OutlinedTextField(
+                        value = state.comment,
+                        onValueChange = onComment,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = active,
+                        label = { Text(stringResource(R.string.transaction_comment)) },
+                        minLines = 2,
+                        maxLines = 4,
+                    )
+                }
             }
         }
     }

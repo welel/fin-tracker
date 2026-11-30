@@ -61,8 +61,8 @@ import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.SetupEntity
+import io.github.welel.fintracker.data.TaggedTransaction
 import io.github.welel.fintracker.data.TrackerRepository
-import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.domain.CalculatorState
 import io.github.welel.fintracker.domain.Currency
@@ -82,6 +82,8 @@ import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.categories.CategoryFormRoute
 import io.github.welel.fintracker.feature.categories.CategoryFormViewModel
 import io.github.welel.fintracker.feature.home.HomeRoute
+import io.github.welel.fintracker.feature.settings.AdditionalFieldsPreference
+import io.github.welel.fintracker.feature.settings.AdditionalFieldsViewModel
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityPreference
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityViewModel
 import io.github.welel.fintracker.feature.settings.DefaultAccountPreference
@@ -92,6 +94,7 @@ import io.github.welel.fintracker.feature.settings.SettingsLink
 import io.github.welel.fintracker.feature.settings.SettingsScreen
 import io.github.welel.fintracker.feature.transactions.TransactionFormMode
 import io.github.welel.fintracker.feature.transactions.TransactionScreen
+import io.github.welel.fintracker.feature.transactions.TransactionTags
 import io.github.welel.fintracker.feature.transactions.TransactionViewModel
 import io.github.welel.fintracker.feature.transactions.transactionDetailsRoute
 import io.github.welel.fintracker.feature.transactions.transactionsDestination
@@ -512,6 +515,13 @@ internal fun LedgerNavigation(
                 }
             }
             composable(PERSONALIZATION) {
+                val additionalFieldsModel: AdditionalFieldsViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory {
+                                initializer { AdditionalFieldsViewModel(repository) }
+                            }
+                    )
                 val exclusionScopeModel: ExclusionScopeViewModel =
                     viewModel(
                         factory =
@@ -524,6 +534,7 @@ internal fun LedgerNavigation(
                     SettingsLink(R.string.transaction_title) {
                         navController.navigate(ADD_TRANSACTION_SETTINGS) { launchSingleTop = true }
                     }
+                    AdditionalFieldsPreference(additionalFieldsModel)
                     ExclusionScopePreference(exclusionScopeModel)
                 }
             }
@@ -561,13 +572,14 @@ internal fun LedgerNavigation(
                     if (mode == TransactionFormMode.ADD) null
                     else {
                         val loaded by
-                            produceState<Pair<TransactionEntity, Currency>?>(
+                            produceState<Pair<TaggedTransaction, Currency>?>(
                                 null,
                                 repository,
                                 value,
                             ) {
-                                val record = repository.getTransaction(value)
-                                val account = record?.let { repository.getAccount(it.accountId) }
+                                val record = repository.getTaggedTransaction(value)
+                                val account =
+                                    record?.let { repository.getAccount(it.transaction.accountId) }
                                 if (
                                     record == null ||
                                         account == null ||
@@ -591,7 +603,7 @@ internal fun LedgerNavigation(
                                         repository,
                                         createSavedStateHandle(),
                                         mode,
-                                        initialType = source?.first?.type ?: value,
+                                        initialType = source?.first?.transaction?.type ?: value,
                                         initialAccountId = arguments.getString(ACCOUNT_ID),
                                         source = source?.first,
                                         sourceCurrency = source?.second,
@@ -694,6 +706,8 @@ private fun TransactionRoute(
     val state by model.state.collectAsStateWithLifecycle()
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
     val categories by repository.categories.collectAsStateWithLifecycle(initialValue = null)
+    val tags by repository.tags.collectAsStateWithLifecycle(initialValue = emptyList())
+    val fields by repository.additionalFields.collectAsStateWithLifecycle(initialValue = null)
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val ime = WindowInsets.ime
@@ -715,7 +729,8 @@ private fun TransactionRoute(
 
     val currentAccounts = accounts
     val currentCategories = categories
-    if (currentAccounts == null || currentCategories == null) {
+    val currentFields = fields
+    if (currentAccounts == null || currentCategories == null || currentFields == null) {
         LedgerLoading()
         return
     }
@@ -761,12 +776,23 @@ private fun TransactionRoute(
             onAccount = model::selectAccount,
             onCategory = model::selectCategory,
             onDate = model::selectDate,
+            showComment = currentFields.showComment,
+            tags =
+                if (currentFields.showTags) {
+                    { enabled -> TransactionTags(tags, state.tagIds, enabled, model) }
+                } else null,
             onComment = model::changeComment,
             onDismissHint = { hintVisible = false },
             onSave = {
                 keyboard?.hide()
                 focus.clearFocus()
-                model.save(currentAccounts, currentCategories, Currency.valueOf(setup.currencyCode))
+                model.save(
+                    currentAccounts,
+                    currentCategories,
+                    Currency.valueOf(setup.currencyCode),
+                    showTags = currentFields.showTags,
+                    showComment = currentFields.showComment,
+                )
             },
             onBack = onBack,
             onKeepEditing = model::keepEditing,

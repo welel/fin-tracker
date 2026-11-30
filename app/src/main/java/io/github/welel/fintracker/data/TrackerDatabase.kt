@@ -9,6 +9,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
+import androidx.room.Junction
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Relation
@@ -29,7 +30,11 @@ internal data class SetupEntity(
     val defaultAccountId: String? = null,
     @ColumnInfo(defaultValue = "0") val showBalanceAdjustments: Boolean = false,
     @ColumnInfo(defaultValue = "0") val excludeFromAllStatistics: Boolean = false,
+    @ColumnInfo(defaultValue = "1") val showTransactionTags: Boolean = true,
+    @ColumnInfo(defaultValue = "1") val showTransactionComment: Boolean = true,
 )
+
+internal data class AdditionalFields(val showTags: Boolean, val showComment: Boolean)
 
 @Entity(tableName = "accounts")
 internal data class AccountEntity(
@@ -162,6 +167,46 @@ internal data class TransactionEntity(
     val comment: String,
 )
 
+@Entity(tableName = "tags")
+internal data class TagEntity(@PrimaryKey val id: String, val name: String)
+
+@Entity(
+    tableName = "transaction_tags",
+    primaryKeys = ["transactionId", "tagId"],
+    foreignKeys =
+        [
+            ForeignKey(
+                entity = TransactionEntity::class,
+                parentColumns = ["id"],
+                childColumns = ["transactionId"],
+                onDelete = ForeignKey.CASCADE,
+            ),
+            ForeignKey(
+                entity = TagEntity::class,
+                parentColumns = ["id"],
+                childColumns = ["tagId"],
+                onDelete = ForeignKey.CASCADE,
+            ),
+        ],
+    indices = [Index("tagId")],
+)
+internal data class TransactionTagEntity(val transactionId: String, val tagId: String)
+
+internal data class TaggedTransaction(
+    @Embedded val transaction: TransactionEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "id",
+        associateBy =
+            Junction(
+                TransactionTagEntity::class,
+                parentColumn = "transactionId",
+                entityColumn = "tagId",
+            ),
+    )
+    val tags: List<TagEntity>,
+)
+
 internal data class HomeLedger(
     @Embedded val account: AccountEntity,
     val hasRecordedTransactions: Boolean,
@@ -174,6 +219,35 @@ internal data class HomeLedger(
 @Dao
 internal interface TrackerDao {
     @Query("SELECT * FROM setup WHERE id = 1") suspend fun getSetup(): SetupEntity?
+
+    @Query(
+        "SELECT showTransactionTags AS showTags, showTransactionComment AS showComment FROM setup WHERE id = 1"
+    )
+    fun observeAdditionalFields(): Flow<AdditionalFields?>
+
+    @Query(
+        "UPDATE setup SET showTransactionTags = :tags, showTransactionComment = :comment WHERE id = 1"
+    )
+    suspend fun setAdditionalFields(tags: Boolean, comment: Boolean)
+
+    @Query("SELECT * FROM tags ORDER BY name COLLATE NOCASE, id")
+    fun observeTags(): Flow<List<TagEntity>>
+
+    @Query("SELECT * FROM tags") suspend fun getTags(): List<TagEntity>
+
+    @Insert suspend fun insertTag(tag: TagEntity)
+
+    @Update suspend fun updateTag(tag: TagEntity)
+
+    @Query("DELETE FROM tags WHERE id = :id") suspend fun deleteTag(id: String)
+
+    @Query("DELETE FROM transaction_tags WHERE transactionId = :id")
+    suspend fun deleteTransactionTags(id: String)
+
+    @Query("SELECT id FROM tags WHERE id IN (:ids)")
+    suspend fun getExistingTagIds(ids: Collection<String>): List<String>
+
+    @Insert suspend fun insertTransactionTags(links: List<TransactionTagEntity>)
 
     @Query("SELECT defaultAccountId FROM setup WHERE id = 1")
     fun observeDefaultAccountId(): Flow<String?>
@@ -323,6 +397,7 @@ internal interface TrackerDao {
     )
     fun observeTransactions(): Flow<List<TransactionEntity>>
 
+    @Transaction
     @Query(
         """
         SELECT * FROM transactions
@@ -347,10 +422,15 @@ internal interface TrackerDao {
         categoryId: String?,
         startDay: Long?,
         endDay: Long?,
-    ): Flow<List<TransactionEntity>>
+    ): Flow<List<TaggedTransaction>>
 
+    @Transaction
     @Query("SELECT * FROM transactions WHERE id = :id")
-    fun observeTransaction(id: String): Flow<TransactionEntity?>
+    fun observeTransaction(id: String): Flow<TaggedTransaction?>
+
+    @Transaction
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    suspend fun getTaggedTransaction(id: String): TaggedTransaction?
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getTransaction(id: String): TransactionEntity?
@@ -391,8 +471,10 @@ internal interface TrackerDao {
             TransactionEntity::class,
             BalanceAdjustmentEntity::class,
             TransferEntity::class,
+            TagEntity::class,
+            TransactionTagEntity::class,
         ],
-    version = 9,
+    version = 10,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -413,8 +495,38 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_6_7,
                     MIGRATION_7_8,
                     MIGRATION_8_9,
+                    MIGRATION_9_10,
                 )
                 .build()
+
+        internal val MIGRATION_9_10 =
+            object : Migration(9, 10) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN showTransactionTags INTEGER NOT NULL DEFAULT 1"
+                    )
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN showTransactionComment INTEGER NOT NULL DEFAULT 1"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE tags (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)"
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE transaction_tags (
+                            transactionId TEXT NOT NULL,
+                            tagId TEXT NOT NULL,
+                            PRIMARY KEY(transactionId, tagId),
+                            FOREIGN KEY(transactionId) REFERENCES transactions(id) ON DELETE CASCADE,
+                            FOREIGN KEY(tagId) REFERENCES tags(id) ON DELETE CASCADE
+                        )
+                        """
+                    )
+                    db.execSQL(
+                        "CREATE INDEX index_transaction_tags_tagId ON transaction_tags(tagId)"
+                    )
+                }
+            }
 
         internal val MIGRATION_8_9 =
             object : Migration(8, 9) {

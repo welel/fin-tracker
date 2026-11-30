@@ -122,7 +122,7 @@ internal fun NavGraphBuilder.transactionsDestination(
             repository.deletedAccounts.collectAsStateWithLifecycle(initialValue = emptyList())
         val categories by
             repository.categories.collectAsStateWithLifecycle(initialValue = emptyList())
-        val record = details?.record
+        val record = details?.record?.transaction
         val account = (accounts + deletedAccounts).firstOrNull { it.id == record?.accountId }
         val category = categories.firstOrNull { it.id == record?.categoryId }
         BackHandler(enabled = deletion == TransactionDeletion.DELETING) {}
@@ -135,7 +135,7 @@ internal fun NavGraphBuilder.transactionsDestination(
                 onBack(entry)
         }
         TransactionDetailsScreen(
-            record,
+            details?.record,
             account,
             category,
             deletion,
