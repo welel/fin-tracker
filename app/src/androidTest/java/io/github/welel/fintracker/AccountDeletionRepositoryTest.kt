@@ -300,6 +300,7 @@ class AccountDeletionRepositoryTest {
     private suspend fun TrackerRepository.globalExpenses() =
         observeTransactions(accountId = null, type = EXPENSE, categoryId = null, range = null)
             .first()
+            .map { it.transaction }
 
     private suspend fun assertOriginalHistory(repository: TrackerRepository) {
         val expense = repository.globalExpenses().single()

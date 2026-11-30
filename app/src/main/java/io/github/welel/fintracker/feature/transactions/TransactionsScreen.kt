@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.CategoryEntity
-import io.github.welel.fintracker.data.TransactionEntity
+import io.github.welel.fintracker.data.TaggedTransaction
 import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.PeriodKind
@@ -69,7 +69,7 @@ internal fun TransactionsScreen(
     currency: Currency,
     categories: Map<String, CategoryEntity>,
     categoryFilter: CategoryEntity?,
-    transactions: List<TransactionEntity>?,
+    transactions: List<TaggedTransaction>?,
     selectedTab: Int,
     kind: PeriodKind,
     rangeLabel: String,
@@ -86,8 +86,10 @@ internal fun TransactionsScreen(
             (accounts.orEmpty() + deletedAccounts).associateBy { it.id }
         }
     val balance = account?.balanceMinor?.toBigInteger() ?: accounts?.totalBalanceMinor()
-    val days = remember(transactions) { transactions.orEmpty().groupBy { it.bookingEpochDay } }
-    val total = remember(transactions) { transactions?.sumOf { it.amountMinor.toBigInteger() } }
+    val days =
+        remember(transactions) { transactions.orEmpty().groupBy { it.transaction.bookingEpochDay } }
+    val total =
+        remember(transactions) { transactions?.sumOf { it.transaction.amountMinor.toBigInteger() } }
 
     Scaffold(
         topBar = {
@@ -172,12 +174,13 @@ internal fun TransactionsScreen(
                                 style = MaterialTheme.typography.titleSmall,
                             )
                         }
-                        items(rows, key = { it.id }) { transaction ->
+                        items(rows, key = { it.transaction.id }) { entry ->
+                            val transaction = entry.transaction
                             val category = categories[transaction.categoryId]
                             val rowAccount = accountsById[transaction.accountId]
                             if (category != null && rowAccount != null) {
                                 TransactionRow(
-                                    transaction,
+                                    entry,
                                     rowAccount.name,
                                     category,
                                     Currency.valueOf(rowAccount.currencyCode),
@@ -209,12 +212,13 @@ private fun TransactionTotal(total: BigInteger, currency: Currency) {
 
 @Composable
 private fun TransactionRow(
-    transaction: TransactionEntity,
+    entry: TaggedTransaction,
     accountName: String,
     category: CategoryEntity,
     currency: Currency,
     onClick: () -> Unit,
 ) {
+    val transaction = entry.transaction
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
@@ -234,6 +238,7 @@ private fun TransactionRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
+                if (entry.tags.isNotEmpty()) TransactionTagLabels(entry.tags)
                 if (transaction.comment.isNotBlank()) {
                     Text(
                         transaction.comment,
@@ -254,7 +259,7 @@ private fun TransactionRow(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransactionDetailsScreen(
-    transaction: TransactionEntity?,
+    entry: TaggedTransaction?,
     account: AccountEntity?,
     category: CategoryEntity?,
     deletion: TransactionDeletion,
@@ -263,6 +268,7 @@ internal fun TransactionDetailsScreen(
     onCopy: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val transaction = entry?.transaction
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val active = deletion == TransactionDeletion.IDLE || deletion == TransactionDeletion.FAILED
     Scaffold(
@@ -316,6 +322,9 @@ internal fun TransactionDetailsScreen(
                 }
                 DetailField(R.string.transaction_date) {
                     Text(bookingDateLabel(transaction.bookingEpochDay))
+                }
+                if (entry.tags.isNotEmpty()) {
+                    DetailField(R.string.transaction_tags) { TransactionTagLabels(entry.tags) }
                 }
                 if (transaction.comment.isNotBlank()) {
                     DetailField(R.string.transaction_comment) { Text(transaction.comment) }

@@ -13,6 +13,7 @@ import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
+import io.github.welel.fintracker.data.TagNameException
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransferEntity
@@ -585,6 +586,101 @@ class TransactionRepositoryTest {
         }
     }
 
+    @Test
+    fun tagNamesAreTrimmedAndUniqueAndDeletingAnExpenseReleasesOnlyItsLinks() = runBlocking {
+        Room.inMemoryDatabaseBuilder(context, TrackerDatabase::class.java).build().useDatabase {
+            val repository = TrackerRepository(it, clock)
+            repository.initialize(Currency.RUB, 20_000L)
+            val tag = repository.createTag("  Café  ")
+            val other = repository.createTag("Travel")
+            assertEquals("Café", tag.name)
+            val blank = runCatching { repository.createTag("  ") }.exceptionOrNull()
+            assertEquals(false, (blank as TagNameException).duplicate)
+            val duplicate = runCatching { repository.createTag(" CAFÉ ") }.exceptionOrNull()
+            assertEquals(true, (duplicate as TagNameException).duplicate)
+            val rename = runCatching { repository.renameTag(other.id, "café") }.exceptionOrNull()
+            assertEquals(true, (rename as TagNameException).duplicate)
+
+            repository.addTransaction(
+                "tagged",
+                EXPENSE,
+                MAIN_ACCOUNT_ID,
+                "expense-health",
+                1_000L,
+                bookingDate,
+                "Note",
+                setOf(tag.id),
+            )
+            repository.deleteTransaction("tagged")
+            repository.addTransaction(
+                "tagged",
+                EXPENSE,
+                MAIN_ACCOUNT_ID,
+                "expense-health",
+                2_000L,
+                bookingDate,
+                "",
+                emptySet(),
+            )
+            assertTrue(checkNotNull(repository.getTaggedTransaction("tagged")).tags.isEmpty())
+            assertEquals(setOf(tag, other), repository.tags.first().toSet())
+        }
+    }
+
+    @Test
+    fun migratesVersionNineAndKeepsTransactionsAndAdditionalFieldsOnReopen() = runBlocking {
+        val name = "additional-fields-migration-test.db"
+        context.deleteDatabase(name)
+        try {
+            createVersionOneDatabase(name)
+            seedVersionTwoDatabase(name)
+            seedVersionThreeDatabase(name)
+            seedVersionFourDatabase(name)
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_4_5) {}
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_5_6) {}
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_6_7) {}
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_7_8) {}
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_8_9) {}
+
+            val tagId =
+                openMigratedDatabase(name).useDatabase { database ->
+                    val repository = TrackerRepository(database, clock)
+                    val original = checkNotNull(repository.getTaggedTransaction("expense-1"))
+                    assertEquals("Existing transaction", original.transaction.comment)
+                    assertEquals(700L, original.transaction.amountMinor)
+                    assertEquals(bookingDate.toEpochDay(), original.transaction.bookingEpochDay)
+                    assertEquals(emptyList<Any>(), original.tags)
+                    assertTrue(checkNotNull(repository.getSetup()).showTransactionTags)
+                    assertTrue(checkNotNull(repository.getSetup()).showTransactionComment)
+
+                    val tag = repository.createTag("Legacy")
+                    repository.updateTransaction(
+                        "expense-1",
+                        EXPENSE,
+                        MAIN_ACCOUNT_ID,
+                        "expense-health",
+                        800L,
+                        bookingDate,
+                        comment = null,
+                        tagIds = setOf(tag.id),
+                    )
+                    repository.setAdditionalFields(tags = false, comment = true)
+                    tag.id
+                }
+            openMigratedDatabase(name).useDatabase { database ->
+                val repository = TrackerRepository(database, clock)
+                val saved = checkNotNull(repository.getTaggedTransaction("expense-1"))
+                assertEquals("Existing transaction", saved.transaction.comment)
+                assertEquals(800L, saved.transaction.amountMinor)
+                assertEquals(tagId, saved.tags.single().id)
+                assertFalse(checkNotNull(repository.getSetup()).showTransactionTags)
+                assertTrue(checkNotNull(repository.getSetup()).showTransactionComment)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
     private fun seedVersionTwoDatabase(name: String) =
         upgradeTestDatabase(name, TrackerDatabase.MIGRATION_1_2) { database ->
             database.execSQL("UPDATE setup SET transactionHintSeen = 1")
@@ -695,6 +791,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_6_7,
                 TrackerDatabase.MIGRATION_7_8,
                 TrackerDatabase.MIGRATION_8_9,
+                TrackerDatabase.MIGRATION_9_10,
             )
             .build()
 

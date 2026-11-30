@@ -7,8 +7,9 @@ import androidx.lifecycle.viewModelScope
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.CategoryEntity
+import io.github.welel.fintracker.data.TagNameException
+import io.github.welel.fintracker.data.TaggedTransaction
 import io.github.welel.fintracker.data.TrackerRepository
-import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
 import io.github.welel.fintracker.domain.TransactionError
@@ -40,6 +41,7 @@ internal data class TransactionUiState(
     val amount: String = "",
     val categoryId: String? = null,
     val comment: String = "",
+    val tagIds: Set<String> = emptySet(),
     val error: TransactionError? = null,
     val confirmExit: Boolean = false,
     val isSaving: Boolean = false,
@@ -52,13 +54,13 @@ internal class TransactionViewModel(
     val mode: TransactionFormMode,
     initialType: String,
     initialAccountId: String?,
-    source: TransactionEntity? = null,
+    source: TaggedTransaction? = null,
     sourceCurrency: Currency? = null,
     clock: Clock = Clock.systemUTC(),
     zone: ZoneId = ZoneId.systemDefault(),
 ) : ViewModel() {
     private val id =
-        if (mode == TransactionFormMode.EDIT) checkNotNull(source).id
+        if (mode == TransactionFormMode.EDIT) checkNotNull(source).transaction.id
         else
             savedState.get<String>("id")
                 ?: UUID.randomUUID().toString().also { savedState["id"] = it }
@@ -67,25 +69,28 @@ internal class TransactionViewModel(
         savedState.get<Long>("initialDate")?.let(LocalDate::ofEpochDay)
             ?: today.also { savedState["initialDate"] = it.toEpochDay() }
     private val initial =
-        if (source == null) {
+        source?.let { (transaction, tags) ->
             TransactionUiState(
+                type = transaction.type,
+                bookingDate = LocalDate.ofEpochDay(transaction.bookingEpochDay),
+                accountId = transaction.accountId,
+                amount =
+                    BigDecimal.valueOf(
+                            transaction.amountMinor,
+                            checkNotNull(sourceCurrency).minorDigits,
+                        )
+                        .stripTrailingZeros()
+                        .toPlainString(),
+                categoryId = transaction.categoryId,
+                comment = transaction.comment,
+                tagIds = tags.map { it.id }.toSet(),
+            )
+        }
+            ?: TransactionUiState(
                 type = initialType,
                 bookingDate = initialDate,
                 accountId = initialAccountId,
             )
-        } else {
-            TransactionUiState(
-                type = source.type,
-                bookingDate = LocalDate.ofEpochDay(source.bookingEpochDay),
-                accountId = source.accountId,
-                amount =
-                    BigDecimal.valueOf(source.amountMinor, checkNotNull(sourceCurrency).minorDigits)
-                        .stripTrailingZeros()
-                        .toPlainString(),
-                categoryId = source.categoryId,
-                comment = source.comment,
-            )
-        }
     private val mutableState =
         MutableStateFlow(
             initial.copy(
@@ -101,6 +106,7 @@ internal class TransactionViewModel(
                     if (savedState.contains("categoryId")) savedState["categoryId"]
                     else initial.categoryId,
                 comment = savedState["comment"] ?: initial.comment,
+                tagIds = savedState.get<ArrayList<String>>("tagIds")?.toSet() ?: initial.tagIds,
             )
         )
     val state = mutableState.asStateFlow()
@@ -128,6 +134,52 @@ internal class TransactionViewModel(
         it.copy(comment = comment.take(TRANSACTION_COMMENT_LIMIT))
     }
 
+    private val mutableTagSave = MutableStateFlow(TagSaveState())
+    val tagSave = mutableTagSave.asStateFlow()
+
+    fun toggleTag(id: String) = changeDraft {
+        it.copy(tagIds = if (id in it.tagIds) it.tagIds - id else it.tagIds + id)
+    }
+
+    fun clearTagError() {
+        mutableTagSave.update { it.copy(error = null) }
+    }
+
+    fun createTag(name: String, onSaved: () -> Unit) =
+        saveTag(onSaved) {
+            val tag = repository.createTag(name)
+            changeDraft { it.copy(tagIds = it.tagIds + tag.id) }
+        }
+
+    fun renameTag(id: String, name: String, onSaved: () -> Unit) =
+        saveTag(onSaved) { repository.renameTag(id, name) }
+
+    fun deleteTag(id: String, onSaved: () -> Unit) = saveTag(onSaved) { repository.deleteTag(id) }
+
+    private fun saveTag(onSaved: () -> Unit, save: suspend () -> Unit) {
+        if (mutableTagSave.value.saving) return
+        mutableTagSave.value = TagSaveState(saving = true)
+        viewModelScope.launch {
+            try {
+                save()
+                onSaved()
+                mutableTagSave.value = TagSaveState()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: TagNameException) {
+                mutableTagSave.value =
+                    TagSaveState(
+                        error =
+                            if (error.duplicate) R.string.tag_name_duplicate
+                            else R.string.tag_name_required
+                    )
+            } catch (error: Exception) {
+                Log.e("TransactionViewModel", "Could not save tag", error)
+                mutableTagSave.value = TagSaveState(error = R.string.tag_save_failed)
+            }
+        }
+    }
+
     fun requestExit(onExit: () -> Unit) {
         val draft = mutableState.value
         if (draft.isSaving || draft.isSaved) return
@@ -149,6 +201,8 @@ internal class TransactionViewModel(
         accounts: List<AccountEntity>,
         categories: List<CategoryEntity>,
         defaultCurrency: Currency,
+        showTags: Boolean,
+        showComment: Boolean,
     ) {
         val draft = mutableState.value
         if (draft.isSaving || draft.isSaved) return
@@ -179,7 +233,8 @@ internal class TransactionViewModel(
                         categoryId,
                         amountMinor,
                         draft.bookingDate,
-                        draft.comment,
+                        draft.comment.takeIf { showComment },
+                        draft.tagIds.takeIf { showTags },
                     )
                 } else {
                     repository.addTransaction(
@@ -189,7 +244,9 @@ internal class TransactionViewModel(
                         categoryId,
                         amountMinor,
                         draft.bookingDate,
-                        draft.comment,
+                        if (showComment || mode == TransactionFormMode.COPY) draft.comment else "",
+                        if (showTags || mode == TransactionFormMode.COPY) draft.tagIds
+                        else emptySet(),
                     )
                 }
                 mutableState.update { it.copy(isSaved = true) }
@@ -214,6 +271,9 @@ internal class TransactionViewModel(
         savedState["accountId"] = draft.accountId
         savedState["categoryId"] = draft.categoryId
         savedState["comment"] = draft.comment
+        savedState["tagIds"] = ArrayList(draft.tagIds)
         mutableState.value = draft
     }
 }
+
+internal data class TagSaveState(val saving: Boolean = false, val error: Int? = null)

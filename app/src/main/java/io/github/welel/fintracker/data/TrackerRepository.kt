@@ -17,6 +17,8 @@ internal const val DEFAULT_ACCOUNT_COLOR = 0xFF658D79L
 internal const val EXPENSE = "expense"
 internal const val INCOME = "income"
 
+internal class TagNameException(val duplicate: Boolean) : IllegalArgumentException()
+
 internal class CategoryNameException(val duplicate: Boolean) : IllegalArgumentException()
 
 internal data class AccountDetails(
@@ -44,6 +46,8 @@ internal class TrackerRepository(
     val accounts = dao.observeAccounts()
     val deletedAccounts = dao.observeDeletedAccounts()
     val categories = dao.observeCategories()
+    val tags = dao.observeTags()
+    val additionalFields = dao.observeAdditionalFields()
     val transactions = dao.observeTransactions()
     val homeLedger = dao.observeHomeLedger()
     val balanceHistory = dao.observeBalanceHistory()
@@ -97,6 +101,27 @@ internal class TrackerRepository(
         }
     }
 
+    suspend fun createTag(name: String): TagEntity =
+        database.withTransaction {
+            val tag = TagEntity(UUID.randomUUID().toString(), validateTagName(name, dao.getTags()))
+            dao.insertTag(tag)
+            tag
+        }
+
+    suspend fun renameTag(id: String, name: String) {
+        database.withTransaction {
+            val tags = dao.getTags()
+            val original = requireNotNull(tags.firstOrNull { it.id == id })
+            val trimmedName = validateTagName(name, tags.filterNot { it.id == id })
+            dao.updateTag(original.copy(name = trimmedName))
+        }
+    }
+
+    suspend fun deleteTag(id: String) = dao.deleteTag(id)
+
+    suspend fun setAdditionalFields(tags: Boolean, comment: Boolean) =
+        dao.setAdditionalFields(tags, comment)
+
     fun observeTransfer(id: String) = dao.observeTransfer(id)
 
     suspend fun getTransfer(id: String) = dao.getTransfer(id)
@@ -127,6 +152,8 @@ internal class TrackerRepository(
     fun observeTransaction(id: String) = dao.observeTransaction(id)
 
     suspend fun getTransaction(id: String) = dao.getTransaction(id)
+
+    suspend fun getTaggedTransaction(id: String) = dao.getTaggedTransaction(id)
 
     suspend fun getSetup(): SetupEntity? = dao.getSetup()
 
@@ -402,6 +429,7 @@ internal class TrackerRepository(
         amountMinor: Long,
         bookingDate: LocalDate,
         comment: String,
+        tagIds: Set<String> = emptySet(),
     ) {
         validateTransactionFields(type, amountMinor, comment)
         database.withTransaction {
@@ -421,6 +449,7 @@ internal class TrackerRepository(
                     comment,
                 )
             )
+            insertTransactionTags(id, tagIds)
             dao.updateBalance(accountId, balanceMinor)
             dao.markRecordedTransactions()
         }
@@ -433,11 +462,13 @@ internal class TrackerRepository(
         categoryId: String,
         amountMinor: Long,
         bookingDate: LocalDate,
-        comment: String,
+        comment: String?,
+        tagIds: Set<String>? = null,
     ) {
-        validateTransactionFields(type, amountMinor, comment)
         database.withTransaction {
             val original = requireNotNull(dao.getTransaction(id))
+            val updatedComment = comment ?: original.comment
+            validateTransactionFields(type, amountMinor, updatedComment)
             val originalAccount =
                 requireNotNull(dao.getAccount(original.accountId)).also { check(!it.deleted) }
             require(dao.getCategory(categoryId)?.type == type)
@@ -466,10 +497,23 @@ internal class TrackerRepository(
                     categoryId = categoryId,
                     amountMinor = amountMinor,
                     bookingEpochDay = bookingDate.toEpochDay(),
-                    comment = comment,
+                    comment = updatedComment,
                 )
             )
+            if (tagIds != null) {
+                dao.deleteTransactionTags(id)
+                insertTransactionTags(id, tagIds)
+            }
         }
+    }
+
+    private suspend fun insertTransactionTags(id: String, tagIds: Set<String>) {
+        // A tag removed while a form was open no longer belongs to its draft.
+        val links =
+            tagIds.chunked(500).flatMap { ids ->
+                dao.getExistingTagIds(ids).map { TransactionTagEntity(id, it) }
+            }
+        if (links.isNotEmpty()) dao.insertTransactionTags(links)
     }
 
     suspend fun deleteTransaction(id: String) {
@@ -500,6 +544,15 @@ internal class TrackerRepository(
             }
         }
     }
+}
+
+private fun validateTagName(name: String, tags: List<TagEntity>): String {
+    val trimmedName = name.trim()
+    if (trimmedName.isEmpty()) throw TagNameException(duplicate = false)
+    if (tags.any { it.name.equals(trimmedName, ignoreCase = true) }) {
+        throw TagNameException(duplicate = true)
+    }
+    return trimmedName
 }
 
 private fun validateCategoryName(name: String, categories: List<CategoryEntity>): String {

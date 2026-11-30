@@ -3,8 +3,8 @@ package io.github.welel.fintracker.feature.transactions
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.welel.fintracker.data.TaggedTransaction
 import io.github.welel.fintracker.data.TrackerRepository
-import io.github.welel.fintracker.data.TransactionEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,7 +18,7 @@ internal enum class TransactionDeletion {
     FAILED,
 }
 
-internal data class TransactionDetails(val record: TransactionEntity?)
+internal data class TransactionDetails(val record: TaggedTransaction?)
 
 internal class TransactionDetailsViewModel(
     private val repository: TrackerRepository,
