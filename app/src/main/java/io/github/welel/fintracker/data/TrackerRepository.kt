@@ -3,8 +3,10 @@ package io.github.welel.fintracker.data
 import androidx.room.withTransaction
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
+import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
 import io.github.welel.fintracker.domain.currentDate
+import io.github.welel.fintracker.domain.totalMinorIn
 import java.math.BigInteger
 import java.time.Clock
 import java.time.LocalDate
@@ -21,6 +23,14 @@ internal class TagNameException(val duplicate: Boolean) : IllegalArgumentExcepti
 
 internal class CategoryNameException(val duplicate: Boolean) : IllegalArgumentException()
 
+internal class AccountCurrencyLockedException : IllegalStateException()
+
+internal val AccountEntity.currency: Currency
+    get() = Currency.valueOf(currencyCode)
+
+internal val AccountEntity.canChangeCurrency: Boolean
+    get() = !deleted && balanceMinor == 0L && openingBalanceMinor == 0L && !hasPostedMovements
+
 internal data class AccountDetails(
     val name: String,
     val balanceMinor: Long,
@@ -28,13 +38,23 @@ internal data class AccountDetails(
     val colorArgb: Long,
     val note: String,
     val excludeFromTotal: Boolean,
+    val currency: Currency? = null,
 )
 
-internal fun List<AccountEntity>.totalBalanceMinor(includeExcluded: Boolean = false): BigInteger =
-    sumOf {
-        if (!it.deleted && (includeExcluded || !it.excludeFromTotal)) it.balanceMinor.toBigInteger()
-        else BigInteger.ZERO
-    }
+internal fun List<AccountEntity>.totalBalanceMinor(
+    currency: Currency,
+    includeExcluded: Boolean = false,
+): BigInteger? =
+    asSequence()
+        .filter { !it.deleted && (includeExcluded || !it.excludeFromTotal) }
+        .map { Money(it.balanceMinor, it.currency) }
+        .totalMinorIn(currency)
+
+internal fun List<AccountEntity>.transferSourceAccounts(): List<AccountEntity> {
+    val active = filterNot { it.archived || it.deleted }
+    val currencyCounts = active.groupingBy { it.currencyCode }.eachCount()
+    return active.filter { currencyCounts.getValue(it.currencyCode) >= 2 }
+}
 
 internal class TrackerRepository(
     private val database: TrackerDatabase,
@@ -276,9 +296,14 @@ internal class TrackerRepository(
 
     suspend fun getAccount(id: String) = dao.getAccount(id)
 
-    suspend fun setAccountBalance(id: String, balanceMinor: Long) {
+    suspend fun setAccountBalance(
+        id: String,
+        balanceMinor: Long,
+        expectedCurrency: Currency? = null,
+    ) {
         database.withTransaction {
             val account = checkNotNull(dao.getAccount(id)).also { check(!it.deleted) }
+            check(expectedCurrency == null || account.currency == expectedCurrency)
             recordBalanceAdjustment(account, balanceMinor)
             if (balanceMinor != account.balanceMinor) dao.updateBalance(id, balanceMinor)
         }
@@ -289,6 +314,7 @@ internal class TrackerRepository(
         isNew: Boolean,
         details: AccountDetails,
         updateBalance: Boolean = true,
+        expectedCurrency: Currency? = null,
     ) {
         require(details.name.isNotBlank())
         require(details.iconKey.isNotBlank())
@@ -301,7 +327,7 @@ internal class TrackerRepository(
                     AccountEntity(
                         id = id,
                         name = details.name,
-                        currencyCode = setup.currencyCode,
+                        currencyCode = details.currency?.name ?: setup.currencyCode,
                         openingBalanceMinor = details.balanceMinor,
                         position = Math.incrementExact(dao.getLastAccountPosition() ?: -1),
                         openingEpochDay = todayEpochDay(),
@@ -309,12 +335,25 @@ internal class TrackerRepository(
                 } else {
                     checkNotNull(existing).also { check(!it.deleted) }
                 }
+            val currency = details.currency ?: account.currency
+            if (
+                !isNew &&
+                    ((expectedCurrency != null && expectedCurrency != account.currency) ||
+                        (currency != account.currency && !account.canChangeCurrency))
+            ) {
+                throw AccountCurrencyLockedException()
+            }
             val balance = if (updateBalance) details.balanceMinor else account.balanceMinor
             if (!isNew) recordBalanceAdjustment(account, balance)
             val updated =
                 account.copy(
                     name = details.name,
+                    currencyCode = currency.name,
                     balanceMinor = balance,
+                    hasPostedMovements =
+                        account.hasPostedMovements ||
+                            balance != account.balanceMinor ||
+                            account.openingBalanceMinor != 0L,
                     iconKey = details.iconKey,
                     colorArgb = details.colorArgb,
                     note = details.note,
@@ -348,19 +387,29 @@ internal class TrackerRepository(
         }
     }
 
-    suspend fun saveTransfer(transfer: TransferEntity): Boolean =
+    suspend fun saveTransfer(
+        transfer: TransferEntity,
+        expectedCurrency: Currency? = null,
+    ): Boolean =
         database.withTransaction {
             if (dao.hasTransfer(transfer.id)) return@withTransaction true
-            if (!isValidTransfer(transfer, original = null)) return@withTransaction false
+            if (!isValidTransfer(transfer, original = null, expectedCurrency))
+                return@withTransaction false
             dao.insertTransfer(transfer)
             applyTransferChange(transfer, original = null)
             true
         }
 
-    suspend fun updateTransfer(transfer: TransferEntity): Boolean =
+    suspend fun updateTransfer(
+        transfer: TransferEntity,
+        expectedCurrency: Currency? = null,
+    ): Boolean =
         database.withTransaction {
             val original = dao.getTransfer(transfer.id) ?: return@withTransaction false
-            if (hasDeletedEndpoint(original) || !isValidTransfer(transfer, original))
+            if (
+                hasDeletedEndpoint(original) ||
+                    !isValidTransfer(transfer, original, expectedCurrency)
+            )
                 return@withTransaction false
             dao.updateTransfer(transfer)
             applyTransferChange(transfer, original)
@@ -383,6 +432,7 @@ internal class TrackerRepository(
     private suspend fun isValidTransfer(
         transfer: TransferEntity,
         original: TransferEntity?,
+        expectedCurrency: Currency?,
     ): Boolean {
         if (
             transfer.fromAccountId == transfer.toAccountId ||
@@ -396,6 +446,7 @@ internal class TrackerRepository(
         return !from.deleted &&
             !to.deleted &&
             from.currencyCode == to.currencyCode &&
+            (expectedCurrency == null || from.currency == expectedCurrency) &&
             (!from.archived || from.id == original?.fromAccountId) &&
             (!to.archived || to.id == original?.toAccountId)
     }
@@ -414,7 +465,6 @@ internal class TrackerRepository(
             addDelta(it.toAccountId, it.toAmountMinor.toBigInteger())
         }
         for ((id, delta) in deltas) {
-            if (delta == BigInteger.ZERO) continue
             val account = checkNotNull(dao.getAccount(id))
             val balance = (account.balanceMinor.toBigInteger() + delta).longValueExact()
             dao.updateBalance(id, balance)
@@ -430,11 +480,13 @@ internal class TrackerRepository(
         bookingDate: LocalDate,
         comment: String,
         tagIds: Set<String> = emptySet(),
+        expectedCurrency: Currency? = null,
     ) {
         validateTransactionFields(type, amountMinor, comment)
         database.withTransaction {
             if (dao.hasTransaction(id)) return@withTransaction
             val account = requireNotNull(dao.getAccount(accountId)).also { check(!it.deleted) }
+            require(expectedCurrency == null || account.currency == expectedCurrency)
             require(dao.getCategory(categoryId)?.type == type)
             val balanceMinor = Math.addExact(account.balanceMinor, balanceEffect(type, amountMinor))
             dao.insertTransaction(
@@ -464,6 +516,7 @@ internal class TrackerRepository(
         bookingDate: LocalDate,
         comment: String?,
         tagIds: Set<String>? = null,
+        expectedCurrency: Currency? = null,
     ) {
         database.withTransaction {
             val original = requireNotNull(dao.getTransaction(id))
@@ -472,6 +525,10 @@ internal class TrackerRepository(
             val originalAccount =
                 requireNotNull(dao.getAccount(original.accountId)).also { check(!it.deleted) }
             require(dao.getCategory(categoryId)?.type == type)
+            val targetAccount =
+                if (accountId == originalAccount.id) originalAccount
+                else requireNotNull(dao.getAccount(accountId)).also { check(!it.deleted) }
+            require(expectedCurrency == null || targetAccount.currency == expectedCurrency)
             val oldEffect = balanceEffect(original.type, original.amountMinor)
             val newEffect = balanceEffect(type, amountMinor)
             if (originalAccount.id == accountId) {
@@ -483,12 +540,11 @@ internal class TrackerRepository(
                         .longValueExact()
                 if (balance != originalAccount.balanceMinor) dao.updateBalance(accountId, balance)
             } else {
-                val account = requireNotNull(dao.getAccount(accountId)).also { check(!it.deleted) }
                 dao.updateBalance(
                     originalAccount.id,
                     Math.subtractExact(originalAccount.balanceMinor, oldEffect),
                 )
-                dao.updateBalance(accountId, Math.addExact(account.balanceMinor, newEffect))
+                dao.updateBalance(accountId, Math.addExact(targetAccount.balanceMinor, newEffect))
             }
             dao.updateTransaction(
                 original.copy(
@@ -537,6 +593,7 @@ internal class TrackerRepository(
                         currency.name,
                         balanceMinor,
                         openingEpochDay = todayEpochDay(),
+                        hasPostedMovements = balanceMinor != 0L,
                     )
                 )
                 dao.insertCategories(starterCategories)

@@ -26,6 +26,7 @@ import androidx.navigation.navArgument
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
+import io.github.welel.fintracker.data.TaggedTransaction
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
@@ -267,12 +268,17 @@ private fun TransactionsRoute(
                 }
         }
     val sortedTransactions =
-        remember(transactions, sort) {
+        remember(transactions, sort, accountsById) {
             when (sort) {
                 TransactionSort.DATE -> transactions
-                // The stable sort keeps the date, creation time, and ID order of the query.
+                // Compare amounts within each currency, keeping date order for equal values.
                 TransactionSort.AMOUNT ->
-                    transactions?.sortedByDescending { it.transaction.amountMinor }
+                    transactions?.sortedWith(
+                        compareBy<TaggedTransaction> {
+                                accountsById[it.transaction.accountId]?.currencyCode
+                            }
+                            .thenByDescending { it.transaction.amountMinor }
+                    )
             }
         }
 

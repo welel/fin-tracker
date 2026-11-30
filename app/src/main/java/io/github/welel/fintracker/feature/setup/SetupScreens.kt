@@ -11,25 +11,19 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -39,6 +33,7 @@ import io.github.welel.fintracker.BalanceError
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.SetupUiState
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.feature.CurrencyChoices
 
 @Composable
 internal fun CurrencyScreen(
@@ -48,73 +43,14 @@ internal fun CurrencyScreen(
     onBack: () -> Unit,
     onNext: () -> Unit,
 ) {
-    val query = state.search.trim()
-    val currencies =
-        Currency.entries
-            .map { it to stringResource(it.titleResource) }
-            .filter { (currency, name) ->
-                name.contains(query, ignoreCase = true) ||
-                    currency.name.contains(query, ignoreCase = true)
-            }
     SetupLayout(title = R.string.currency_title, onBack = onBack, onNext = onNext) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(
-                value = state.search,
-                onValueChange = onSearchChange,
-                label = { Text(stringResource(R.string.currency_search)) },
-                trailingIcon =
-                    if (state.search.isEmpty()) null
-                    else {
-                        {
-                            TextButton(onClick = { onSearchChange("") }) {
-                                Text(stringResource(R.string.clear_search))
-                            }
-                        }
-                    },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (currencies.isEmpty()) {
-                Text(
-                    stringResource(R.string.currency_no_matches),
-                    modifier = Modifier.padding(12.dp),
-                )
-            }
-
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(currencies, key = { (currency, _) -> currency }) { (currency, name) ->
-                    val selected = currency == state.currency
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color =
-                            if (selected) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        Row(
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .selectable(
-                                        selected = selected,
-                                        role = Role.RadioButton,
-                                        onClick = { onCurrencySelected(currency) },
-                                    )
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = selected, onClick = null)
-                            Text(
-                                name,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Text(currency.name, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
-        }
+        CurrencyChoices(
+            search = state.search,
+            selectedCurrency = state.currency,
+            onSearchChange = onSearchChange,
+            onCurrencySelected = onCurrencySelected,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -208,12 +144,3 @@ private fun SetupLayout(
         }
     }
 }
-
-private val Currency.titleResource: Int
-    get() =
-        when (this) {
-            Currency.RUB -> R.string.currency_rub
-            Currency.EUR -> R.string.currency_eur
-            Currency.USD -> R.string.currency_usd
-            Currency.USDT -> R.string.currency_usdt
-        }

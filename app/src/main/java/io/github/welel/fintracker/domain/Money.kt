@@ -21,6 +21,18 @@ internal enum class Currency(val minorDigits: Int) {
     }
 }
 
+internal data class Money(val amountMinor: Long, val currency: Currency)
+
+internal fun Sequence<Money>.totalMinorIn(currency: Currency): BigInteger? {
+    var total = BigInteger.ZERO
+    for (money in this) {
+        if (money.amountMinor == 0L) continue
+        if (money.currency != currency) return null
+        total += money.amountMinor.toBigInteger()
+    }
+    return total
+}
+
 private val decimalAmount = Regex("[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)")
 
 internal fun parseOpeningBalance(text: String, currency: Currency): Long? {

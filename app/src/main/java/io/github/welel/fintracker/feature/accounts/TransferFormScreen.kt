@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.TransferEntity
+import io.github.welel.fintracker.data.transferSourceAccounts
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.formatMinorAmount
 import io.github.welel.fintracker.feature.LedgerDatePicker
@@ -82,9 +83,11 @@ internal fun TransferFormScreen(
     var choosingDate by rememberSaveable { mutableStateOf(false) }
     val draft = state.draft
     val currencyAccounts = accounts.filter { it.currencyCode == currency.name }
-    val eligible = currencyAccounts.filterNot { it.archived }
+    val sourceChoices =
+        if (originalForEdit == null) accounts.transferSourceAccounts()
+        else currencyAccounts.filterNot { it.archived }
     val source = currencyAccounts.firstOrNull { it.id == draft.fromAccountId }
-    val recipients = eligible.filter { it.id != source?.id }
+    val recipients = currencyAccounts.filter { !it.archived && it.id != source?.id }
     val recipient = currencyAccounts.firstOrNull { it.id == draft.toAccountId }
     val validSource =
         source != null && (!source.archived || source.id == originalForEdit?.fromAccountId)
@@ -153,7 +156,7 @@ internal fun TransferFormScreen(
             TransferAccountField(
                 TransferSide.SOURCE,
                 source,
-                state.editable && eligible.isNotEmpty(),
+                state.editable && sourceChoices.isNotEmpty(),
             ) {
                 choosingSide = TransferSide.SOURCE
             }
@@ -228,7 +231,7 @@ internal fun TransferFormScreen(
     choosingSide?.let { side ->
         TransferAccountDialog(
             side = side,
-            choices = if (side == TransferSide.SOURCE) eligible else recipients,
+            choices = if (side == TransferSide.SOURCE) sourceChoices else recipients,
             onCancel = { choosingSide = null },
             onSelect = { account ->
                 if (side == TransferSide.SOURCE) onSource(account)

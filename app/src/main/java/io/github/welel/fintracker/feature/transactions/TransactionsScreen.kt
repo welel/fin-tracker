@@ -50,14 +50,17 @@ import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.TagEntity
 import io.github.welel.fintracker.data.TaggedTransaction
+import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
-import io.github.welel.fintracker.domain.formatMinorAmount
+import io.github.welel.fintracker.domain.totalMinorIn
 import io.github.welel.fintracker.feature.accounts.LedgerAccountSelector
 import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
 import io.github.welel.fintracker.feature.categories.categoryIcon
 import io.github.welel.fintracker.feature.home.PeriodControls
+import io.github.welel.fintracker.feature.moneyLabel
 import java.math.BigInteger
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -101,7 +104,9 @@ internal fun TransactionsScreen(
     onDetails: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    val balance = account?.balanceMinor?.toBigInteger() ?: accounts?.totalBalanceMinor()
+    val displayCurrency = account?.currency ?: currency
+    val balance =
+        account?.balanceMinor?.toBigInteger() ?: accounts?.totalBalanceMinor(displayCurrency)
     val days =
         remember(transactions, sort) {
             if (sort == TransactionSort.DATE)
@@ -119,7 +124,7 @@ internal fun TransactionsScreen(
                             stringResource(R.string.transactions_title),
                             modifier = Modifier.semantics { heading() },
                         )
-                        if (accounts != null && balance != null) {
+                        if (accounts != null) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 LedgerAccountSelector(
                                     account,
@@ -128,7 +133,7 @@ internal fun TransactionsScreen(
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
                                 Text(
-                                    transactionAmountLabel(balance, currency),
+                                    moneyLabel(balance, displayCurrency),
                                     modifier = Modifier.padding(start = 8.dp, end = 16.dp),
                                     style = MaterialTheme.typography.titleSmall,
                                 )
@@ -167,8 +172,14 @@ internal fun TransactionsScreen(
             return@Scaffold
         }
         val total =
-            remember(transactions) {
-                transactions.sumOf { it.transaction.amountMinor.toBigInteger() }
+            remember(transactions, accountsById, displayCurrency) {
+                val movements =
+                    transactions.map { row ->
+                        val transaction = row.transaction
+                        val owner = accountsById[transaction.accountId] ?: return@remember null
+                        Money(transaction.amountMinor, owner.currency)
+                    }
+                movements.asSequence().totalMinorIn(displayCurrency)
             }
         val rowContent: @Composable (TaggedTransaction) -> Unit = { entry ->
             val transaction = entry.transaction
@@ -241,7 +252,7 @@ internal fun TransactionsScreen(
                     )
                 }
             }
-            item { TransactionSummary(total, currency, sort, onSortSelected) }
+            item { TransactionSummary(total, displayCurrency, sort, onSortSelected) }
             when {
                 transactions.isEmpty() ->
                     item {
@@ -281,7 +292,7 @@ internal fun TransactionsScreen(
 
 @Composable
 private fun TransactionSummary(
-    total: BigInteger,
+    total: BigInteger?,
     currency: Currency,
     sort: TransactionSort,
     onSortSelected: (TransactionSort) -> Unit,
@@ -301,10 +312,7 @@ private fun TransactionSummary(
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
             )
-            Text(
-                transactionAmountLabel(total, currency),
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Text(moneyLabel(total, currency), style = MaterialTheme.typography.titleMedium)
         }
         Box {
             val sortDescription =
@@ -374,7 +382,7 @@ private fun TransactionRow(
                 }
             }
             Text(
-                transactionAmountLabel(transaction.amountMinor.toBigInteger(), currency),
+                moneyLabel(transaction.amountMinor.toBigInteger(), currency),
                 style = MaterialTheme.typography.labelLarge,
             )
         }
@@ -431,7 +439,7 @@ internal fun TransactionDetailsScreen(
                 val currency = Currency.valueOf(account.currencyCode)
                 DetailField(R.string.transaction_amount) {
                     Text(
-                        transactionAmountLabel(transaction.amountMinor.toBigInteger(), currency),
+                        moneyLabel(transaction.amountMinor.toBigInteger(), currency),
                         style = MaterialTheme.typography.headlineSmall,
                     )
                 }
@@ -541,14 +549,6 @@ private fun TransactionLoading() {
         CircularProgressIndicator()
     }
 }
-
-@Composable
-private fun transactionAmountLabel(amountMinor: BigInteger, currency: Currency): String =
-    stringResource(
-        R.string.money_with_currency,
-        formatMinorAmount(amountMinor, currency),
-        currency.name,
-    )
 
 private fun bookingDateLabel(epochDay: Long): String =
     LocalDate.ofEpochDay(epochDay).format(bookingDateFormat)

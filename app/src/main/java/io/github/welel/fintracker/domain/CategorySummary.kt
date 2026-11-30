@@ -14,7 +14,7 @@ internal data class SummaryEntry(
     val accountId: String,
     val type: String,
     val categoryId: String,
-    val amountMinor: Long,
+    val money: Money,
     val bookingDate: LocalDate,
 )
 
@@ -32,7 +32,8 @@ internal data class CategorySummary(
 internal fun summarizeCategories(
     entries: Iterable<SummaryEntry>,
     filter: TransactionFilter,
-): CategorySummary {
+    currency: Currency,
+): CategorySummary? {
     val amounts = mutableMapOf<String, BigInteger>()
     for (entry in entries) {
         if (
@@ -41,7 +42,8 @@ internal fun summarizeCategories(
                 entry.bookingDate in filter.range &&
                 (filter.categoryId == null || filter.categoryId == entry.categoryId)
         ) {
-            val amount = entry.amountMinor.toBigInteger()
+            if (entry.money.currency != currency) return null
+            val amount = entry.money.amountMinor.toBigInteger()
             amounts.merge(entry.categoryId, amount, BigInteger::add)
         }
     }

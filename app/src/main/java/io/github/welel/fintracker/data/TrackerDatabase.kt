@@ -51,6 +51,7 @@ internal data class AccountEntity(
     val openingEpochDay: Long? = null,
     @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
     @ColumnInfo(defaultValue = "0") val deleted: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val hasPostedMovements: Boolean = false,
 )
 
 @Entity(
@@ -363,7 +364,9 @@ internal interface TrackerDao {
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun getAccount(id: String): AccountEntity?
 
-    @Query("UPDATE accounts SET balanceMinor = :balanceMinor WHERE id = :id")
+    @Query(
+        "UPDATE accounts SET balanceMinor = :balanceMinor, hasPostedMovements = 1 WHERE id = :id"
+    )
     suspend fun updateBalance(id: String, balanceMinor: Long)
 
     @Query("SELECT * FROM categories ORDER BY type, position")
@@ -474,7 +477,7 @@ internal interface TrackerDao {
             TagEntity::class,
             TransactionTagEntity::class,
         ],
-    version = 10,
+    version = 11,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -496,8 +499,28 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_7_8,
                     MIGRATION_8_9,
                     MIGRATION_9_10,
+                    MIGRATION_10_11,
                 )
                 .build()
+
+        internal val MIGRATION_10_11 =
+            object : Migration(10, 11) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE accounts ADD COLUMN hasPostedMovements INTEGER NOT NULL DEFAULT 0"
+                    )
+                    db.execSQL(
+                        """
+                        UPDATE accounts SET hasPostedMovements = 1
+                        WHERE openingBalanceMinor != 0 OR balanceMinor != 0
+                           OR EXISTS (SELECT 1 FROM transactions WHERE accountId = accounts.id)
+                           OR EXISTS (SELECT 1 FROM transfers
+                                      WHERE fromAccountId = accounts.id OR toAccountId = accounts.id)
+                           OR EXISTS (SELECT 1 FROM balance_adjustments WHERE accountId = accounts.id)
+                        """
+                    )
+                }
+            }
 
         internal val MIGRATION_9_10 =
             object : Migration(9, 10) {

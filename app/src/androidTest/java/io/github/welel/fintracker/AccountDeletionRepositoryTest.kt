@@ -181,11 +181,17 @@ class AccountDeletionRepositoryTest {
                 details = details("C", 50_000L).copy(excludeFromTotal = true),
             )
             repository.addExpense(accountId = "c", amountMinor = 12_000L)
-            assertEquals(10_000L.toBigInteger(), repository.accounts.first().totalBalanceMinor())
+            assertEquals(
+                10_000L.toBigInteger(),
+                repository.accounts.first().totalBalanceMinor(Currency.RUB),
+            )
             val preview = checkNotNull(repository.previewAccountDeletion("c", keepHistory = false))
 
             assertTrue(repository.deleteAccount(preview))
-            assertEquals(10_000L.toBigInteger(), repository.accounts.first().totalBalanceMinor())
+            assertEquals(
+                10_000L.toBigInteger(),
+                repository.accounts.first().totalBalanceMinor(Currency.RUB),
+            )
             assertTrue(repository.transactions.first().isEmpty())
             assertTrue(repository.globalExpenses().isEmpty())
         }
