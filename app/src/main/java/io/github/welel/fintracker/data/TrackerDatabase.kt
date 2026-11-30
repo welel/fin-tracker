@@ -297,8 +297,26 @@ internal interface TrackerDao {
 
     @Insert suspend fun insertCategories(categories: List<CategoryEntity>)
 
+    @Insert suspend fun insertCategory(category: CategoryEntity)
+
+    @Update suspend fun updateCategory(category: CategoryEntity)
+
     @Query("SELECT * FROM categories WHERE id = :id")
     suspend fun getCategory(id: String): CategoryEntity?
+
+    @Query("SELECT * FROM categories WHERE type = :type ORDER BY position")
+    suspend fun getCategories(type: String): List<CategoryEntity>
+
+    @Query("DELETE FROM categories WHERE id = :id") suspend fun deleteCategory(id: String)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE categoryId = :id)")
+    fun observeCategoryInUse(id: String): Flow<Boolean>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE categoryId = :id)")
+    suspend fun isCategoryInUse(id: String): Boolean
+
+    @Query("UPDATE transactions SET categoryId = :replacementId WHERE categoryId = :id")
+    suspend fun replaceTransactionCategory(id: String, replacementId: String)
 
     @Query(
         "SELECT * FROM transactions ORDER BY bookingEpochDay DESC, createdAtEpochMillis DESC, id"

@@ -17,6 +17,8 @@ internal const val DEFAULT_ACCOUNT_COLOR = 0xFF658D79L
 internal const val EXPENSE = "expense"
 internal const val INCOME = "income"
 
+internal class CategoryNameException(val duplicate: Boolean) : IllegalArgumentException()
+
 internal data class AccountDetails(
     val name: String,
     val balanceMinor: Long,
@@ -46,6 +48,54 @@ internal class TrackerRepository(
     val homeLedger = dao.observeHomeLedger()
     val balanceHistory = dao.observeBalanceHistory()
     val transfers = dao.observeTransfers()
+
+    suspend fun getCategory(id: String) = dao.getCategory(id)
+
+    fun observeCategoryInUse(id: String) = dao.observeCategoryInUse(id)
+
+    suspend fun createCategory(
+        id: String,
+        type: String,
+        name: String,
+        iconKey: String,
+        colorArgb: Long,
+    ) {
+        require(type == EXPENSE || type == INCOME)
+        database.withTransaction {
+            if (dao.getCategory(id) != null) return@withTransaction
+            val categories = dao.getCategories(type)
+            val trimmedName = validateCategoryName(name, categories)
+            val position = Math.addExact(categories.lastOrNull()?.position ?: -1, 1)
+            dao.insertCategory(CategoryEntity(id, type, position, trimmedName, colorArgb, iconKey))
+        }
+    }
+
+    suspend fun updateCategory(id: String, name: String, iconKey: String, colorArgb: Long) {
+        database.withTransaction {
+            val original = requireNotNull(dao.getCategory(id))
+            val categories = dao.getCategories(original.type).filterNot { it.id == id }
+            val trimmedName = validateCategoryName(name, categories)
+            dao.updateCategory(
+                original.copy(name = trimmedName, colorArgb = colorArgb, iconKey = iconKey)
+            )
+        }
+    }
+
+    suspend fun deleteCategory(id: String, replacementId: String? = null) {
+        database.withTransaction {
+            val original = dao.getCategory(id) ?: return@withTransaction
+            check(dao.getCategories(original.type).size > 1)
+            if (replacementId != null) {
+                require(
+                    replacementId != id && dao.getCategory(replacementId)?.type == original.type
+                )
+                dao.replaceTransactionCategory(id, replacementId)
+            } else {
+                require(!dao.isCategoryInUse(id))
+            }
+            dao.deleteCategory(id)
+        }
+    }
 
     fun observeTransfer(id: String) = dao.observeTransfer(id)
 
@@ -450,6 +500,15 @@ internal class TrackerRepository(
             }
         }
     }
+}
+
+private fun validateCategoryName(name: String, categories: List<CategoryEntity>): String {
+    val trimmedName = name.trim()
+    if (trimmedName.isEmpty()) throw CategoryNameException(duplicate = false)
+    if (categories.any { it.name.equals(trimmedName, ignoreCase = true) }) {
+        throw CategoryNameException(duplicate = true)
+    }
+    return trimmedName
 }
 
 private fun validateTransactionFields(type: String, amountMinor: Long, comment: String) {
