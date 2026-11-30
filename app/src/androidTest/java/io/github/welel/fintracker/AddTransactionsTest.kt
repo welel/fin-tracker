@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -109,11 +110,11 @@ class AddTransactionsTest {
             amount().performScrollTo().performTextReplacement("10.25")
 
             compose.onNodeWithText("Main").performScrollTo().performClick()
-            compose.onNodeWithText("Not selected").performClick()
+            selectAccount("Not selected")
             clickAdd()
-            compose.onNodeWithText("Select account").assertExists()
+            waitForText("Select account")
             compose.onNodeWithText("Not selected").performScrollTo().performClick()
-            compose.onNodeWithText("Main").performClick()
+            selectAccount("Main")
 
             compose.onNodeWithText("Income", ignoreCase = true).performClick()
             compose.onNodeWithText("More").performScrollTo().performClick()
@@ -280,6 +281,12 @@ class AddTransactionsTest {
 
     private fun categoryInDialog(name: String) =
         compose.onNode(hasText(name) and hasAnyAncestor(isDialog()))
+
+    private fun selectAccount(name: String) {
+        compose.onNode(hasText(name) and hasAnyAncestor(isPopup())).performClick()
+        compose.waitUntil(10_000L) { compose.onAllNodes(isPopup()).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText(name).assertIsDisplayed()
+    }
 
     private fun clickAdd() {
         compose.onNodeWithText("Add").performClick()
