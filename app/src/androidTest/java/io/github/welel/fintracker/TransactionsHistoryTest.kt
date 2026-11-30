@@ -6,11 +6,13 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -147,7 +149,7 @@ class TransactionsHistoryTest {
         val account = accountSelection("Total")
         waitFor(account)
         account.performClick()
-        compose.onNodeWithText("Reserve").performClick()
+        accountOption("Reserve").performClick()
         compose.onNodeWithText("Income").performClick()
         selectAllTime()
 
@@ -283,7 +285,7 @@ class TransactionsHistoryTest {
             assertTotal("900 RUB")
 
             accountSelection("Total").performClick()
-            compose.onNodeWithText("Reserve").performClick()
+            accountOption("Reserve").performClick()
             assertTotal("650 RUB")
             compose
                 .onNodeWithContentDescription("Remove category filter Health")
@@ -470,6 +472,9 @@ class TransactionsHistoryTest {
 
     private fun accountSelection(account: String): SemanticsNodeInteraction =
         compose.onNode(hasContentDescription("Select account") and hasText(account))
+
+    private fun accountOption(account: String): SemanticsNodeInteraction =
+        compose.onNode(hasText(account) and hasClickAction() and hasAnyAncestor(isPopup()))
 
     private fun row(
         account: String,
