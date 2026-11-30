@@ -186,11 +186,12 @@ private fun TransactionsRoute(
         if (kind == PeriodKind.CUSTOM) DateRange(anchor, LocalDate.ofEpochDay(customEndDay))
         else kind.rangeContaining(anchor, locale)
     val queryRange = range.takeUnless { allTime }
-    val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
-    val selectedAccount = accounts?.firstOrNull { it.id == accountId }
-    val selectedId = if (accounts == null) accountId else selectedAccount?.id
-    LaunchedEffect(selectedId, accountId) {
-        if (accountId != selectedId) {
+    val accounts = repository.accounts.collectAsStateWithLifecycle(initialValue = null).value
+    val requestedAccountId = accountId
+    val selectedAccount = accounts?.firstOrNull { it.id == requestedAccountId }
+    val selectedId = if (accounts == null) requestedAccountId else selectedAccount?.id
+    LaunchedEffect(selectedId, requestedAccountId) {
+        if (requestedAccountId != selectedId && accountId == requestedAccountId) {
             accountId = selectedId
             checkingScope = true
         }
@@ -201,8 +202,8 @@ private fun TransactionsRoute(
         remember(accounts, deletedAccounts) {
             (accounts.orEmpty() + deletedAccounts).associateBy { it.id }
         }
-    val categories by repository.categories.collectAsStateWithLifecycle(initialValue = null)
-    val tags by repository.tags.collectAsStateWithLifecycle(initialValue = null)
+    val categories = repository.categories.collectAsStateWithLifecycle(initialValue = null).value
+    val tags = repository.tags.collectAsStateWithLifecycle(initialValue = null).value
     val categoriesById = remember(categories) { categories.orEmpty().associateBy { it.id } }
     val tagsById = remember(tags) { tags.orEmpty().associateBy { it.id } }
     val availableCategories =
