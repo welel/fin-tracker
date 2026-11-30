@@ -76,7 +76,7 @@ internal class EditBalanceViewModel(
         mutableDraft.value = current.copy(saving = true, error = null)
         viewModelScope.launch {
             try {
-                repository.setAccountBalance(current.accountId, amount)
+                repository.setAccountBalance(current.accountId, amount, current.currency)
                 setDraft(null)
             } catch (_: ArithmeticException) {
                 mutableDraft.value = current.copy(error = AccountFormError.AMOUNT)

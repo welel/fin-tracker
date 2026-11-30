@@ -63,7 +63,8 @@ import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.SetupEntity
 import io.github.welel.fintracker.data.TaggedTransaction
 import io.github.welel.fintracker.data.TrackerRepository
-import io.github.welel.fintracker.data.TransferEntity
+import io.github.welel.fintracker.data.TransferHistoryEntry
+import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.domain.CalculatorState
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.feature.accounts.AccountDeletionDialog
@@ -99,6 +100,7 @@ import io.github.welel.fintracker.feature.transactions.TransactionViewModel
 import io.github.welel.fintracker.feature.transactions.transactionDetailsRoute
 import io.github.welel.fintracker.feature.transactions.transactionsDestination
 import io.github.welel.fintracker.feature.transactions.transactionsRoute
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private enum class LedgerDestination(val title: Int, val icon: Int) {
@@ -307,12 +309,12 @@ internal fun LedgerNavigation(
                 val id = formEntry.arguments?.getString(TRANSFER_ID)
                 val editing = formEntry.arguments?.getBoolean(EDIT_TRANSFER) == true
                 val loaded by
-                    produceState<Pair<TransferEntity?, Boolean>>(
+                    produceState<Pair<TransferHistoryEntry?, Boolean>>(
                         initialValue = null to (id == null),
                         repository,
                         id,
                     ) {
-                        if (id != null) value = repository.getTransfer(id) to true
+                        if (id != null) value = repository.observeTransfer(id).first() to true
                     }
                 val (original, ready) = loaded
                 val onExit: () -> Unit = {
@@ -333,8 +335,9 @@ internal fun LedgerNavigation(
                                     TransferFormViewModel(
                                         repository,
                                         createSavedStateHandle(),
-                                        currency,
-                                        original,
+                                        original?.let { Currency.valueOf(it.currencyCode) }
+                                            ?: currency,
+                                        original?.transfer,
                                         editing,
                                     )
                                 }
@@ -667,14 +670,20 @@ private fun TransferRoute(
             onBack = onBack,
         )
     } else {
+        val currency =
+            currentAccounts.firstOrNull { it.id == state.draft.fromAccountId }?.currency
+                ?: model.currency
         formStateHolder.SaveableStateProvider("form") {
             TransferFormScreen(
                 state = state,
-                currency = model.currency,
+                currency = currency,
                 accounts = currentAccounts,
                 originalForEdit = model.originalForEdit,
                 onChange = model::changeDraft,
-                onSource = model::selectSource,
+                onSource = { source ->
+                    val recipient = currentAccounts.firstOrNull { it.id == state.draft.toAccountId }
+                    model.selectSource(source, recipient)
+                },
                 onComment = model::changeComment,
                 onOpenCalculator = {
                     keyboard?.hide()
@@ -684,7 +693,7 @@ private fun TransferRoute(
                 onSave = {
                     keyboard?.hide()
                     focus.clearFocus()
-                    model.save()
+                    model.save(currency)
                 },
                 onBack = onBack,
                 onKeepEditing = model::keepEditing,

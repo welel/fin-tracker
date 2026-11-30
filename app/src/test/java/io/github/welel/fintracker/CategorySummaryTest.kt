@@ -3,7 +3,9 @@ package io.github.welel.fintracker
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
+import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
+import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.SummaryEntry
 import io.github.welel.fintracker.domain.TransactionFilter
@@ -12,6 +14,7 @@ import java.math.BigInteger
 import java.time.LocalDate
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,7 +34,7 @@ class CategorySummaryTest {
         val filter = TransactionFilter(MAIN_ACCOUNT_ID, EXPENSE, week)
 
         assertEquals(DateRange(sunday, saturday), week)
-        val summary = summarizeCategories(entries, filter)
+        val summary = requireNotNull(summarizeCategories(entries, filter, Currency.RUB))
         assertEquals(BigInteger.valueOf(1_000), summary.totalMinor)
         assertEquals(
             listOf("expense-health", "expense-leisure"),
@@ -43,7 +46,10 @@ class CategorySummaryTest {
         )
         assertEquals(listOf(70, 30), summary.categories.map { it.percent })
 
-        val empty = summarizeCategories(entries, filter.copy(range = nextWeek))
+        val empty =
+            requireNotNull(
+                summarizeCategories(entries, filter.copy(range = nextWeek), Currency.RUB)
+            )
         assertEquals(BigInteger.ZERO, empty.totalMinor)
         assertTrue(empty.categories.isEmpty())
     }
@@ -63,12 +69,28 @@ class CategorySummaryTest {
             )
         val range = DateRange(start, end)
         val expenses =
-            summarizeCategories(entries, TransactionFilter(MAIN_ACCOUNT_ID, EXPENSE, range))
-        val income = summarizeCategories(entries, TransactionFilter(MAIN_ACCOUNT_ID, INCOME, range))
+            requireNotNull(
+                summarizeCategories(
+                    entries,
+                    TransactionFilter(MAIN_ACCOUNT_ID, EXPENSE, range),
+                    Currency.RUB,
+                )
+            )
+        val income =
+            requireNotNull(
+                summarizeCategories(
+                    entries,
+                    TransactionFilter(MAIN_ACCOUNT_ID, INCOME, range),
+                    Currency.RUB,
+                )
+            )
         val health =
-            summarizeCategories(
-                entries,
-                TransactionFilter(MAIN_ACCOUNT_ID, EXPENSE, range, "expense-health"),
+            requireNotNull(
+                summarizeCategories(
+                    entries,
+                    TransactionFilter(MAIN_ACCOUNT_ID, EXPENSE, range, "expense-health"),
+                    Currency.RUB,
+                )
             )
 
         assertEquals(BigInteger.valueOf(1_000), expenses.totalMinor)
@@ -79,7 +101,13 @@ class CategorySummaryTest {
 
         val oneDay = DateRange(end, end)
         val lastDayExpenses =
-            summarizeCategories(entries, TransactionFilter(MAIN_ACCOUNT_ID, EXPENSE, oneDay))
+            requireNotNull(
+                summarizeCategories(
+                    entries,
+                    TransactionFilter(MAIN_ACCOUNT_ID, EXPENSE, oneDay),
+                    Currency.RUB,
+                )
+            )
         assertEquals(BigInteger.valueOf(300), lastDayExpenses.totalMinor)
         assertEquals("expense-leisure", lastDayExpenses.categories.single().categoryId)
     }
@@ -94,12 +122,30 @@ class CategorySummaryTest {
                 entry("expense-leisure", Long.MAX_VALUE, date),
             )
         val filter = TransactionFilter(MAIN_ACCOUNT_ID, EXPENSE, DateRange(date, date))
-        val summary = summarizeCategories(entries, filter)
+        val summary = requireNotNull(summarizeCategories(entries, filter, Currency.RUB))
         val max = BigInteger.valueOf(Long.MAX_VALUE)
 
         assertEquals(max * BigInteger.valueOf(3), summary.totalMinor)
         assertEquals(max * BigInteger.TWO, summary.categories.first().amountMinor)
         assertEquals(listOf(67, 33), summary.categories.map { it.percent })
+    }
+
+    @Test
+    fun requiresConversionOnlyForForeignEntriesMatchingTheFilter() {
+        val date = LocalDate.of(2026, 11, 29)
+        val entries =
+            listOf(
+                entry("expense-health", 125, date),
+                entry("expense-health", 1, date, accountId = "tether", currency = Currency.USDT),
+            )
+        val filter = TransactionFilter(null, EXPENSE, DateRange(date, date))
+
+        assertNull(summarizeCategories(entries, filter, Currency.RUB))
+        val main =
+            summarizeCategories(entries, filter.copy(accountId = MAIN_ACCOUNT_ID), Currency.RUB)
+        assertEquals(125.toBigInteger(), main?.totalMinor)
+        val tether = summarizeCategories(entries, filter.copy(accountId = "tether"), Currency.USDT)
+        assertEquals(BigInteger.ONE, tether?.totalMinor)
     }
 
     private fun entry(
@@ -108,5 +154,6 @@ class CategorySummaryTest {
         date: LocalDate,
         accountId: String = MAIN_ACCOUNT_ID,
         type: String = EXPENSE,
-    ) = SummaryEntry(accountId, type, categoryId, amountMinor, date)
+        currency: Currency = Currency.RUB,
+    ) = SummaryEntry(accountId, type, categoryId, Money(amountMinor, currency), date)
 }

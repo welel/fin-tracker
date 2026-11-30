@@ -44,11 +44,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.R
+import io.github.welel.fintracker.feature.CurrencyChoices
 
 private enum class Picker(val title: Int) {
     ICON(R.string.account_more_icons),
     COLOR(R.string.account_more_colors),
-    CURRENCY(R.string.account_currency),
 }
 
 @Composable
@@ -64,8 +64,7 @@ internal fun AccountFormRoute(
     LaunchedEffect(state.saved) { if (state.saved) onBack() }
     AccountFormScreen(
         state = state,
-        currencyCode = model.currency.name,
-        currencyDigits = model.currency.minorDigits,
+        canChangeCurrency = model.canChangeCurrency,
         isNew = model.isNew,
         onChange = model::changeDraft,
         onBack = onBack,
@@ -89,8 +88,7 @@ internal fun AccountFormRoute(
 @Composable
 private fun AccountFormScreen(
     state: AccountFormState,
-    currencyCode: String,
-    currencyDigits: Int,
+    canChangeCurrency: Boolean,
     isNew: Boolean,
     onChange: ((AccountDraft) -> AccountDraft) -> Unit,
     onBack: () -> Unit,
@@ -98,7 +96,39 @@ private fun AccountFormScreen(
     onDelete: (() -> Unit)?,
 ) {
     var picker by rememberSaveable { mutableStateOf<Picker?>(null) }
+    var currencyPickerOpen by rememberSaveable { mutableStateOf(false) }
+    val scroll = rememberScrollState()
     val draft = state.draft
+    val currencyPosition = remember { BringIntoViewRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    if (currencyPickerOpen) {
+        var query by rememberSaveable { mutableStateOf("") }
+        val close = { currencyPickerOpen = false }
+        BackHandler(onBack = close)
+        Scaffold(
+            modifier = Modifier.imePadding(),
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.account_currency)) },
+                    navigationIcon = { AccountBackButton(close) },
+                )
+            },
+        ) { padding ->
+            CurrencyChoices(
+                search = query,
+                selectedCurrency = draft.currency,
+                onSearchChange = { query = it },
+                onCurrencySelected = { currency ->
+                    keyboard?.hide()
+                    onChange { it.copy(currency = currency) }
+                    close()
+                },
+                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+            )
+        }
+        return
+    }
     val namePosition = remember { BringIntoViewRequester() }
     val amountPosition = remember { BringIntoViewRequester() }
     val iconPosition = remember { BringIntoViewRequester() }
@@ -109,6 +139,7 @@ private fun AccountFormScreen(
             AccountFormError.AMOUNT -> amountPosition.bringIntoView()
             AccountFormError.ICON -> iconPosition.bringIntoView()
             AccountFormError.COLOR -> colorPosition.bringIntoView()
+            AccountFormError.CURRENCY -> currencyPosition.bringIntoView()
             else -> Unit
         }
     }
@@ -166,7 +197,7 @@ private fun AccountFormScreen(
             modifier =
                 Modifier.fillMaxSize()
                     .padding(padding)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -181,11 +212,15 @@ private fun AccountFormScreen(
                     )
                 },
                 placeholder = { Text(stringResource(R.string.zero_amount)) },
-                suffix = { Text(currencyCode) },
+                suffix = { Text(draft.currency.name) },
                 isError = state.error == AccountFormError.AMOUNT,
                 supportingText =
                     if (state.error == AccountFormError.AMOUNT) {
-                        { Text(stringResource(R.string.balance_invalid, currencyDigits)) }
+                        {
+                            Text(
+                                stringResource(R.string.balance_invalid, draft.currency.minorDigits)
+                            )
+                        }
                     } else null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
@@ -227,11 +262,22 @@ private fun AccountFormScreen(
             }
             Column(
                 Modifier.fillMaxWidth()
-                    .clickable(role = Role.Button) { picker = Picker.CURRENCY }
+                    .bringIntoViewRequester(currencyPosition)
+                    .clickable(enabled = canChangeCurrency && !state.saving, role = Role.Button) {
+                        keyboard?.hide()
+                        focus.clearFocus()
+                        currencyPickerOpen = true
+                    }
                     .padding(vertical = 8.dp)
             ) {
                 SectionLabel(R.string.account_currency)
-                Text(currencyCode, color = MaterialTheme.colorScheme.primary)
+                Text(draft.currency.name, color = MaterialTheme.colorScheme.primary)
+                if (!canChangeCurrency || state.error == AccountFormError.CURRENCY) {
+                    Text(
+                        stringResource(R.string.account_currency_locked),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
             Row(
                 modifier =
@@ -279,7 +325,6 @@ private fun AccountFormScreen(
                             picker = null
                         },
                     )
-                Picker.CURRENCY -> TextButton(onClick = { picker = null }) { Text(currencyCode) }
             }
         }
     }

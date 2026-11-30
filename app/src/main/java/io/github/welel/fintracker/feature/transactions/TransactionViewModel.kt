@@ -235,6 +235,7 @@ internal class TransactionViewModel(
                         draft.bookingDate,
                         draft.comment.takeIf { showComment },
                         draft.tagIds.takeIf { showTags },
+                        expectedCurrency = currency,
                     )
                 } else {
                     repository.addTransaction(
@@ -247,6 +248,7 @@ internal class TransactionViewModel(
                         if (showComment || mode == TransactionFormMode.COPY) draft.comment else "",
                         if (showTags || mode == TransactionFormMode.COPY) draft.tagIds
                         else emptySet(),
+                        expectedCurrency = currency,
                     )
                 }
                 mutableState.update { it.copy(isSaved = true) }

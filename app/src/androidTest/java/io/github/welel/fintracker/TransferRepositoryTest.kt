@@ -194,7 +194,7 @@ class TransferRepositoryTest {
         assertEquals(source, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
         assertEquals(destination, repository.getAccount(RESERVE_ID)?.balanceMinor)
         val accounts = repository.accounts.first().filter { it.currencyCode == "RUB" }
-        assertEquals(210_000L.toBigInteger(), accounts.totalBalanceMinor())
+        assertEquals(210_000L.toBigInteger(), accounts.totalBalanceMinor(Currency.RUB))
     }
 
     private companion object {

@@ -37,21 +37,21 @@ import io.github.welel.fintracker.domain.CategorySummary
 import io.github.welel.fintracker.domain.CategoryTotal
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.PeriodKind
-import io.github.welel.fintracker.domain.formatMinorAmount
 import io.github.welel.fintracker.feature.accounts.LedgerAccountSelector
 import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
 import io.github.welel.fintracker.feature.categories.categoryIcon
+import io.github.welel.fintracker.feature.moneyLabel
 import java.math.BigInteger
 
 @Composable
 internal fun HomeScreen(
     selectedAccount: AccountEntity?,
     accounts: List<AccountEntity>,
-    balanceMinor: BigInteger,
+    balanceMinor: BigInteger?,
     currency: Currency,
     onAccountSelected: (String?) -> Unit,
     onEditBalance: (AccountEntity) -> Unit,
-    summary: CategorySummary,
+    summary: CategorySummary?,
     categories: Map<String, CategoryEntity>,
     hasRecordedTransactions: Boolean,
     selectedTab: Int,
@@ -65,7 +65,10 @@ internal fun HomeScreen(
     onCategory: (String) -> Unit,
     onTransactions: () -> Unit,
 ) {
-    val items = summary.categories.map { total -> categories.getValue(total.categoryId) to total }
+    val items =
+        summary?.categories.orEmpty().map { total ->
+            categories.getValue(total.categoryId) to total
+        }
     Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
         HomeBalance(
             selectedAccount,
@@ -93,8 +96,17 @@ internal fun HomeScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     TransactionTypeTabs(selectedTab, onSelect = onTabSelected)
                     PeriodControls(kind, rangeLabel, onPeriodSelected, onShiftPeriod)
-                    SummaryRing(summary.totalMinor, items, currency)
-                    if (items.isEmpty()) {
+                    if (summary == null) {
+                        Text(
+                            stringResource(R.string.money_total_unavailable),
+                            modifier = Modifier.padding(16.dp),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        SummaryRing(summary.totalMinor, items, currency)
+                    }
+                    if (summary != null && items.isEmpty()) {
                         val message =
                             when {
                                 !hasRecordedTransactions -> R.string.home_empty
@@ -136,7 +148,7 @@ internal fun HomeScreen(
 private fun HomeBalance(
     selectedAccount: AccountEntity?,
     accounts: List<AccountEntity>,
-    balanceMinor: BigInteger,
+    balanceMinor: BigInteger?,
     currency: Currency,
     onAccountSelected: (String?) -> Unit,
     onEditBalance: (AccountEntity) -> Unit,
@@ -277,7 +289,3 @@ private fun CategorySummaryRow(
         }
     }
 }
-
-@Composable
-private fun moneyLabel(amount: BigInteger, currency: Currency): String =
-    stringResource(R.string.money_with_currency, formatMinorAmount(amount, currency), currency.name)

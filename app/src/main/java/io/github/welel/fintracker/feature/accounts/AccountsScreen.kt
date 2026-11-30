@@ -50,8 +50,10 @@ import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.totalBalanceMinor
+import io.github.welel.fintracker.data.transferSourceAccounts
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.formatMinorAmount
+import io.github.welel.fintracker.feature.moneyLabel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -218,29 +220,18 @@ private fun AccountsScreen(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val total = accounts.totalBalanceMinor()
+                val total = accounts.totalBalanceMinor(currency)
                 Text(stringResource(R.string.total), style = MaterialTheme.typography.labelLarge)
-                Text(
-                    stringResource(
-                        R.string.money_with_currency,
-                        formatMinorAmount(total, currency),
-                        currency.name,
-                    ),
-                    style = MaterialTheme.typography.headlineMedium,
-                )
+                Text(moneyLabel(total, currency), style = MaterialTheme.typography.headlineMedium)
                 if (accounts.any { it.excludeFromTotal }) {
                     Text(
                         stringResource(R.string.account_including_excluded),
                         style = MaterialTheme.typography.labelMedium,
                     )
                     Text(
-                        stringResource(
-                            R.string.money_with_currency,
-                            formatMinorAmount(
-                                accounts.totalBalanceMinor(includeExcluded = true),
-                                currency,
-                            ),
-                            currency.name,
+                        moneyLabel(
+                            accounts.totalBalanceMinor(currency, includeExcluded = true),
+                            currency,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -252,7 +243,7 @@ private fun AccountsScreen(
                         }
                         TextButton(
                             onClick = onNewTransfer,
-                            enabled = active.count { it.currencyCode == currency.name } >= 2,
+                            enabled = active.transferSourceAccounts().isNotEmpty(),
                         ) {
                             Text(stringResource(R.string.transfer_new))
                         }

@@ -102,11 +102,14 @@ internal class TransferFormViewModel(
         mutableState.value = current.copy(draft = draft, saveFailed = false)
     }
 
-    fun selectSource(account: AccountEntity) {
+    fun selectSource(account: AccountEntity, recipient: AccountEntity?) {
         changeDraft {
             it.copy(
                 fromAccountId = account.id,
-                toAccountId = it.toAccountId?.takeUnless { id -> id == account.id },
+                toAccountId =
+                    recipient
+                        ?.takeIf { it.id != account.id && it.currencyCode == account.currencyCode }
+                        ?.id,
             )
         }
     }
@@ -126,7 +129,7 @@ internal class TransferFormViewModel(
         mutableState.value = state.value.copy(confirmExit = false)
     }
 
-    fun save() {
+    fun save(currency: Currency) {
         val current = state.value
         if (!current.editable) return
         val draft = current.draft
@@ -149,8 +152,8 @@ internal class TransferFormViewModel(
         viewModelScope.launch {
             val saved =
                 try {
-                    if (editing) repository.updateTransfer(transfer)
-                    else repository.saveTransfer(transfer)
+                    if (editing) repository.updateTransfer(transfer, currency)
+                    else repository.saveTransfer(transfer, currency)
                 } catch (_: SQLiteException) {
                     false
                 } catch (_: ArithmeticException) {

@@ -6,9 +6,11 @@ import androidx.core.os.bundleOf
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.welel.fintracker.data.AccountCurrencyLockedException
 import io.github.welel.fintracker.data.AccountDetails
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.canChangeCurrency
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.editableMinorAmount
 import io.github.welel.fintracker.domain.parseOpeningBalance
@@ -22,10 +24,12 @@ internal enum class AccountFormError {
     ICON,
     COLOR,
     AMOUNT,
+    CURRENCY,
     SAVE,
 }
 
 internal data class AccountDraft(
+    val currency: Currency,
     val name: String = "",
     val amount: String = "",
     val iconKey: String? = null,
@@ -35,6 +39,7 @@ internal data class AccountDraft(
 ) {
     fun toBundle() =
         bundleOf(
+            "currency" to currency.name,
             "name" to name,
             "amount" to amount,
             "icon" to iconKey,
@@ -44,8 +49,9 @@ internal data class AccountDraft(
         )
 }
 
-private fun Bundle.toAccountDraft() =
+private fun Bundle.toAccountDraft(initialCurrency: Currency) =
     AccountDraft(
+        currency = getString("currency")?.let(Currency::valueOf) ?: initialCurrency,
         name = getString("name").orEmpty(),
         amount = getString("amount").orEmpty(),
         iconKey = getString("icon"),
@@ -64,10 +70,14 @@ internal data class AccountFormState(
 internal class AccountFormViewModel(
     private val repository: TrackerRepository,
     private val savedState: SavedStateHandle,
-    val currency: Currency,
+    currency: Currency,
     source: AccountEntity?,
 ) : ViewModel() {
     val isNew = source == null
+    val canChangeCurrency = source?.canChangeCurrency ?: true
+    private val initialCurrency =
+        savedState.get<String>("initialCurrency")?.let(Currency::valueOf)
+            ?: currency.also { savedState["initialCurrency"] = it.name }
     private val id =
         source?.id
             ?: savedState.get<String>("accountId")
@@ -78,17 +88,20 @@ internal class AccountFormViewModel(
     private val initialDraft =
         source?.let {
             AccountDraft(
+                currency = initialCurrency,
                 name = it.name,
-                amount = editableMinorAmount(it.balanceMinor, currency),
+                amount = editableMinorAmount(it.balanceMinor, initialCurrency),
                 iconKey = it.iconKey,
                 colorArgb = it.colorArgb,
                 note = it.note,
                 excludeFromTotal = it.excludeFromTotal,
             )
-        } ?: AccountDraft()
+        } ?: AccountDraft(currency = initialCurrency)
     private val mutableState =
         MutableStateFlow(
-            AccountFormState(savedState.get<Bundle>("draft")?.toAccountDraft() ?: initialDraft)
+            AccountFormState(
+                savedState.get<Bundle>("draft")?.toAccountDraft(initialCurrency) ?: initialDraft
+            )
         )
     val state = mutableState.asStateFlow()
 
@@ -104,7 +117,7 @@ internal class AccountFormViewModel(
         val current = state.value
         if (current.saving || current.saved) return
         val draft = current.draft
-        val amount = parseOpeningBalance(draft.amount, currency)
+        val amount = parseOpeningBalance(draft.amount, draft.currency)
         val error =
             when {
                 draft.name.isBlank() -> AccountFormError.NAME
@@ -127,6 +140,7 @@ internal class AccountFormViewModel(
                 colorArgb = checkNotNull(draft.colorArgb),
                 note = draft.note,
                 excludeFromTotal = draft.excludeFromTotal,
+                currency = draft.currency,
             )
         viewModelScope.launch {
             mutableState.value =
@@ -136,8 +150,11 @@ internal class AccountFormViewModel(
                         isNew,
                         details,
                         updateBalance = amount != initialBalance,
+                        expectedCurrency = initialCurrency,
                     )
                     current.copy(saved = true, error = null)
+                } catch (_: AccountCurrencyLockedException) {
+                    current.copy(error = AccountFormError.CURRENCY)
                 } catch (_: ArithmeticException) {
                     current.copy(error = AccountFormError.AMOUNT)
                 } catch (_: SQLiteException) {

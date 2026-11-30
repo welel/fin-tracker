@@ -10,8 +10,8 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -63,9 +63,7 @@ class AccountsTest {
                 text("Select account color").assertExists()
                 select("Blue")
                 select("Select currency")
-                compose
-                    .onNode(hasText("RUB") and hasClickAction() and hasAnyAncestor(isDialog()))
-                    .performClick()
+                option("RUB").assertIsSelected().performClick()
                 text("Add").performClick()
 
                 waitForText("Zero account")
@@ -77,6 +75,73 @@ class AccountsTest {
                 assertEquals(0L, account.balanceMinor)
                 assertEquals("RUB", account.currencyCode)
                 assertEquals("", account.note)
+            }
+        } finally {
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
+    @Test
+    fun searchesCurrenciesAndShowsNativeBalancesWithAnUnavailableTotal() {
+        initializeMain()
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                openAccounts()
+                openAddAccount()
+                fillField("Account name", "Travel")
+                select("Gift")
+                select("Blue")
+                select("Select currency")
+                option("RUB").assertIsSelected()
+                field("Search").performTextReplacement("euro")
+                option("EUR").assertIsDisplayed()
+                option("RUB").assertDoesNotExist()
+                field("Search").performTextReplacement("eUr")
+                option("EUR").performClick()
+                fillField("Opening balance", "-4.25")
+                text("Add").performClick()
+                waitForText("Travel")
+                row("Travel", "-4.25 EUR").assertIsDisplayed()
+                text("Unavailable without exchange rates").assertIsDisplayed()
+
+                row("Travel", "-4.25 EUR").performClick()
+                waitForText("Edit account")
+                text(
+                        "Currency can only be changed for a zero-balance account with no posted movements."
+                    )
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                description("Back").performClick()
+                waitForText("Travel")
+                openAddAccount()
+                fillField("Account name", "Tether savings")
+                select("Gift")
+                select("Blue")
+                select("Select currency")
+                field("Search").performTextReplacement("usdt")
+                option("USDT").performClick()
+                fillField("Opening balance", "0.0000001")
+                text("Add").performClick()
+                text("Enter a valid amount with up to 6 decimal places.").assertIsDisplayed()
+                fillField("Opening balance", "0.000001")
+                text("Add").performClick()
+                waitForText("Tether savings")
+                row("Tether savings", "0.000001 USDT").assertIsDisplayed()
+            }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitForText("Unavailable without exchange rates")
+                selectHomeAccount("Travel")
+                waitForText("-4.25 EUR")
+                selectHomeAccount("Tether savings")
+                waitForText("0.000001 USDT")
+            }
+            withRepository { repository ->
+                assertEquals("RUB", repository.getSetup()?.currencyCode)
+                val accounts = repository.accounts.first().associateBy { it.name }
+                assertEquals(-425L, accounts.getValue("Travel").balanceMinor)
+                assertEquals("EUR", accounts.getValue("Travel").currencyCode)
+                assertEquals(1L, accounts.getValue("Tether savings").balanceMinor)
+                assertEquals("USDT", accounts.getValue("Tether savings").currencyCode)
             }
         } finally {
             context.deleteDatabase(DATABASE_NAME)
@@ -221,6 +286,13 @@ class AccountsTest {
     private fun openAddAccount() {
         description("Add account").performClick()
         waitForText("Add account")
+    }
+
+    private fun selectHomeAccount(name: String) {
+        description("Select account").performClick()
+        compose
+            .onNode(hasText(name) and hasClickAction() and hasAnyAncestor(isPopup()))
+            .performClick()
     }
 
     private fun initializeMain() = withRepository { repository ->

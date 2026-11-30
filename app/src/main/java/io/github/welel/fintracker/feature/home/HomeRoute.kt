@@ -15,9 +15,11 @@ import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
+import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.SummaryEntry
 import io.github.welel.fintracker.domain.TransactionFilter
@@ -59,7 +61,9 @@ internal fun HomeRoute(
             selectedAccount
                 ?: accounts.firstOrNull { it.id == defaultAccountId && !it.archived }
                 ?: accounts.singleOrNull()
-    val balanceMinor = selectedAccount?.balanceMinor?.toBigInteger() ?: accounts.totalBalanceMinor()
+    val displayCurrency = selectedAccount?.currency ?: currency
+    val balanceMinor =
+        selectedAccount?.balanceMinor?.toBigInteger() ?: accounts.totalBalanceMinor(displayCurrency)
     val today = currentDate(clock, zone)
     val locale = LocalConfiguration.current.locales[0]
     var kind by rememberSaveable { mutableStateOf(PeriodKind.WEEK) }
@@ -80,21 +84,25 @@ internal fun HomeRoute(
                     if (selectedAccount != null) it.account.id == selectedAccount.id
                     else !it.excludeFromAllStatistics || !it.account.excludeFromTotal
                 }
-                .flatMap { it.transactions }
-                .map {
-                    SummaryEntry(
-                        it.accountId,
-                        it.type,
-                        it.categoryId,
-                        it.amountMinor,
-                        LocalDate.ofEpochDay(it.bookingEpochDay),
-                    )
+                .flatMap { ledgerEntry ->
+                    ledgerEntry.transactions.map {
+                        SummaryEntry(
+                            it.accountId,
+                            it.type,
+                            it.categoryId,
+                            Money(it.amountMinor, ledgerEntry.account.currency),
+                            LocalDate.ofEpochDay(it.bookingEpochDay),
+                        )
+                    }
                 }
         }
-    val summary = remember(entries, filter) { summarizeCategories(entries, filter) }
+    val summary =
+        remember(entries, filter, displayCurrency) {
+            summarizeCategories(entries, filter, displayCurrency)
+        }
     val categoriesById = remember(metadata) { metadata.associateBy { it.id } }
     // A category replacement invalidates the ledger and category flows independently.
-    if (summary.categories.any { it.categoryId !in categoriesById }) {
+    if (summary?.categories?.any { it.categoryId !in categoriesById } == true) {
         loading()
         return
     }
@@ -103,7 +111,7 @@ internal fun HomeRoute(
         selectedAccount = selectedAccount,
         accounts = accounts,
         balanceMinor = balanceMinor,
-        currency = currency,
+        currency = displayCurrency,
         onAccountSelected = { accountId = it },
         onEditBalance = onEditBalance,
         summary = summary,

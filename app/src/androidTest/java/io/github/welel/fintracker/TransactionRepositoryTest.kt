@@ -16,6 +16,7 @@ import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.data.TagNameException
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.domain.Currency
 import java.time.Clock
@@ -632,15 +633,7 @@ class TransactionRepositoryTest {
         val name = "additional-fields-migration-test.db"
         context.deleteDatabase(name)
         try {
-            createVersionOneDatabase(name)
-            seedVersionTwoDatabase(name)
-            seedVersionThreeDatabase(name)
-            seedVersionFourDatabase(name)
-            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_4_5) {}
-            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_5_6) {}
-            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_6_7) {}
-            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_7_8) {}
-            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_8_9) {}
+            createVersionNineDatabase(name)
 
             val tagId =
                 openMigratedDatabase(name).useDatabase { database ->
@@ -679,6 +672,110 @@ class TransactionRepositoryTest {
         } finally {
             context.deleteDatabase(name)
         }
+    }
+
+    @Test
+    fun migratesVersionTenAndPreservesCurrenciesBalancesAndHistoryOnReopen() = runBlocking {
+        val name = "account-currencies-migration-test.db"
+        val bookingDay = bookingDate.toEpochDay()
+        val expectedTransaction =
+            TransactionEntity(
+                "expense-1",
+                EXPENSE,
+                MAIN_ACCOUNT_ID,
+                "expense-health",
+                700L,
+                bookingDay,
+                createdAt.toEpochMilli(),
+                "Existing transaction",
+            )
+        val expectedTransfer =
+            TransferEntity("transfer-1", "excluded", "archived", 125L, 125L, bookingDay, "Move")
+        context.deleteDatabase(name)
+        try {
+            createVersionNineDatabase(name)
+            upgradeTestDatabase(name, TrackerDatabase.MIGRATION_9_10) { database ->
+                database.execSQL("UPDATE setup SET currencyCode = 'USDT'")
+                database.execSQL("UPDATE accounts SET currencyCode = 'USDT'")
+                database.execSQL(
+                    """
+                    INSERT INTO accounts
+                        (id, name, currencyCode, openingBalanceMinor, balanceMinor, excludeFromTotal, archived)
+                    VALUES
+                        ('excluded', 'Excluded', 'USDT', 125, 0, 1, 0),
+                        ('archived', 'Archived', 'USDT', 0, 125, 0, 1),
+                        ('empty', 'Empty', 'USDT', 0, 0, 0, 0)
+                    """
+                )
+                database.execSQL(
+                    "INSERT INTO transfers VALUES ('transfer-1', 'excluded', 'archived', 125, 125, ?, 'Move')",
+                    arrayOf(bookingDay),
+                )
+                database.execSQL("INSERT INTO tags VALUES ('legacy', 'Legacy')")
+                database.execSQL("INSERT INTO transaction_tags VALUES ('expense-1', 'legacy')")
+                database.execSQL(
+                    "UPDATE room_master_table SET identity_hash = '124a44972a55fcb224c10b73db74df56' WHERE id = 42"
+                )
+            }
+
+            repeat(2) {
+                openMigratedDatabase(name).useDatabase { database ->
+                    val repository = TrackerRepository(database, clock)
+                    assertEquals("USDT", repository.getSetup()?.currencyCode)
+                    val accounts = repository.accounts.first().associateBy { it.id }
+                    assertEquals(
+                        setOf(MAIN_ACCOUNT_ID, "excluded", "archived", "empty"),
+                        accounts.keys,
+                    )
+                    assertTrue(accounts.values.all { it.currencyCode == "USDT" })
+                    assertEquals(
+                        mapOf(
+                            MAIN_ACCOUNT_ID to 1_000L,
+                            "excluded" to 125L,
+                            "archived" to 0L,
+                            "empty" to 0L,
+                        ),
+                        accounts.mapValues { it.value.openingBalanceMinor },
+                    )
+                    assertEquals(
+                        mapOf(
+                            MAIN_ACCOUNT_ID to 300L,
+                            "excluded" to 0L,
+                            "archived" to 125L,
+                            "empty" to 0L,
+                        ),
+                        accounts.mapValues { it.value.balanceMinor },
+                    )
+                    assertTrue(accounts.getValue("excluded").excludeFromTotal)
+                    assertTrue(accounts.getValue("archived").archived)
+                    assertEquals(
+                        setOf(MAIN_ACCOUNT_ID, "excluded", "archived"),
+                        accounts.values.filter { it.hasPostedMovements }.map { it.id }.toSet(),
+                    )
+                    assertEquals(expectedTransaction, repository.transactions.first().single())
+                    val tagged =
+                        checkNotNull(repository.getTaggedTransaction(expectedTransaction.id))
+                    assertEquals("legacy", tagged.tags.single().id)
+                    val transfer = repository.transfers.first().single()
+                    assertEquals(expectedTransfer, transfer.transfer)
+                    assertEquals("USDT", transfer.currencyCode)
+                }
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    private fun createVersionNineDatabase(name: String) {
+        createVersionOneDatabase(name)
+        seedVersionTwoDatabase(name)
+        seedVersionThreeDatabase(name)
+        seedVersionFourDatabase(name)
+        upgradeTestDatabase(name, TrackerDatabase.MIGRATION_4_5) {}
+        upgradeTestDatabase(name, TrackerDatabase.MIGRATION_5_6) {}
+        upgradeTestDatabase(name, TrackerDatabase.MIGRATION_6_7) {}
+        upgradeTestDatabase(name, TrackerDatabase.MIGRATION_7_8) {}
+        upgradeTestDatabase(name, TrackerDatabase.MIGRATION_8_9) {}
     }
 
     private fun seedVersionTwoDatabase(name: String) =
@@ -792,6 +889,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_7_8,
                 TrackerDatabase.MIGRATION_8_9,
                 TrackerDatabase.MIGRATION_9_10,
+                TrackerDatabase.MIGRATION_10_11,
             )
             .build()
 
