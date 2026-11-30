@@ -93,6 +93,11 @@ internal fun HomeRoute(
         }
     val summary = remember(entries, filter) { summarizeCategories(entries, filter) }
     val categoriesById = remember(metadata) { metadata.associateBy { it.id } }
+    // A category replacement invalidates the ledger and category flows independently.
+    if (summary.categories.any { it.categoryId !in categoriesById }) {
+        loading()
+        return
+    }
 
     HomeScreen(
         selectedAccount = selectedAccount,

@@ -1,0 +1,252 @@
+package io.github.welel.fintracker
+
+import android.view.KeyEvent
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.welel.fintracker.data.EXPENSE
+import io.github.welel.fintracker.data.INCOME
+import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
+import io.github.welel.fintracker.data.TrackerDatabase
+import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.Currency
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class CategoryManagementTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+
+    @Test
+    fun createsBothTypesAndSelectsEachFromMore() = withLedger {
+        openCategories()
+        description("Add category").performClick()
+        waitForText("Add category")
+        text("Expenses").assertIsSelected()
+        field("Name").performTextReplacement("   ")
+        button("Add").performClick()
+        waitForText("Enter a name.")
+        field("Name").performTextReplacement(" hEaLtH ")
+        button("Add").performClick()
+        waitForText("A category with this name already exists.")
+        field("Name").performTextReplacement(" Fuel ")
+        button("Add").performClick()
+        waitForDirectory()
+        button("Fuel").assertIsDisplayed()
+
+        text("Income").performClick()
+        description("Add category").performClick()
+        waitForText("Add category")
+        text("Income").assertIsSelected()
+        field("Name").performTextReplacement("Bonus")
+        button("Add").performClick()
+        waitForDirectory()
+        button("Bonus").assertIsDisplayed()
+        pressBack()
+        waitFor(description("Add transaction"))
+
+        recordFromMore("Expenses", "Fuel", "Bonus", "100")
+        recordFromMore("Income", "Bonus", "Fuel", "250")
+
+        readLedger {
+            val categoriesById = categories.first().associateBy { it.id }
+            assertEquals(
+                mapOf(EXPENSE to ("Fuel" to 10_000L), INCOME to ("Bonus" to 25_000L)),
+                transactions.first().associate {
+                    it.type to (categoriesById.getValue(it.categoryId).name to it.amountMinor)
+                },
+            )
+        }
+    }
+
+    @Test
+    fun renameUpdatesLedgerScreensAndDeleteCanBeCancelledBeforeReplacement() =
+        withLedger(seed = { recordExistingExpenses() }) {
+            openCategories()
+            button("Health").performClick()
+            waitForText("Edit category")
+            field("Name").performTextReplacement("Medical")
+            button("Leisure").performClick().assertIsSelected()
+            description("Blue").performScrollTo().performClick().assertIsSelected()
+            description("Custom color").performScrollTo().performClick()
+            waitForText("Custom color")
+            field("Hex color (RRGGBB)").performTextReplacement("#936DE0")
+            dialogButton("Save").performClick()
+            button("Save").performClick()
+            waitForDirectory()
+            button("Medical").assertIsDisplayed()
+            readLedger {
+                val medical = checkNotNull(getCategory("expense-health"))
+                assertEquals("leisure", medical.iconKey)
+                assertEquals(0xFF936DE0L, medical.colorArgb)
+            }
+            pressBack()
+
+            val medical = summary("Medical", "35%", "350 RUB")
+            waitForSummary(medical).performClick()
+            waitForText("Transactions")
+            val oldRecord = row("Medical", "100 RUB", "Pharmacy")
+            waitFor(oldRecord)
+            oldRecord.performClick()
+            waitForText("Transaction details")
+            waitForText("Medical")
+            text("Pharmacy").assertIsDisplayed()
+            pressBack()
+            waitFor(oldRecord)
+            pressBack()
+            waitForSummary(medical)
+            description("Add transaction").performScrollTo().performClick()
+            waitForText("Add Transactions")
+            button("Medical").performScrollTo().assertIsDisplayed()
+            pressBack()
+            waitForSummary(medical)
+
+            openCategories()
+            button("Medical").performClick()
+            selectReplacement()
+            dialogText("Medical", substring = true).assertIsDisplayed()
+            dialogText("Leisure", substring = true).assertIsDisplayed()
+            dialogButton("Cancel").performClick()
+            waitForText("Edit category")
+            readLedger {
+                assertEquals(2, transactions.first().count { it.categoryId == "expense-health" })
+            }
+
+            selectReplacement()
+            dialogButton("Delete").performClick()
+            waitForDirectory()
+            text("Leisure").assertIsDisplayed()
+            text("Medical").assertDoesNotExist()
+            pressBack()
+            val leisure = summary("Leisure", "100%", "1,000 RUB")
+            waitForSummary(leisure).performClick()
+            waitFor(row("Leisure", "100 RUB", "Pharmacy"))
+            row("Leisure", "250 RUB", "Checkup").assertIsDisplayed()
+            row("Leisure", "650 RUB", "Cinema").assertIsDisplayed()
+        }
+
+    private fun recordFromMore(
+        tab: String,
+        category: String,
+        otherCategory: String,
+        amount: String,
+    ) {
+        text(tab).performClick()
+        description("Add transaction").performClick()
+        waitForText("Add Transactions")
+        text(tab).assertIsSelected()
+        text(category).assertDoesNotExist()
+        button("More").performScrollTo().performClick()
+        waitForText("Select Category")
+        dialogText(otherCategory).assertDoesNotExist()
+        dialogButton(category).performScrollTo().performClick()
+        text(category).performScrollTo().assertIsDisplayed()
+        field("Amount").performScrollTo().performTextReplacement(amount)
+        button("Add").performClick()
+        waitFor(description("Add transaction"))
+    }
+
+    private fun selectReplacement() {
+        button("Delete").performScrollTo().performClick()
+        waitForText("Replace category")
+        dialogText("Paycheck").assertDoesNotExist()
+        dialogButton("Leisure").performScrollTo().performClick()
+        waitForText("Delete category")
+    }
+
+    private fun openCategories() {
+        waitFor(description("Open menu"))
+        description("Open menu").performClick()
+        button("Categories").performClick()
+        waitForDirectory()
+    }
+
+    private fun waitForDirectory() = waitFor(description("Add category"))
+
+    private suspend fun TrackerRepository.recordExistingExpenses() {
+        val date = LocalDate.now()
+        addTransaction("a-1", EXPENSE, MAIN_ACCOUNT_ID, "expense-health", 10_000L, date, "Pharmacy")
+        addTransaction("a-2", EXPENSE, MAIN_ACCOUNT_ID, "expense-health", 25_000L, date, "Checkup")
+        addTransaction("b-1", EXPENSE, MAIN_ACCOUNT_ID, "expense-leisure", 65_000L, date, "Cinema")
+    }
+
+    private fun withLedger(seed: suspend TrackerRepository.() -> Unit = {}, test: () -> Unit) {
+        var ownsDatabase = false
+        try {
+            readLedger {
+                check(getSetup() == null) {
+                    "Run category UI tests on an uninitialized test installation."
+                }
+                ownsDatabase = true
+                initialize(Currency.RUB, 200_000L)
+                markTransactionHintSeen()
+                seed()
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { test() }
+        } finally {
+            if (ownsDatabase) context.deleteDatabase("fin-tracker.db")
+        }
+    }
+
+    private fun <T> readLedger(action: suspend TrackerRepository.() -> T): T = runBlocking {
+        TrackerDatabase.open(context).useDatabase { TrackerRepository(it).action() }
+    }
+
+    private fun summary(name: String, percentage: String, amount: String) =
+        compose.onNode(
+            hasClickAction() and hasText(name) and hasText(percentage) and hasText(amount)
+        )
+
+    private fun waitForSummary(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
+        waitFor(description("Open menu"))
+        return node.performScrollTo().assertIsDisplayed()
+    }
+
+    private fun row(name: String, amount: String, comment: String) =
+        compose.onNode(hasClickAction() and hasText(name) and hasText(amount) and hasText(comment))
+
+    private fun text(label: String) = compose.onNodeWithText(label, ignoreCase = true)
+
+    private fun description(label: String) = compose.onNodeWithContentDescription(label)
+
+    private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label))
+
+    private fun button(label: String) = compose.onNode(hasClickAction() and hasText(label))
+
+    private fun dialogText(label: String, substring: Boolean = false) =
+        compose.onNode(hasText(label, substring = substring) and hasAnyAncestor(isDialog()))
+
+    private fun dialogButton(label: String) =
+        compose.onNode(hasClickAction() and hasText(label) and hasAnyAncestor(isDialog()))
+
+    private fun waitFor(node: SemanticsNodeInteraction) {
+        compose.waitUntil(10_000L) { node.isDisplayed() }
+    }
+
+    private fun waitForText(label: String) = waitFor(text(label))
+
+    private fun pressBack() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+}

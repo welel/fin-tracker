@@ -57,6 +57,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.CategoryEntity
+import io.github.welel.fintracker.data.EXPENSE
+import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.SetupEntity
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransactionEntity
@@ -76,6 +79,8 @@ import io.github.welel.fintracker.feature.accounts.TransferFormViewModel
 import io.github.welel.fintracker.feature.accounts.transferHistoryDestination
 import io.github.welel.fintracker.feature.calculator.CalculatorScreen
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
+import io.github.welel.fintracker.feature.categories.CategoryFormRoute
+import io.github.welel.fintracker.feature.categories.CategoryFormViewModel
 import io.github.welel.fintracker.feature.home.HomeRoute
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityPreference
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityViewModel
@@ -108,6 +113,10 @@ private const val EDIT_TRANSFER = "edit"
 private const val ADD_TRANSACTION_SETTINGS = "add-transaction-settings"
 private const val ACCOUNT_FORM = "account-form"
 private const val ACCOUNT_ID = "accountId"
+private const val CATEGORY_FORM = "category-form"
+private const val CATEGORY_TYPE = "categoryType"
+private const val CATEGORY_ID = "categoryId"
+private const val CATEGORY_TAB = "categoryTab"
 private const val TRANSACTION_FORM = "transaction-form"
 private const val FORM_MODE = "mode"
 private const val FORM_VALUE = "value"
@@ -394,12 +403,90 @@ internal fun LedgerNavigation(
                 AccountFormRoute(model, onExit, onDelete)
                 AccountDeletionDialog(deletionModel, onDeleted = onExit)
             }
-            composable(LedgerDestination.CATEGORIES.name) {
+            composable(LedgerDestination.CATEGORIES.name) { categoriesEntry ->
                 val items by repository.categories.collectAsStateWithLifecycle(initialValue = null)
+                val tab by
+                    categoriesEntry.savedStateHandle
+                        .getStateFlow(CATEGORY_TAB, 0)
+                        .collectAsStateWithLifecycle()
+                val type = if (tab == 0) EXPENSE else INCOME
                 LedgerPage(LedgerDestination.CATEGORIES, openMenu) { padding ->
                     val currentCategories = items
                     if (currentCategories == null) LedgerLoading()
-                    else CategoriesScreen(currentCategories, padding)
+                    else
+                        CategoriesScreen(
+                            currentCategories.filter { it.type == type },
+                            tab,
+                            padding,
+                            onSelectTab = { categoriesEntry.savedStateHandle[CATEGORY_TAB] = it },
+                            onAdd = {
+                                navController.navigate("$CATEGORY_FORM/$type") {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onEdit = {
+                                navController.navigate(
+                                    "$CATEGORY_FORM/$type?$CATEGORY_ID=${Uri.encode(it.id)}"
+                                ) {
+                                    launchSingleTop = true
+                                }
+                            },
+                        )
+                }
+            }
+            composable(
+                "$CATEGORY_FORM/{$CATEGORY_TYPE}?$CATEGORY_ID={$CATEGORY_ID}",
+                arguments =
+                    listOf(
+                        navArgument(CATEGORY_TYPE) { type = NavType.StringType },
+                        navArgument(CATEGORY_ID) {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                    ),
+            ) { formEntry ->
+                val arguments = requireNotNull(formEntry.arguments)
+                val id = arguments.getString(CATEGORY_ID)
+                val onExit: () -> Unit = {
+                    if (navController.currentBackStackEntry == formEntry)
+                        navController.popBackStack()
+                }
+                val source =
+                    if (id == null) null
+                    else {
+                        val category by
+                            produceState<CategoryEntity?>(null, repository, id) {
+                                val saved = repository.getCategory(id)
+                                if (saved == null) onExit() else value = saved
+                            }
+                        category
+                            ?: run {
+                                LedgerLoading()
+                                return@composable
+                            }
+                    }
+                val model: CategoryFormViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory {
+                                initializer {
+                                    CategoryFormViewModel(
+                                        repository,
+                                        createSavedStateHandle(),
+                                        requireNotNull(arguments.getString(CATEGORY_TYPE)),
+                                        source,
+                                    )
+                                }
+                            }
+                    )
+                CategoryFormRoute(model, onExit) { savedType ->
+                    if (navController.currentBackStackEntry == formEntry) {
+                        navController.previousBackStackEntry
+                            ?.savedStateHandle
+                            ?.set(CATEGORY_TAB, if (savedType == EXPENSE) 0 else 1)
+                        onExit()
+                    }
                 }
             }
             composable(LedgerDestination.SETTINGS.name) {
