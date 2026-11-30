@@ -4,10 +4,8 @@ import java.math.BigDecimal
 import java.math.BigInteger
 
 internal fun parseTransferAmount(text: String, currency: Currency, debt: Boolean = false): Long? {
-    val magnitude = text.trim().removePrefix("+")
-    if (magnitude.firstOrNull() == '-' || magnitude.firstOrNull() == '+') return null
-    val signed = if (debt) "-$magnitude" else magnitude
-    return parseOpeningBalance(signed, currency)?.takeUnless { it == 0L }
+    val input = if (debt) "-${text.trim().removePrefix("+")}" else text
+    return parseOpeningBalance(input, currency)?.takeIf { if (debt) it < 0 else it > 0 }
 }
 
 internal fun ExchangeRates?.quotedTransferAmount(

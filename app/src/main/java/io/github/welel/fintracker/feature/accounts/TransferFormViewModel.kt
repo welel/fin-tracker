@@ -174,7 +174,9 @@ internal class TransferFormViewModel(
         when (side) {
             TransferSide.SOURCE ->
                 changeDraft { it.copy(amount = quote, manualCredit = it.credit(rates)) }
-            TransferSide.RECIPIENT -> changeAmount(side, quote)
+            TransferSide.RECIPIENT -> {
+                if (draft.manualCredit != null) changeAmount(side, quote)
+            }
         }
     }
 

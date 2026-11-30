@@ -173,6 +173,7 @@ class CreateTransferTest {
                         hasSetTextAction() and hasText("Credit amount") and hasText("10")
                     )
                 )
+                description("Recalculate USD amount").performClick()
                 debit.performTextReplacement("990")
                 credit.assertTextContains("11")
                 credit.performScrollTo().performClick().performTextReplacement("10")

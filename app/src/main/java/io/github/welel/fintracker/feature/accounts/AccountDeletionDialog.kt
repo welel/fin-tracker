@@ -272,7 +272,7 @@ private fun ConfirmDeletionTransfer(
                             onAmount = { manualCredit = it },
                             debt = debt,
                             onCalculate = { calculatorOpen = true },
-                            onRecalculate = { manualCredit = quote },
+                            onRecalculate = { if (manualCredit != null) manualCredit = quote },
                             canRecalculate = quote != null,
                         )
                         if (debt) Text(stringResource(R.string.account_delete_transfer_debt))
