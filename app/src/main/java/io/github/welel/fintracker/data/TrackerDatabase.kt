@@ -413,7 +413,7 @@ internal interface TrackerDao {
             AND (:categoryId IS NULL OR categoryId = :categoryId)
             AND (:startDay IS NULL OR bookingEpochDay >= :startDay)
             AND (:endDay IS NULL OR bookingEpochDay <= :endDay)
-        ORDER BY bookingEpochDay DESC, createdAtEpochMillis DESC, rowid DESC
+        ORDER BY bookingEpochDay DESC, createdAtEpochMillis DESC, id DESC
         """
     )
     fun observeTransactions(

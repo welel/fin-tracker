@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -62,6 +65,11 @@ import java.util.Locale
 
 private val bookingDateFormat = DateTimeFormatter.ofPattern("MMMM d, yyyy (EEE)", Locale.US)
 
+internal enum class TransactionSort(val label: Int) {
+    DATE(R.string.transaction_sort_date),
+    AMOUNT(R.string.transaction_sort_amount),
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransactionsScreen(
@@ -79,6 +87,8 @@ internal fun TransactionsScreen(
     onToggleSearch: () -> Unit,
     onFilters: (() -> Unit)?,
     transactions: List<TaggedTransaction>?,
+    sort: TransactionSort,
+    onSortSelected: (TransactionSort) -> Unit,
     selectedTab: Int,
     kind: PeriodKind,
     rangeLabel: String,
@@ -93,9 +103,11 @@ internal fun TransactionsScreen(
 ) {
     val balance = account?.balanceMinor?.toBigInteger() ?: accounts?.totalBalanceMinor()
     val days =
-        remember(transactions) { transactions.orEmpty().groupBy { it.transaction.bookingEpochDay } }
-    val total =
-        remember(transactions) { transactions?.sumOf { it.transaction.amountMinor.toBigInteger() } }
+        remember(transactions, sort) {
+            if (sort == TransactionSort.DATE)
+                transactions.orEmpty().groupBy { it.transaction.bookingEpochDay }
+            else emptyMap()
+        }
 
     Scaffold(
         topBar = {
@@ -148,10 +160,32 @@ internal fun TransactionsScreen(
             )
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-            state = listState,
-        ) {
+        val contentModifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)
+        // The restored scroll position needs the result rows on the list's first layout.
+        if (transactions == null) {
+            Box(contentModifier) { TransactionLoading() }
+            return@Scaffold
+        }
+        val total =
+            remember(transactions) {
+                transactions.sumOf { it.transaction.amountMinor.toBigInteger() }
+            }
+        val rowContent: @Composable (TaggedTransaction) -> Unit = { entry ->
+            val transaction = entry.transaction
+            val category = categories[transaction.categoryId]
+            val rowAccount = accountsById[transaction.accountId]
+            if (category != null && rowAccount != null) {
+                TransactionRow(
+                    entry,
+                    rowAccount.name,
+                    category,
+                    Currency.valueOf(rowAccount.currencyCode),
+                ) {
+                    onDetails(transaction.id)
+                }
+            }
+        }
+        LazyColumn(modifier = contentModifier, state = listState) {
             item {
                 Surface(
                     shape = MaterialTheme.shapes.large,
@@ -170,6 +204,19 @@ internal fun TransactionsScreen(
                         onValueChange = onSearchChange,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         label = { Text(stringResource(R.string.search_transactions)) },
+                        trailingIcon =
+                            if (search.isEmpty()) null
+                            else {
+                                {
+                                    IconButton(onClick = { onSearchChange("") }) {
+                                        Icon(
+                                            painterResource(R.drawable.symbol_close),
+                                            contentDescription =
+                                                stringResource(R.string.clear_transaction_search),
+                                        )
+                                    }
+                                }
+                            },
                         singleLine = true,
                     )
                 }
@@ -194,28 +241,26 @@ internal fun TransactionsScreen(
                     )
                 }
             }
-            if (total != null && accounts != null) {
-                item { TransactionTotal(total, currency) }
-            }
+            item { TransactionSummary(total, currency, sort, onSortSelected) }
             when {
-                transactions == null || accounts == null -> item { TransactionLoading() }
                 transactions.isEmpty() ->
                     item {
                         Text(
                             stringResource(
-                                if (
-                                    categoryFilters.isNotEmpty() ||
-                                        tagFilters.isNotEmpty() ||
-                                        search.isNotBlank()
-                                )
-                                    R.string.filtered_transactions_empty
-                                else R.string.transactions_empty
+                                when {
+                                    search.isNotBlank() -> R.string.transaction_search_empty
+                                    categoryFilters.isNotEmpty() || tagFilters.isNotEmpty() ->
+                                        R.string.filtered_transactions_empty
+                                    else -> R.string.transactions_empty
+                                }
                             ),
                             modifier = Modifier.fillMaxWidth().padding(24.dp),
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                sort == TransactionSort.AMOUNT ->
+                    items(transactions, key = { it.transaction.id }) { rowContent(it) }
                 else ->
                     days.forEach { (day, rows) ->
                         item(key = day) {
@@ -227,21 +272,7 @@ internal fun TransactionsScreen(
                                 style = MaterialTheme.typography.titleSmall,
                             )
                         }
-                        items(rows, key = { it.transaction.id }) { entry ->
-                            val transaction = entry.transaction
-                            val category = categories[transaction.categoryId]
-                            val rowAccount = accountsById[transaction.accountId]
-                            if (category != null && rowAccount != null) {
-                                TransactionRow(
-                                    entry,
-                                    rowAccount.name,
-                                    category,
-                                    Currency.valueOf(rowAccount.currencyCode),
-                                ) {
-                                    onDetails(transaction.id)
-                                }
-                            }
-                        }
+                        items(rows, key = { it.transaction.id }) { rowContent(it) }
                     }
             }
         }
@@ -249,20 +280,58 @@ internal fun TransactionsScreen(
 }
 
 @Composable
-private fun TransactionTotal(total: BigInteger, currency: Currency) {
+private fun TransactionSummary(
+    total: BigInteger,
+    currency: Currency,
+    sort: TransactionSort,
+    onSortSelected: (TransactionSort) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
     Row(
-        modifier =
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).semantics(
-                mergeDescendants = true
-            ) {},
+        modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            stringResource(R.string.total),
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(transactionAmountLabel(total, currency), style = MaterialTheme.typography.titleMedium)
+        Row(
+            modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                stringResource(R.string.total),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                transactionAmountLabel(total, currency),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        Box {
+            val sortDescription =
+                stringResource(R.string.transaction_sort, stringResource(sort.label))
+            TextButton(
+                onClick = { expanded = true },
+                modifier = Modifier.semantics { contentDescription = sortDescription },
+            ) {
+                Text(stringResource(sort.label))
+                Icon(
+                    painterResource(R.drawable.symbol_sort),
+                    contentDescription = null,
+                    modifier = Modifier.padding(start = 4.dp).size(18.dp),
+                )
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                TransactionSort.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(option.label)) },
+                        onClick = {
+                            expanded = false
+                            onSortSelected(option)
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
