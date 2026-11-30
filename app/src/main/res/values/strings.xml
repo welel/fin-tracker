@@ -28,6 +28,12 @@
     <string name="transfer_from_account">Transfer from account</string>
     <string name="transfer_to_account">Transfer to account</string>
     <string name="transfer_amount">Transfer amount</string>
+    <string name="transfer_debit_amount">Debit amount</string>
+    <string name="transfer_credit_amount">Credit amount</string>
+    <string name="transfer_recalculate">Recalculate %1$s amount</string>
+    <string name="transfer_confirm_pair">Confirm new account pair</string>
+    <string name="transfer_confirm_pair_action">Confirm</string>
+    <string name="transfer_pair_account">%1$s (%2$s)</string>
     <plurals name="transfer_invalid_amount">
         <item quantity="one">Enter an amount above zero with up to %1$d decimal place.</item>
         <item quantity="other">Enter an amount above zero with up to %1$d decimal places.</item>
@@ -236,6 +242,7 @@
     <string name="account_delete_transfer">Transfer</string>
     <string name="account_delete_select_recipient">Select destination account</string>
     <string name="account_delete_confirm_transfer">Confirm balance transfer</string>
+    <string name="account_delete_transfer_debt">This transfer moves a debt to the destination account.</string>
     <string name="account_delete_transfer_summary">Transfer %1$s to %2$s and delete the account?</string>
     <string name="account_delete_balance_changes">Balance changes from removing past transfers</string>
     <string name="account_delete_balance_change">%1$s: %2$s → %3$s</string>

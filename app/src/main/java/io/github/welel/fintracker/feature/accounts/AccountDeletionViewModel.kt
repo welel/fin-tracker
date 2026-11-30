@@ -93,19 +93,20 @@ internal class AccountDeletionViewModel(private val repository: TrackerRepositor
         }
     }
 
-    fun delete(transfer: Boolean) {
+    fun delete(transfer: Boolean, creditMinor: Long? = null) {
         val current = state.value ?: return
         val preview = current.preview ?: return
         runOperation(current) {
-            save(preview, if (transfer) checkNotNull(current.recipientId) else null)
+            save(preview, if (transfer) checkNotNull(current.recipientId) else null, creditMinor)
         }
     }
 
     private suspend fun save(
         preview: AccountDeletionPreview,
         recipientId: String?,
+        creditMinor: Long? = null,
     ): AccountDeletionState {
-        check(repository.deleteAccount(preview, recipientId))
+        check(repository.deleteAccount(preview, recipientId, creditMinor))
         return AccountDeletionState(AccountDeletionStep.DONE)
     }
 

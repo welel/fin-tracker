@@ -80,9 +80,16 @@ internal fun TransferDetailsScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 HistoryDetail(
-                    R.string.transfer_amount,
-                    transferMoney(transfer.fromAmountMinor, entry.currencyCode),
+                    if (entry.isCrossCurrency) R.string.transfer_debit_amount
+                    else R.string.transfer_amount,
+                    transferMoney(transfer.fromAmountMinor, entry.fromCurrencyCode),
                 )
+                if (entry.isCrossCurrency) {
+                    HistoryDetail(
+                        R.string.transfer_credit_amount,
+                        transferMoney(transfer.toAmountMinor, entry.toCurrencyCode),
+                    )
+                }
                 HistoryDetail(R.string.transfer_from_account, entry.fromAccountName)
                 HistoryDetail(R.string.transfer_to_account, entry.toAccountName)
                 HistoryDetail(

@@ -171,6 +171,35 @@ class AccountDeletionRepositoryTest {
     }
 
     @Test
+    fun closingAcrossCurrenciesRequiresAnAmountAndMovesTheDebtSign() = runBlocking {
+        withLedger(openingBalanceMinor = 2_000L) { _, repository ->
+            repository.saveAccount(
+                "usd",
+                isNew = true,
+                details = details("USD", 500L).copy(currency = Currency.USD),
+            )
+            val preview = checkNotNull(repository.previewAccountDeletion(MAIN_ACCOUNT_ID, false))
+            assertFalse(repository.deleteAccount(preview, recipientId = "usd"))
+            assertFalse(
+                repository.deleteAccount(preview, recipientId = "usd", recipientAmountMinor = 35L)
+            )
+            assertEquals(-3_000L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+            assertEquals(500L, repository.getAccount("usd")?.balanceMinor)
+
+            assertTrue(
+                repository.deleteAccount(preview, recipientId = "usd", recipientAmountMinor = -35L)
+            )
+            assertEquals(465L, repository.getAccount("usd")?.balanceMinor)
+            assertEquals(1_000L, repository.getAccount(B_ID)?.balanceMinor)
+            val entry = repository.transfers.first().single()
+            assertEquals(-3_000L, entry.transfer.fromAmountMinor)
+            assertEquals(-35L, entry.transfer.toAmountMinor)
+            assertEquals("RUB", entry.fromCurrencyCode)
+            assertEquals("USD", entry.toCurrencyCode)
+        }
+    }
+
+    @Test
     fun deletingAnExcludedAccountAndItsExpenseLeavesTotalUnchanged() = runBlocking {
         Room.inMemoryDatabaseBuilder(context, TrackerDatabase::class.java).build().useDatabase {
             val repository = TrackerRepository(it, clock, ZoneOffset.UTC)

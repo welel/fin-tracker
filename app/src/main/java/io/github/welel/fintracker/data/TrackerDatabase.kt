@@ -119,14 +119,19 @@ internal data class TransferHistoryEntry(
     @Embedded val transfer: TransferEntity,
     val fromAccountName: String,
     val toAccountName: String,
-    val currencyCode: String,
+    val fromCurrencyCode: String,
+    val toCurrencyCode: String,
     val hasDeletedAccount: Boolean,
-)
+) {
+    val isCrossCurrency: Boolean
+        get() = fromCurrencyCode != toCurrencyCode
+}
 
 private const val TRANSFER_HISTORY_QUERY =
     """
     SELECT transfers.*, source.name AS fromAccountName, target.name AS toAccountName,
-        source.currencyCode, (source.deleted OR target.deleted) AS hasDeletedAccount
+        source.currencyCode AS fromCurrencyCode, target.currencyCode AS toCurrencyCode,
+        (source.deleted OR target.deleted) AS hasDeletedAccount
     FROM transfers
     JOIN accounts AS source ON source.id = transfers.fromAccountId
     JOIN accounts AS target ON target.id = transfers.toAccountId

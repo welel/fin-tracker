@@ -30,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -66,7 +65,6 @@ import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransferHistoryEntry
 import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
-import io.github.welel.fintracker.domain.CalculatorState
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.feature.accounts.AccountDeletionDialog
 import io.github.welel.fintracker.feature.accounts.AccountDeletionViewModel
@@ -78,8 +76,9 @@ import io.github.welel.fintracker.feature.accounts.EditBalanceViewModel
 import io.github.welel.fintracker.feature.accounts.TRANSFER_HISTORY
 import io.github.welel.fintracker.feature.accounts.TransferFormScreen
 import io.github.welel.fintracker.feature.accounts.TransferFormViewModel
+import io.github.welel.fintracker.feature.accounts.TransferSide
 import io.github.welel.fintracker.feature.accounts.transferHistoryDestination
-import io.github.welel.fintracker.feature.calculator.CalculatorScreen
+import io.github.welel.fintracker.feature.calculator.LedgerCalculator
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.categories.CategoryFormRoute
 import io.github.welel.fintracker.feature.categories.CategoryFormViewModel
@@ -135,12 +134,6 @@ private fun transactionFormRoute(
 ) =
     "$TRANSACTION_FORM/${mode.name}/${Uri.encode(value)}" +
         (accountId?.let { "?$ACCOUNT_ID=${Uri.encode(it)}" } ?: "")
-
-private val calculatorStateSaver =
-    listSaver<CalculatorState, Any>(
-        save = { listOf(it.expression, it.evaluated) },
-        restore = { CalculatorState(it[0] as String, it[1] as Boolean) },
-    )
 
 @Composable
 internal fun LedgerNavigation(
@@ -282,7 +275,7 @@ internal fun LedgerNavigation(
                     },
                     loading = { LedgerLoading() },
                 )
-                AccountDeletionDialog(deletionModel)
+                AccountDeletionDialog(deletionModel, exchangeRates, onRefreshExchangeRates)
             }
             transferHistoryDestination(
                 repository,
@@ -341,15 +334,21 @@ internal fun LedgerNavigation(
                                     TransferFormViewModel(
                                         repository,
                                         createSavedStateHandle(),
-                                        original?.let { Currency.valueOf(it.currencyCode) }
-                                            ?: currency,
-                                        original?.transfer,
+                                        currency,
+                                        original,
                                         editing,
                                     )
                                 }
                             }
                     )
-                TransferRoute(model, repository, onExit)
+                TransferRoute(
+                    model,
+                    repository,
+                    currency,
+                    exchangeRates,
+                    onRefreshExchangeRates,
+                    onExit,
+                )
             }
             composable(
                 route = "$ACCOUNT_FORM?$ACCOUNT_ID={$ACCOUNT_ID}",
@@ -413,7 +412,12 @@ internal fun LedgerNavigation(
                         }
                         ?.let { accountId -> { deletionModel.open(accountId) } }
                 AccountFormRoute(model, onExit, onDelete)
-                AccountDeletionDialog(deletionModel, onDeleted = onExit)
+                AccountDeletionDialog(
+                    deletionModel,
+                    exchangeRates,
+                    onRefreshExchangeRates,
+                    onDeleted = onExit,
+                )
             }
             composable(LedgerDestination.CATEGORIES.name) { categoriesEntry ->
                 val items by repository.categories.collectAsStateWithLifecycle(initialValue = null)
@@ -642,6 +646,9 @@ internal fun LedgerNavigation(
 private fun TransferRoute(
     model: TransferFormViewModel,
     repository: TrackerRepository,
+    currency: Currency,
+    exchangeRates: StateFlow<ExchangeRateState>,
+    onRefreshExchangeRates: () -> Unit,
     onExit: () -> Unit,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
@@ -649,11 +656,16 @@ private fun TransferRoute(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val view = LocalView.current
-    var calculatorOpen by rememberSaveable { mutableStateOf(false) }
+    var calculatorSide by rememberSaveable { mutableStateOf<TransferSide?>(null) }
+    val rateState by exchangeRates.collectAsStateWithLifecycle()
+    val rates = rateState.snapshot?.rates
+    LaunchedEffect(state.draft.isCrossCurrency) {
+        if (state.draft.isCrossCurrency) onRefreshExchangeRates()
+    }
     val formStateHolder = rememberSaveableStateHolder()
     val onBack = {
-        if (calculatorOpen) {
-            calculatorOpen = false
+        if (calculatorSide != null) {
+            calculatorSide = null
         } else if (view.rootWindowInsets?.isVisible(AndroidWindowInsets.Type.ime()) == true) {
             keyboard?.hide()
             focus.clearFocus()
@@ -665,41 +677,40 @@ private fun TransferRoute(
     LaunchedEffect(state.saved) { if (state.saved) onExit() }
 
     val currentAccounts = accounts
+    val side = calculatorSide
     if (currentAccounts == null) {
         LedgerLoading()
-    } else if (calculatorOpen) {
+    } else if (side != null) {
         LedgerCalculator(
             onUseResult = { amount ->
-                model.changeDraft { it.copy(amount = amount) }
-                calculatorOpen = false
+                model.changeAmount(side, amount)
+                calculatorSide = null
             },
             onBack = onBack,
         )
     } else {
-        val currency =
-            currentAccounts.firstOrNull { it.id == state.draft.fromAccountId }?.currency
-                ?: model.currency
         formStateHolder.SaveableStateProvider("form") {
             TransferFormScreen(
                 state = state,
                 currency = currency,
+                rates = rates,
                 accounts = currentAccounts,
                 originalForEdit = model.originalForEdit,
                 onChange = model::changeDraft,
-                onSource = { source ->
-                    val recipient = currentAccounts.firstOrNull { it.id == state.draft.toAccountId }
-                    model.selectSource(source, recipient)
-                },
+                onAccount = model::selectAccount,
+                onResolvePair = model::resolvePair,
+                onAmount = model::changeAmount,
+                onRecalculate = { model.recalculate(it, rates) },
                 onComment = model::changeComment,
                 onOpenCalculator = {
                     keyboard?.hide()
                     focus.clearFocus()
-                    calculatorOpen = true
+                    calculatorSide = it
                 },
                 onSave = {
                     keyboard?.hide()
                     focus.clearFocus()
-                    model.save(currency)
+                    model.save(rates)
                 },
                 onBack = onBack,
                 onKeepEditing = model::keepEditing,
@@ -814,18 +825,6 @@ private fun TransactionRoute(
             onDiscard = onExit,
         )
     }
-}
-
-@Composable
-private fun LedgerCalculator(onUseResult: (String) -> Unit, onBack: () -> Unit) {
-    var calculator by
-        rememberSaveable(stateSaver = calculatorStateSaver) { mutableStateOf(CalculatorState()) }
-    CalculatorScreen(
-        state = calculator,
-        onKey = { calculator = calculator.press(it) },
-        onUseResult = onUseResult,
-        onBack = onBack,
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -47,7 +47,7 @@ class TransferRepositoryTest {
             assertEquals(transfer, entry.transfer)
             assertEquals("Main", entry.fromAccountName)
             assertEquals("Reserve", entry.toAccountName)
-            assertEquals("RUB", entry.currencyCode)
+            assertEquals("RUB", entry.fromCurrencyCode)
             assertBalances(repository, source = 187_433L, destination = 22_567L)
             assertTrue(repository.transactions.first().isEmpty())
             assertTrue(repository.homeLedger.first().all { it.transactions.isEmpty() })
@@ -57,11 +57,12 @@ class TransferRepositoryTest {
     @Test
     fun creditFailureAfterTheDebitLeavesBothBalancesAndHistoryUntouched() = runBlocking {
         withAccounts { database, repository ->
+            val cross = transfer.copy(toAccountId = USD_ID, toAmountMinor = 140L)
             val sqlite = database.openHelper.writableDatabase
             sqlite.execSQL(
                 """
                 CREATE TRIGGER block_credit BEFORE UPDATE OF balanceMinor ON accounts
-                WHEN NEW.id = '$RESERVE_ID'
+                WHEN NEW.id = '$USD_ID'
                   AND (SELECT balanceMinor FROM accounts WHERE id = '$MAIN_ACCOUNT_ID') = 187433
                 BEGIN
                     SELECT RAISE(ABORT, 'simulated credit failure after debit');
@@ -70,21 +71,21 @@ class TransferRepositoryTest {
                     .trimIndent()
             )
 
-            val failure = runCatching { repository.saveTransfer(transfer) }.exceptionOrNull()
+            val failure = runCatching { repository.saveTransfer(cross) }.exceptionOrNull()
             assertTrue(failure is SQLiteConstraintException)
-            assertBalances(repository, source = 200_000L, destination = 10_000L)
+            assertR02Balances(repository, source = 200_000L, reserve = 10_000L, dollars = 0L)
             assertTrue(repository.transfers.first().isEmpty())
 
             sqlite.execSQL("DROP TRIGGER block_credit")
-            assertTrue(repository.saveTransfer(transfer))
-            assertBalances(repository, source = 187_433L, destination = 22_567L)
-            assertEquals(transfer, repository.transfers.first().single().transfer)
+            assertTrue(repository.saveTransfer(cross))
+            assertR02Balances(repository, source = 187_433L, reserve = 10_000L, dollars = 140L)
+            assertEquals(cross, repository.transfers.first().single().transfer)
         }
     }
 
     @Test
     fun rejectsInvalidTransfersAndAllowsOverdraftWithoutLosingArchivedHistory() = runBlocking {
-        withAccounts { database, repository ->
+        withAccounts { _, repository ->
             val invalidTransfers =
                 listOf(
                     transfer.copy(toAccountId = MAIN_ACCOUNT_ID),
@@ -109,11 +110,55 @@ class TransferRepositoryTest {
                     newTransfer.copy(fromAccountId = RESERVE_ID, toAccountId = MAIN_ACCOUNT_ID)
                 )
             )
-            database.trackerDao().insertAccount(AccountEntity("dollars", "Dollars", "USD", 0))
-            assertFalse(repository.saveTransfer(newTransfer.copy(toAccountId = "dollars")))
+            assertFalse(
+                repository.saveTransfer(
+                    newTransfer.copy(toAccountId = "dollars"),
+                    expectedToCurrency = Currency.RUB,
+                )
+            )
             assertEquals(overdraft, repository.transfers.first().single().transfer)
             assertEquals("Reserve", repository.transfers.first().single().toAccountName)
             assertBalances(repository, source = -10_000L, destination = 220_000L)
+        }
+    }
+
+    @Test
+    fun crossCurrencyR02AppliesOnlyEnteredAmountsAndReversesBothSides() = runBlocking {
+        withAccounts { _, repository ->
+            assertTrue(repository.saveTransfer(transfer))
+            assertR02Balances(repository, source = 187_433L, reserve = 22_567L, dollars = 0L)
+            val cross =
+                transfer.copy(
+                    id = "cross",
+                    toAccountId = USD_ID,
+                    fromAmountMinor = 90_000L,
+                    toAmountMinor = 1_000L,
+                )
+            assertFalse(repository.saveTransfer(cross.copy(toAmountMinor = 0)))
+            assertFalse(repository.saveTransfer(cross.copy(toAmountMinor = -1)))
+            assertFalse(repository.saveTransfer(cross, Currency.RUB, Currency.EUR))
+            assertR02Balances(repository, source = 187_433L, reserve = 22_567L, dollars = 0L)
+            val first = async { repository.saveTransfer(cross, Currency.RUB, Currency.USD) }
+            val second = async { repository.saveTransfer(cross, Currency.RUB, Currency.USD) }
+            assertTrue(first.await())
+            assertTrue(second.await())
+            assertR02Balances(repository, source = 97_433L, reserve = 22_567L, dollars = 1_000L)
+
+            val edit = cross.copy(fromAmountMinor = 81_055L, toAmountMinor = 925L)
+            assertTrue(repository.updateTransfer(edit, Currency.RUB, Currency.USD))
+            assertR02Balances(repository, source = 106_378L, reserve = 22_567L, dollars = 925L)
+            val entry = repository.observeTransfer(cross.id).first()!!
+            assertEquals(edit, entry.transfer)
+            assertEquals("RUB", entry.fromCurrencyCode)
+            assertEquals("USD", entry.toCurrencyCode)
+            assertTrue(repository.transactions.first().isEmpty())
+            assertTrue(repository.homeLedger.first().all { it.transactions.isEmpty() })
+            assertEquals(2, repository.transfers.first().size)
+
+            assertTrue(repository.deleteTransfer(cross.id))
+            assertTrue(repository.deleteTransfer(cross.id))
+            assertR02Balances(repository, source = 187_433L, reserve = 22_567L, dollars = 0L)
+            assertEquals(transfer, repository.transfers.first().single().transfer)
         }
     }
 
@@ -182,6 +227,7 @@ class TransferRepositoryTest {
             val repository = TrackerRepository(it)
             repository.initialize(Currency.RUB, 200_000L)
             it.trackerDao().insertAccount(AccountEntity(RESERVE_ID, "Reserve", "RUB", 10_000L))
+            it.trackerDao().insertAccount(AccountEntity(USD_ID, "Dollars", "USD", 0))
             action(it, repository)
         }
     }
@@ -197,7 +243,20 @@ class TransferRepositoryTest {
         assertEquals(210_000L.toBigInteger(), accounts.totalBalanceMinor(Currency.RUB))
     }
 
+    private suspend fun assertR02Balances(
+        repository: TrackerRepository,
+        source: Long,
+        reserve: Long,
+        dollars: Long,
+    ) {
+        assertEquals(source, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+        assertEquals(reserve, repository.getAccount(RESERVE_ID)?.balanceMinor)
+        assertEquals(dollars, repository.getAccount(USD_ID)?.balanceMinor)
+    }
+
     private companion object {
+        const val USD_ID = "dollars"
+
         const val RESERVE_ID = "reserve"
     }
 }
