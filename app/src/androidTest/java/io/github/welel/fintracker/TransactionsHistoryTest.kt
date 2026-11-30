@@ -2,6 +2,7 @@ package io.github.welel.fintracker
 
 import android.view.KeyEvent
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -64,7 +65,7 @@ class TransactionsHistoryTest {
         compose.onNodeWithText("Expenses").assertIsSelected()
         compose.onNodeWithText("Week").assertIsSelected()
         compose.onNodeWithText(rangeLabel(weekStart, weekEnd)).assertIsDisplayed()
-        assertTotal("7 RUB", "Health")
+        assertTotal("7 RUB")
         compose.onNodeWithText(bookingDayLabel).assertIsDisplayed()
         compose.onNodeWithText("Leisure").assertDoesNotExist()
         compose.onNodeWithText(previousDayLabel).assertDoesNotExist()
@@ -89,7 +90,7 @@ class TransactionsHistoryTest {
         pressBack()
         waitFor(health)
         compose.onNodeWithText("Leisure").assertDoesNotExist()
-        assertTotal("7 RUB", "Health")
+        assertTotal("7 RUB")
 
         pressBack()
         waitFor(compose.onNodeWithContentDescription("Open menu"))
@@ -218,7 +219,7 @@ class TransactionsHistoryTest {
             compose.onNodeWithText("Tags").performClick()
             compose.onNodeWithText("and").performClick()
             applyFilters()
-            assertTotal("250 RUB", "Health")
+            assertTotal("250 RUB")
             health.assertIsDisplayed()
             leisure.assertDoesNotExist()
 
@@ -227,15 +228,13 @@ class TransactionsHistoryTest {
             selectCategory("Leisure")
             applyFilters()
             assertTotal("0 RUB")
-            compose
-                .onNodeWithText("There were no transactions in the selected period")
-                .assertIsDisplayed()
+            compose.onNodeWithText("No transactions match your filters").assertIsDisplayed()
 
             compose.onNodeWithContentDescription("Remove tag filter T1").performClick()
-            assertTotal("650 RUB", "Leisure")
+            assertTotal("650 RUB")
             leisure.assertIsDisplayed()
             compose.onNodeWithContentDescription("Clear tag filters").performClick()
-            assertTotal("650 RUB", "Leisure")
+            assertTotal("650 RUB")
             openFilters()
             compose.onNodeWithText("Reset all").performClick()
             applyFilters()
@@ -249,7 +248,7 @@ class TransactionsHistoryTest {
             selectWeekOnHome()
             compose.onNodeWithText("Health").performScrollTo().performClick()
             waitForText("Transactions")
-            assertTotal("250 RUB", "Health")
+            assertTotal("250 RUB")
             compose
                 .onNodeWithContentDescription("Remove category filter Health")
                 .assertIsDisplayed()
@@ -257,7 +256,7 @@ class TransactionsHistoryTest {
             openFilters()
             compose.onNodeWithText("Reset all").performClick()
             compose.onNodeWithContentDescription("Cancel").performClick()
-            assertTotal("250 RUB", "Health")
+            assertTotal("250 RUB")
             openFilters()
             selectCategory("Leisure")
             compose.onNodeWithText("Tags").performClick()
@@ -271,13 +270,13 @@ class TransactionsHistoryTest {
                 .onNode(hasSetTextAction() and hasText("Search transactions"))
                 .performTextReplacement("pharmacy")
             val health = row("Main", "Health", "250 RUB", "Pharmacy")
-            assertTotal("250 RUB", "Health")
+            assertTotal("250 RUB")
             health.performScrollTo().performClick()
             waitForText("Transaction details")
 
             pressBack()
             waitForText("Transactions")
-            assertTotal("250 RUB", "Health")
+            assertTotal("250 RUB")
             compose.onNode(hasSetTextAction() and hasText("pharmacy")).assertIsDisplayed()
             compose.onNodeWithContentDescription("Remove tag filter T2").assertIsDisplayed()
             compose.onNodeWithContentDescription("Close search").performClick()
@@ -285,7 +284,7 @@ class TransactionsHistoryTest {
 
             accountSelection("Total").performClick()
             compose.onNodeWithText("Reserve").performClick()
-            assertTotal("650 RUB", "Leisure")
+            assertTotal("650 RUB")
             compose
                 .onNodeWithContentDescription("Remove category filter Health")
                 .assertDoesNotExist()
@@ -295,7 +294,7 @@ class TransactionsHistoryTest {
             compose.onNodeWithContentDescription("Remove tag filter T2").assertIsDisplayed()
 
             compose.onNodeWithText("Income").performClick()
-            assertTotal("20 RUB", "Paycheck")
+            assertTotal("20 RUB")
             compose.onNodeWithContentDescription("Clear category filters").assertDoesNotExist()
             compose.onNodeWithContentDescription("Clear tag filters").assertDoesNotExist()
 
@@ -482,12 +481,10 @@ class TransactionsHistoryTest {
         return compose.onNode(if (comment.isEmpty()) fields else fields and hasText(comment))
     }
 
-    private fun assertTotal(amount: String, rowCategory: String? = null) {
-        compose.onNode(hasText("Total") and !hasClickAction()).assertIsDisplayed()
-        val amountMatcher = hasText(amount)
-        val matcher =
-            if (rowCategory == null) amountMatcher else amountMatcher and !hasText(rowCategory)
-        waitFor(compose.onNode(matcher))
+    private fun assertTotal(amount: String) {
+        val total = compose.onNode(hasText("Total") and !hasClickAction())
+        waitFor(total)
+        total.assert(hasText(amount))
     }
 
     private fun assertAbove(first: SemanticsNodeInteraction, second: SemanticsNodeInteraction) {

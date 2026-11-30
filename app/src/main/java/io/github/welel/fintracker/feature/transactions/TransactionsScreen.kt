@@ -251,7 +251,10 @@ internal fun TransactionsScreen(
 @Composable
 private fun TransactionTotal(total: BigInteger, currency: Currency) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+        modifier =
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).semantics(
+                mergeDescendants = true
+            ) {},
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
