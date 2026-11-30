@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -18,8 +19,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.CategoryEntity
+import io.github.welel.fintracker.data.TagEntity
 import io.github.welel.fintracker.data.TaggedTransaction
 import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
@@ -63,28 +65,32 @@ private val bookingDateFormat = DateTimeFormatter.ofPattern("MMMM d, yyyy (EEE)"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransactionsScreen(
+    listState: LazyListState,
     account: AccountEntity?,
     accounts: List<AccountEntity>?,
-    deletedAccounts: List<AccountEntity>,
+    accountsById: Map<String, AccountEntity>,
     currency: Currency,
     categories: Map<String, CategoryEntity>,
-    categoryFilter: CategoryEntity?,
+    categoryFilters: List<CategoryEntity>,
+    tagFilters: List<TagEntity>,
+    searching: Boolean,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    onToggleSearch: () -> Unit,
+    onFilters: (() -> Unit)?,
     transactions: List<TaggedTransaction>?,
     selectedTab: Int,
     kind: PeriodKind,
     rangeLabel: String,
     onAccountSelected: (String?) -> Unit,
     onTabSelected: (Int) -> Unit,
-    onClearCategory: () -> Unit,
+    onRemoveCategory: (String?) -> Unit,
+    onRemoveTag: (String?) -> Unit,
     onPeriodSelected: (PeriodKind) -> Unit,
     onShiftPeriod: ((Long) -> Unit)?,
     onDetails: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    val accountsById =
-        remember(accounts, deletedAccounts) {
-            (accounts.orEmpty() + deletedAccounts).associateBy { it.id }
-        }
     val balance = account?.balanceMinor?.toBigInteger() ?: accounts?.totalBalanceMinor()
     val days =
         remember(transactions) { transactions.orEmpty().groupBy { it.transaction.bookingEpochDay } }
@@ -119,10 +125,33 @@ internal fun TransactionsScreen(
                     }
                 },
                 navigationIcon = { BackButton(onBack) },
+                actions = {
+                    IconButton(onClick = onToggleSearch) {
+                        Icon(
+                            painterResource(
+                                if (searching) R.drawable.symbol_close else R.drawable.symbol_search
+                            ),
+                            contentDescription =
+                                stringResource(
+                                    if (searching) R.string.close_transaction_search
+                                    else R.string.search_transactions
+                                ),
+                        )
+                    }
+                    IconButton(onClick = { onFilters?.invoke() }, enabled = onFilters != null) {
+                        Icon(
+                            painterResource(R.drawable.symbol_filter),
+                            contentDescription = stringResource(R.string.transaction_filters),
+                        )
+                    }
+                },
             )
         }
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            state = listState,
+        ) {
             item {
                 Surface(
                     shape = MaterialTheme.shapes.large,
@@ -134,18 +163,34 @@ internal fun TransactionsScreen(
                     }
                 }
             }
-            if (categoryFilter != null) {
+            if (searching) {
                 item {
-                    InputChip(
-                        selected = true,
-                        onClick = onClearCategory,
-                        label = { Text(categoryFilter.name) },
-                        trailingIcon = {
-                            Icon(
-                                painterResource(R.drawable.symbol_backspace),
-                                contentDescription = stringResource(R.string.clear_category_filter),
-                            )
-                        },
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = onSearchChange,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        label = { Text(stringResource(R.string.search_transactions)) },
+                        singleLine = true,
+                    )
+                }
+            }
+            if (categoryFilters.isNotEmpty()) {
+                item {
+                    TransactionFilterChips(
+                        categoryFilters.map { it.id to it.name },
+                        R.string.clear_category_filters,
+                        R.string.remove_category_filter,
+                        onRemoveCategory,
+                    )
+                }
+            }
+            if (tagFilters.isNotEmpty()) {
+                item {
+                    TransactionFilterChips(
+                        tagFilters.map { it.id to it.name },
+                        R.string.clear_tag_filters,
+                        R.string.remove_tag_filter,
+                        onRemoveTag,
                     )
                 }
             }
@@ -157,7 +202,15 @@ internal fun TransactionsScreen(
                 transactions.isEmpty() ->
                     item {
                         Text(
-                            stringResource(R.string.transactions_empty),
+                            stringResource(
+                                if (
+                                    categoryFilters.isNotEmpty() ||
+                                        tagFilters.isNotEmpty() ||
+                                        search.isNotBlank()
+                                )
+                                    R.string.filtered_transactions_empty
+                                else R.string.transactions_empty
+                            ),
                             modifier = Modifier.fillMaxWidth().padding(24.dp),
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
