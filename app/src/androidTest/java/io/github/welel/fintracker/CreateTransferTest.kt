@@ -155,6 +155,107 @@ class CreateTransferTest {
         }
     }
 
+    @Test
+    fun quoteFollowsDebitUntilManualCreditAndHistoryShowsBothAmounts() =
+        withLedger(extraCurrencies = true, rateMode = "first") {
+            launchLedger().use { activity ->
+                openDrawerItem("Accounts")
+                openForm()
+                selectSource()
+                action(TO_ACCOUNT).performClick()
+                waitFor(accountOption("Dollars")).performClick()
+                waitFor(text("0 USD"))
+                val debit = field("Debit amount")
+                val credit = field("Credit amount")
+                debit.performScrollTo().performClick().performTextReplacement("900")
+                waitFor(
+                    compose.onNode(
+                        hasSetTextAction() and hasText("Credit amount") and hasText("10")
+                    )
+                )
+                debit.performTextReplacement("990")
+                credit.assertTextContains("11")
+                credit.performScrollTo().performClick().performTextReplacement("10")
+                waitFor(description("Recalculate RUB amount")).assertIsEnabled()
+                debit.performScrollTo().performClick().performTextReplacement("810")
+                credit.assertTextContains("10")
+                description("Recalculate USD amount").performClick()
+                credit.assertTextContains("9")
+                debit.performTextReplacement("900")
+                credit.assertTextContains("9")
+                credit.performScrollTo().performClick().performTextReplacement("10")
+                hideKeyboard(activity)
+                action("Add").performClick()
+                waitFor(action("Transfer history")).performClick()
+                val row =
+                    compose.onNode(hasClickAction() and hasText("900 RUB") and hasText("10 USD"))
+                waitFor(row).performClick()
+                waitFor(text("Transfer details"))
+                waitFor(text("900 RUB"))
+                waitFor(text("10 USD"))
+                waitFor(description("Edit")).performClick()
+                waitFor(text("Edit transfer"))
+                debit.performScrollTo().performTextReplacement("810.55")
+                credit.performScrollTo().performTextReplacement("9.25")
+                hideKeyboard(activity)
+                action("Save").performClick()
+                waitFor(text("810.55 RUB"))
+                waitFor(text("9.25 USD"))
+                action("Copy").performClick()
+                waitFor(text("Create transfer"))
+                debit.performScrollTo().assertTextContains("810.55")
+                credit.performScrollTo().assertTextContains("9.25")
+                back()
+                waitFor(text("Transfer details"))
+            }
+            withRepository {
+                assertEquals(118_945L, it.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+                assertEquals(925L, it.getAccount("usd")?.balanceMinor)
+                assertEquals(1, it.transfers.first().size)
+            }
+        }
+
+    @Test
+    fun offlinePairChangesRequireConfirmationAndDiscardTheOldEquivalent() =
+        withLedger(extraCurrencies = true, rateMode = "offline") {
+            launchLedger().use { activity ->
+                openDrawerItem("Accounts")
+                openForm()
+                selectSource()
+                action(TO_ACCOUNT).performClick()
+                waitFor(accountOption("Dollars")).performClick()
+                val debit = field("Debit amount")
+                val credit = field("Credit amount")
+                debit.performScrollTo().performClick().performTextReplacement("900")
+                hideKeyboard(activity)
+                action("Add").assertIsNotEnabled()
+                credit.performScrollTo().performTextReplacement("10")
+                hideKeyboard(activity)
+                action("Add").assertIsEnabled()
+
+                action(TO_ACCOUNT).performScrollTo().performClick()
+                waitFor(accountOption("Euros")).performClick()
+                waitFor(text("Confirm new account pair"))
+                action("Cancel").performClick()
+                credit.performScrollTo().assertTextContains("10")
+                action(TO_ACCOUNT).performScrollTo().performClick()
+                waitFor(accountOption("Euros")).performClick()
+                waitFor(text("Confirm new account pair"))
+                action("Confirm").performClick()
+                debit.performScrollTo().assertTextContains("900")
+                action("Add").assertIsNotEnabled()
+                credit.performScrollTo().performTextReplacement("9")
+                hideKeyboard(activity)
+                action("Add").performClick()
+                waitFor(text("New transfer"))
+            }
+            withRepository {
+                assertEquals(0L, it.getAccount("usd")?.balanceMinor)
+                assertEquals(900L, it.getAccount("eur")?.balanceMinor)
+                assertEquals(110_000L, it.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+            }
+        }
+
     private fun openDrawerItem(label: String) {
         waitFor(description("Open menu")).performClick()
         waitFor(action(label)).performClick()
@@ -222,7 +323,14 @@ class CreateTransferTest {
         return node
     }
 
-    private fun withLedger(reserveArchived: Boolean = false, test: () -> Unit) {
+    private fun withLedger(
+        reserveArchived: Boolean = false,
+        extraCurrencies: Boolean = false,
+        rateMode: String? = null,
+        test: () -> Unit,
+    ) {
+        val fixture = context.filesDir.resolve("exchange-rate-fixture.properties")
+        check(!fixture.exists())
         var ownsDatabase = false
         try {
             withRepository { repository ->
@@ -244,10 +352,30 @@ class CreateTransferTest {
                         false,
                     ),
                 )
+                if (extraCurrencies) {
+                    for ((name, currency) in
+                        listOf("Dollars" to Currency.USD, "Euros" to Currency.EUR)) {
+                        repository.saveAccount(
+                            currency.name.lowercase(),
+                            isNew = true,
+                            AccountDetails(
+                                name,
+                                0,
+                                DEFAULT_ACCOUNT_ICON,
+                                DEFAULT_ACCOUNT_COLOR,
+                                "",
+                                false,
+                                currency,
+                            ),
+                        )
+                    }
+                }
                 if (reserveArchived) repository.setAccountArchived(RESERVE_ID, archived = true)
             }
+            if (rateMode != null) fixture.writeText("mode=$rateMode\nnow=2026-01-15T12:00:00Z\n")
             test()
         } finally {
+            if (rateMode != null) fixture.delete()
             if (ownsDatabase) context.deleteDatabase("fin-tracker.db")
         }
     }

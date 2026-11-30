@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -15,20 +16,38 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountDeletionPreview
+import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.currency
+import io.github.welel.fintracker.data.rates.ExchangeRateState
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.editableTransferMagnitude
 import io.github.welel.fintracker.domain.formatMinorAmount
+import io.github.welel.fintracker.domain.parseTransferAmount
+import io.github.welel.fintracker.domain.quotedTransferAmount
+import io.github.welel.fintracker.feature.calculator.LedgerCalculator
 import java.math.BigInteger
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
-internal fun AccountDeletionDialog(model: AccountDeletionViewModel, onDeleted: () -> Unit = {}) {
+internal fun AccountDeletionDialog(
+    model: AccountDeletionViewModel,
+    exchangeRates: StateFlow<ExchangeRateState>,
+    onRefreshExchangeRates: () -> Unit,
+    onDeleted: () -> Unit = {},
+) {
     val state by model.state.collectAsStateWithLifecycle()
     val current = state ?: return
     val preview = current.preview
@@ -123,7 +142,15 @@ internal fun AccountDeletionDialog(model: AccountDeletionViewModel, onDeleted: (
                                 onClick = { model.confirmRecipient(recipient.id) },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(recipient.name)
+                                Column {
+                                    Text(recipient.name)
+                                    Text(
+                                        deletionMoney(
+                                            recipient.balanceMinor.toBigInteger(),
+                                            recipient.currencyCode,
+                                        )
+                                    )
+                                }
                             }
                         }
                     }
@@ -135,14 +162,121 @@ internal fun AccountDeletionDialog(model: AccountDeletionViewModel, onDeleted: (
         AccountDeletionStep.CONFIRM_TRANSFER -> {
             val recipient =
                 checkNotNull(preview.recipients.firstOrNull { it.id == current.recipientId })
-            DeletionDialog(
+            ConfirmDeletionTransfer(
                 model,
                 current.busy,
-                title = stringResource(R.string.account_delete_confirm_transfer),
-                action = R.string.account_delete_transfer,
-                onConfirm = { model.delete(true) },
-                content = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                preview,
+                recipient,
+                balance,
+                exchangeRates,
+                onRefreshExchangeRates,
+            )
+        }
+        AccountDeletionStep.FAILED,
+        AccountDeletionStep.DONE -> Unit
+    }
+}
+
+@Composable
+private fun ConfirmDeletionTransfer(
+    model: AccountDeletionViewModel,
+    busy: Boolean,
+    preview: AccountDeletionPreview,
+    recipient: AccountEntity,
+    balance: String,
+    exchangeRates: StateFlow<ExchangeRateState>,
+    onRefreshExchangeRates: () -> Unit,
+) {
+    val account = preview.account
+    val isCrossCurrency = account.currency != recipient.currency
+    val debt = account.balanceMinor < 0
+    var manualCredit by rememberSaveable(recipient.id) { mutableStateOf<String?>(null) }
+    var calculatorOpen by rememberSaveable { mutableStateOf(false) }
+    val rateState by exchangeRates.collectAsStateWithLifecycle()
+    LaunchedEffect(isCrossCurrency) { if (isCrossCurrency) onRefreshExchangeRates() }
+    val quote =
+        if (isCrossCurrency) {
+            rateState.snapshot
+                ?.rates
+                .quotedTransferAmount(
+                    account.balanceMinor.toBigInteger(),
+                    account.currency,
+                    recipient.currency,
+                    debt,
+                )
+        } else null
+    val credit = manualCredit ?: quote.orEmpty()
+    val creditMinor =
+        if (isCrossCurrency) parseTransferAmount(credit, recipient.currency, debt)
+        else account.balanceMinor
+
+    if (calculatorOpen) {
+        Dialog(
+            onDismissRequest = { calculatorOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            LedgerCalculator(
+                onUseResult = {
+                    manualCredit = it
+                    calculatorOpen = false
+                },
+                onBack = { calculatorOpen = false },
+            )
+        }
+    } else {
+        DeletionDialog(
+            model,
+            busy,
+            title = stringResource(R.string.account_delete_confirm_transfer),
+            action = R.string.account_delete_transfer,
+            canConfirm = creditMinor != null,
+            onConfirm = { model.delete(true, creditMinor) },
+            content = {
+                Column(
+                    Modifier.imePadding().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isCrossCurrency) {
+                        Text(
+                            stringResource(
+                                R.string.transfer_pair_account,
+                                account.name,
+                                account.currencyCode,
+                            )
+                        )
+                        TransferAmountField(
+                            value =
+                                editableTransferMagnitude(
+                                    account.balanceMinor.toBigInteger(),
+                                    account.currency,
+                                ),
+                            currency = account.currency,
+                            label = R.string.transfer_debit_amount,
+                            enabled = !busy,
+                            onAmount = {},
+                            debt = debt,
+                            readOnly = true,
+                        )
+                        Text(
+                            stringResource(
+                                R.string.transfer_pair_account,
+                                recipient.name,
+                                recipient.currencyCode,
+                            )
+                        )
+                        TransferAmountField(
+                            value = credit,
+                            currency = recipient.currency,
+                            label = R.string.transfer_credit_amount,
+                            enabled = !busy,
+                            onAmount = { manualCredit = it },
+                            debt = debt,
+                            onCalculate = { calculatorOpen = true },
+                            onRecalculate = { manualCredit = quote },
+                            canRecalculate = quote != null,
+                        )
+                        if (debt) Text(stringResource(R.string.account_delete_transfer_debt))
+                    } else {
                         Text(
                             stringResource(
                                 R.string.account_delete_transfer_summary,
@@ -150,6 +284,8 @@ internal fun AccountDeletionDialog(model: AccountDeletionViewModel, onDeleted: (
                                 recipient.name,
                             )
                         )
+                    }
+                    if (creditMinor != null) {
                         Text(
                             stringResource(
                                 R.string.account_delete_balance_change,
@@ -159,17 +295,15 @@ internal fun AccountDeletionDialog(model: AccountDeletionViewModel, onDeleted: (
                                     recipient.currencyCode,
                                 ),
                                 deletionMoney(
-                                    preview.balanceAfterTransfer(recipient),
+                                    preview.balanceAfterTransfer(recipient, creditMinor),
                                     recipient.currencyCode,
                                 ),
                             )
                         )
                     }
-                },
-            )
-        }
-        AccountDeletionStep.FAILED,
-        AccountDeletionStep.DONE -> Unit
+                }
+            },
+        )
     }
 }
 
@@ -180,6 +314,7 @@ private fun DeletionDialog(
     title: String,
     action: Int,
     onConfirm: () -> Unit,
+    canConfirm: Boolean = true,
     content: (@Composable () -> Unit)? = null,
 ) {
     AlertDialog(
@@ -192,7 +327,9 @@ private fun DeletionDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, enabled = !busy) { Text(stringResource(action)) }
+            TextButton(onClick = onConfirm, enabled = !busy && canConfirm) {
+                Text(stringResource(action))
+            }
         },
     )
 }

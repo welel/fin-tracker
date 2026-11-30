@@ -3,7 +3,11 @@ package io.github.welel.fintracker
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.domain.Money
+import io.github.welel.fintracker.domain.editableTransferMagnitude
+import io.github.welel.fintracker.domain.parseTransferAmount
+import io.github.welel.fintracker.domain.quotedTransferAmount
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ExchangeRatesTest {
@@ -23,6 +27,34 @@ class ExchangeRatesTest {
             1_010_000.toBigInteger(),
             rates.totalMinor(sequenceOf(Money(100, Currency.USD)), Currency.USDT),
         )
+    }
+
+    @Test
+    fun transferQuotesRoundAtTheDestinationScaleAndExcludeZeroOrOverflow() {
+        assertEquals(
+            "1.839434",
+            rates.quotedTransferAmount(16_391.toBigInteger(), Currency.RUB, Currency.USDT),
+        )
+        assertEquals(
+            "0.01",
+            ExchangeRates("2", "1", "1")
+                .quotedTransferAmount(1.toBigInteger(), Currency.RUB, Currency.USD),
+        )
+        assertNull(rates.quotedTransferAmount(1.toBigInteger(), Currency.RUB, Currency.USD))
+        assertNull(
+            rates.quotedTransferAmount(Long.MAX_VALUE.toBigInteger(), Currency.USD, Currency.USDT)
+        )
+        assertNull(parseTransferAmount("1.1234567", Currency.USDT))
+        assertNull(parseTransferAmount("1.001", Currency.USD))
+    }
+
+    @Test
+    fun closingDebtMagnitudeSupportsTheEntireSignedBalanceRange() {
+        val magnitude = editableTransferMagnitude(Long.MIN_VALUE.toBigInteger(), Currency.USDT)
+        assertEquals("9223372036854.775808", magnitude)
+        assertEquals(Long.MIN_VALUE, parseTransferAmount(magnitude, Currency.USDT, debt = true))
+        assertNull(parseTransferAmount(magnitude, Currency.USDT))
+        assertNull(parseTransferAmount("-1", Currency.USDT, debt = true))
     }
 
     @Test

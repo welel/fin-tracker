@@ -56,8 +56,7 @@ internal fun List<AccountEntity>.totalBalanceMinor(
 
 internal fun List<AccountEntity>.transferSourceAccounts(): List<AccountEntity> {
     val active = filterNot { it.archived || it.deleted }
-    val currencyCounts = active.groupingBy { it.currencyCode }.eachCount()
-    return active.filter { currencyCounts.getValue(it.currencyCode) >= 2 }
+    return active.takeIf { it.size >= 2 }.orEmpty()
 }
 
 internal class TrackerRepository(
@@ -231,7 +230,7 @@ internal class TrackerRepository(
             account = account,
             keepHistory = keepHistory,
             hasHistory = transfers.isNotEmpty() || dao.hasAccountEntries(id),
-            recipients = others.filter { !it.archived && it.currencyCode == account.currencyCode },
+            recipients = others.filterNot { it.archived },
             balanceChanges =
                 others.mapNotNull { other ->
                     val delta = deltas[other.id]?.takeUnless { it == BigInteger.ZERO }
@@ -245,6 +244,7 @@ internal class TrackerRepository(
     suspend fun deleteAccount(
         preview: AccountDeletionPreview,
         recipientId: String? = null,
+        recipientAmountMinor: Long? = null,
     ): Boolean =
         database.withTransaction {
             val account = preview.account
@@ -255,7 +255,24 @@ internal class TrackerRepository(
                 recipientId?.let { id ->
                     preview.recipients.firstOrNull { it.id == id } ?: return@withTransaction false
                 }
-            if (recipient != null && account.balanceMinor == 0L) return@withTransaction false
+            val creditMinor =
+                if (recipient == null) {
+                    if (recipientAmountMinor != null) return@withTransaction false
+                    null
+                } else {
+                    val balance = account.balanceMinor
+                    if (balance == 0L) return@withTransaction false
+                    if (account.currency == recipient.currency) {
+                        if (recipientAmountMinor != null && recipientAmountMinor != balance)
+                            return@withTransaction false
+                        balance
+                    } else {
+                        val credit = recipientAmountMinor ?: return@withTransaction false
+                        if (credit == 0L || (credit < 0) != (balance < 0))
+                            return@withTransaction false
+                        credit
+                    }
+                }
 
             if (!preview.keepHistory) {
                 dao.deleteAccountTransfers(account.id)
@@ -276,10 +293,10 @@ internal class TrackerRepository(
             } else {
                 dao.deleteAccount(account.id)
             }
-            if (recipient != null) {
+            if (recipient != null && creditMinor != null) {
                 dao.updateBalance(
                     recipient.id,
-                    preview.balanceAfterTransfer(recipient).longValueExact(),
+                    preview.balanceAfterTransfer(recipient, creditMinor).longValueExact(),
                 )
                 dao.insertTransfer(
                     TransferEntity(
@@ -287,7 +304,7 @@ internal class TrackerRepository(
                         account.id,
                         recipient.id,
                         account.balanceMinor,
-                        account.balanceMinor,
+                        creditMinor,
                         todayEpochDay(),
                         "",
                     )
@@ -393,11 +410,12 @@ internal class TrackerRepository(
 
     suspend fun saveTransfer(
         transfer: TransferEntity,
-        expectedCurrency: Currency? = null,
+        expectedFromCurrency: Currency? = null,
+        expectedToCurrency: Currency? = null,
     ): Boolean =
         database.withTransaction {
             if (dao.hasTransfer(transfer.id)) return@withTransaction true
-            if (!isValidTransfer(transfer, original = null, expectedCurrency))
+            if (!isValidTransfer(transfer, null, expectedFromCurrency, expectedToCurrency))
                 return@withTransaction false
             dao.insertTransfer(transfer)
             applyTransferChange(transfer, original = null)
@@ -406,13 +424,14 @@ internal class TrackerRepository(
 
     suspend fun updateTransfer(
         transfer: TransferEntity,
-        expectedCurrency: Currency? = null,
+        expectedFromCurrency: Currency? = null,
+        expectedToCurrency: Currency? = null,
     ): Boolean =
         database.withTransaction {
             val original = dao.getTransfer(transfer.id) ?: return@withTransaction false
             if (
                 hasDeletedEndpoint(original) ||
-                    !isValidTransfer(transfer, original, expectedCurrency)
+                    !isValidTransfer(transfer, original, expectedFromCurrency, expectedToCurrency)
             )
                 return@withTransaction false
             dao.updateTransfer(transfer)
@@ -436,12 +455,13 @@ internal class TrackerRepository(
     private suspend fun isValidTransfer(
         transfer: TransferEntity,
         original: TransferEntity?,
-        expectedCurrency: Currency?,
+        expectedFromCurrency: Currency?,
+        expectedToCurrency: Currency?,
     ): Boolean {
         if (
             transfer.fromAccountId == transfer.toAccountId ||
                 transfer.fromAmountMinor <= 0 ||
-                transfer.fromAmountMinor != transfer.toAmountMinor ||
+                transfer.toAmountMinor <= 0 ||
                 transfer.comment.length > TRANSACTION_COMMENT_LIMIT
         )
             return false
@@ -449,8 +469,9 @@ internal class TrackerRepository(
         val to = dao.getAccount(transfer.toAccountId) ?: return false
         return !from.deleted &&
             !to.deleted &&
-            from.currencyCode == to.currencyCode &&
-            (expectedCurrency == null || from.currency == expectedCurrency) &&
+            (from.currency != to.currency || transfer.fromAmountMinor == transfer.toAmountMinor) &&
+            (expectedFromCurrency == null || from.currency == expectedFromCurrency) &&
+            (expectedToCurrency == null || to.currency == expectedToCurrency) &&
             (!from.archived || from.id == original?.fromAccountId) &&
             (!to.archived || to.id == original?.toAccountId)
     }

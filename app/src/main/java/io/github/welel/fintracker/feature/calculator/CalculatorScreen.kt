@@ -22,6 +22,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -62,6 +67,24 @@ private val keypadRows =
         listOf(ONE, TWO, THREE, ADD),
         listOf(DECIMAL, ZERO, DELETE, EQUALS),
     )
+
+private val calculatorStateSaver =
+    listSaver<CalculatorState, Any>(
+        save = { listOf(it.expression, it.evaluated) },
+        restore = { CalculatorState(it[0] as String, it[1] as Boolean) },
+    )
+
+@Composable
+internal fun LedgerCalculator(onUseResult: (String) -> Unit, onBack: () -> Unit) {
+    var calculator by
+        rememberSaveable(stateSaver = calculatorStateSaver) { mutableStateOf(CalculatorState()) }
+    CalculatorScreen(
+        state = calculator,
+        onKey = { calculator = calculator.press(it) },
+        onUseResult = onUseResult,
+        onBack = onBack,
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

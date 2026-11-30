@@ -758,7 +758,8 @@ class TransactionRepositoryTest {
                     assertEquals("legacy", tagged.tags.single().id)
                     val transfer = repository.transfers.first().single()
                     assertEquals(expectedTransfer, transfer.transfer)
-                    assertEquals("USDT", transfer.currencyCode)
+                    assertEquals("USDT", transfer.fromCurrencyCode)
+                    assertEquals("USDT", transfer.toCurrencyCode)
                 }
             }
         } finally {

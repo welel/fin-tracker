@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
@@ -306,7 +307,12 @@ private fun TransferHistoryRow(entry: TransferHistoryEntry, onClick: () -> Unit)
                 { Text(entry.transfer.comment) }
             } else null,
         trailingContent = {
-            Text(transferMoney(entry.transfer.fromAmountMinor, entry.currencyCode))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(transferMoney(entry.transfer.fromAmountMinor, entry.fromCurrencyCode))
+                if (entry.isCrossCurrency) {
+                    Text(transferMoney(entry.transfer.toAmountMinor, entry.toCurrencyCode))
+                }
+            }
         },
     )
 }

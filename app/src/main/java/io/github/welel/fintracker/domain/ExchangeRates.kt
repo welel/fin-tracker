@@ -19,6 +19,13 @@ internal data class ExchangeRates(val rub: String, val eur: String, val usdt: St
             Currency.USDT -> usdtRate
         }
 
+    fun convertMinor(amount: BigInteger, from: Currency, to: Currency): BigInteger =
+        BigDecimal(amount, from.minorDigits)
+            .multiply(this[to])
+            .movePointRight(to.minorDigits)
+            .divide(this[from], 0, RoundingMode.HALF_UP)
+            .toBigIntegerExact()
+
     fun totalMinor(amounts: Sequence<Money>, currency: Currency): BigInteger {
         val totals =
             amounts
