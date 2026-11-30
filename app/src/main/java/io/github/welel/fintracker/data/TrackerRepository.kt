@@ -3,6 +3,7 @@ package io.github.welel.fintracker.data
 import androidx.room.withTransaction
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
+import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
 import io.github.welel.fintracker.domain.currentDate
@@ -44,11 +45,14 @@ internal data class AccountDetails(
 internal fun List<AccountEntity>.totalBalanceMinor(
     currency: Currency,
     includeExcluded: Boolean = false,
-): BigInteger? =
-    asSequence()
-        .filter { !it.deleted && (includeExcluded || !it.excludeFromTotal) }
-        .map { Money(it.balanceMinor, it.currency) }
-        .totalMinorIn(currency)
+    rates: ExchangeRates? = null,
+): BigInteger? {
+    val amounts =
+        asSequence()
+            .filter { !it.deleted && (includeExcluded || !it.excludeFromTotal) }
+            .map { Money(it.balanceMinor, it.currency) }
+    return rates?.totalMinor(amounts, currency) ?: amounts.totalMinorIn(currency)
+}
 
 internal fun List<AccountEntity>.transferSourceAccounts(): List<AccountEntity> {
     val active = filterNot { it.archived || it.deleted }

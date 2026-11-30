@@ -10,12 +10,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.currency
+import io.github.welel.fintracker.data.rates.ExchangeRateState
 import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
@@ -28,10 +31,15 @@ import io.github.welel.fintracker.domain.summarizeCategories
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 internal fun HomeRoute(
     repository: TrackerRepository,
+    exchangeRates: StateFlow<ExchangeRateState>,
+    onRefreshExchangeRates: () -> Unit,
     onMenu: () -> Unit,
     currency: Currency,
     onEditBalance: (AccountEntity) -> Unit,
@@ -41,6 +49,8 @@ internal fun HomeRoute(
     clock: Clock = Clock.systemUTC(),
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onRefreshExchangeRates() }
+    val rateState by exchangeRates.collectAsStateWithLifecycle()
     val ledger by repository.homeLedger.collectAsStateWithLifecycle(initialValue = null)
     val categories by repository.categories.collectAsStateWithLifecycle(initialValue = null)
     val home = ledger
@@ -62,10 +72,21 @@ internal fun HomeRoute(
                 ?: accounts.firstOrNull { it.id == defaultAccountId && !it.archived }
                 ?: accounts.singleOrNull()
     val displayCurrency = selectedAccount?.currency ?: currency
-    val balanceMinor =
+    val nativeBalance =
         selectedAccount?.balanceMinor?.toBigInteger() ?: accounts.totalBalanceMinor(displayCurrency)
+    val snapshot = rateState.snapshot.takeIf { nativeBalance == null }
+    val balanceMinor =
+        nativeBalance
+            ?: snapshot?.let { accounts.totalBalanceMinor(displayCurrency, rates = it.rates) }
     val today = currentDate(clock, zone)
     val locale = LocalConfiguration.current.locales[0]
+    val ratesTimestamp =
+        snapshot?.let {
+            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
+                .withLocale(locale)
+                .withZone(zone)
+                .format(it.fetchedAt)
+        }
     var kind by rememberSaveable { mutableStateOf(PeriodKind.WEEK) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var anchorDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
@@ -111,6 +132,8 @@ internal fun HomeRoute(
         selectedAccount = selectedAccount,
         accounts = accounts,
         balanceMinor = balanceMinor,
+        ratesTimestamp = ratesTimestamp,
+        ratesStale = rateState.isStale,
         currency = displayCurrency,
         onAccountSelected = { accountId = it },
         onEditBalance = onEditBalance,
