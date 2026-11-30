@@ -16,6 +16,8 @@ export ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 adb=$ANDROID_HOME/platform-tools/adb
 emulator=$ANDROID_HOME/emulator/emulator
 avd=fin-checks-api37
+avd_directory=${ANDROID_AVD_HOME:-${ANDROID_EMULATOR_HOME:-${ANDROID_USER_HOME:-$HOME/.android}}/avd}
+avd_definition=$avd_directory/$avd.ini
 port=5556
 serial=emulator-$port
 
@@ -23,9 +25,14 @@ if [[ ! -x $adb || ! -x $emulator ]]; then
     echo "Set ANDROID_HOME to the Android SDK with platform-tools and emulator installed." >&2
     exit 2
 fi
-avds=$("$emulator" -list-avds)
-if ! grep -Fxq "$avd" <<< "$avds"; then
+if [[ ! -r $avd_definition ]]; then
     echo "Create the $avd AVD using the instructions in docs/development.md." >&2
+    exit 2
+fi
+avd_target=$(awk -F= '$1 == "target" { print $2; exit }' "$avd_definition")
+if [[ $avd_target != android-37.0 ]]; then
+    echo "AVD $avd has target ${avd_target:-missing}, expected android-37.0." >&2
+    echo "Recreate it with Android SDK Command-line Tools 22.0 as described in docs/development.md." >&2
     exit 2
 fi
 if ! acceleration=$("$emulator" -accel-check 2>&1); then

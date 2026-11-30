@@ -14,15 +14,17 @@
 
 ## Локальный Android-эмулятор
 
-На Linux или WSL один раз создай отдельный AVD `fin-checks-api37`. Для команд ниже нужны Android SDK, JDK 17 и доступное аппаратное ускорение эмулятора. Укажи путь к своему SDK в `ANDROID_HOME`. Для ARM-хоста замени `x86_64` на `arm64-v8a`.
+На Linux или WSL один раз создай отдельный AVD `fin-checks-api37`. Для команд ниже нужны Android SDK, JDK 17, аппаратное ускорение эмулятора и пакет Android SDK Command-line Tools 22.0 (`cmdline-tools;22.0`). Установи этот пакет через SDK Manager и укажи путь к своему SDK в `ANDROID_HOME`. Для ARM-хоста замени `x86_64` на `arm64-v8a`.
 
 ```bash
 export ANDROID_HOME="$HOME/Android/Sdk"
-sdk_tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+sdk_tools="$ANDROID_HOME/cmdline-tools/22.0/bin"
 image='system-images;android-37.0;google_apis;x86_64'
 "$sdk_tools/sdkmanager" "platform-tools" "emulator" "platforms;android-37.0" "build-tools;36.0.0" "$image"
 printf 'no\n' | "$sdk_tools/avdmanager" create avd --name fin-checks-api37 --package "$image" --device pixel_2
 ```
+
+Скрипт до сборки проверяет, что у AVD указано `target=android-37.0`. Если старый профиль получил `target=android-0`, перенеси его файл `fin-checks-api37.ini` и каталог `fin-checks-api37.avd` из каталога AVD в резервную папку и создай профиль командами выше. В стандартной установке они находятся в `~/.android/avd`.
 
 Перед проверкой отключи остальные устройства от `adb` и освободи порт 5556. Из корня репозитория запусти скрипт. По необходимости передай полные имена классов через запятую. Без аргумента запускается весь инструментальный набор.
 
