@@ -2,14 +2,18 @@ package io.github.welel.fintracker
 
 import android.view.KeyEvent
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -63,7 +67,7 @@ class TransactionsHistoryTest {
         compose.onNodeWithText("Expenses").assertIsSelected()
         compose.onNodeWithText("Week").assertIsSelected()
         compose.onNodeWithText(rangeLabel(weekStart, weekEnd)).assertIsDisplayed()
-        assertTotal("7 RUB", "Health")
+        assertTotal("7 RUB")
         compose.onNodeWithText(bookingDayLabel).assertIsDisplayed()
         compose.onNodeWithText("Leisure").assertDoesNotExist()
         compose.onNodeWithText(previousDayLabel).assertDoesNotExist()
@@ -88,7 +92,7 @@ class TransactionsHistoryTest {
         pressBack()
         waitFor(health)
         compose.onNodeWithText("Leisure").assertDoesNotExist()
-        assertTotal("7 RUB", "Health")
+        assertTotal("7 RUB")
 
         pressBack()
         waitFor(compose.onNodeWithContentDescription("Open menu"))
@@ -145,7 +149,7 @@ class TransactionsHistoryTest {
         val account = accountSelection("Total")
         waitFor(account)
         account.performClick()
-        compose.onNodeWithText("Reserve").performClick()
+        accountOption("Reserve").performClick()
         compose.onNodeWithText("Income").performClick()
         selectAllTime()
 
@@ -173,7 +177,243 @@ class TransactionsHistoryTest {
         compose.onNodeWithText(rangeLabel(weekStart, weekEnd)).assertIsDisplayed()
     }
 
-    private fun withLedger(test: () -> Unit) {
+    @Test
+    fun categoryUnionAndTagModesCountEachTransactionOnce() =
+        withLedger(seed = { seedFilters() }) {
+            selectWeekOnHome()
+            openHistory()
+            assertTotal("1,000 RUB")
+
+            val health = row("Main", "Health", "250 RUB", "Pharmacy")
+            val leisure = row("Reserve", "Leisure", "650 RUB", "Cinema")
+            val untagged = row("Main", "Groceries", "100 RUB", "Market")
+
+            openFilters()
+            compose.onNodeWithText("Selectively").performClick()
+            selectCategory("Health")
+            selectCategory("Leisure")
+            applyFilters()
+            assertTotal("900 RUB")
+            health.assertIsDisplayed()
+            leisure.assertIsDisplayed()
+            untagged.assertDoesNotExist()
+
+            compose.onNodeWithContentDescription("Clear category filters").performClick()
+            assertTotal("1,000 RUB")
+            openFilters()
+            compose.onNodeWithText("Tags").performClick()
+            compose.onNodeWithText("Selectively").performClick()
+            compose
+                .onNode(hasSetTextAction() and hasText("Search tags"))
+                .performTextReplacement("T1")
+            option("T1").performClick()
+            option("T2").assertDoesNotExist()
+            compose.onNode(hasSetTextAction() and hasText("Search tags")).performTextReplacement("")
+            option("T2").performClick()
+            compose.onNodeWithText("or").assertIsSelected()
+            applyFilters()
+            assertTotal("900 RUB")
+            health.assertIsDisplayed()
+            leisure.assertIsDisplayed()
+            untagged.assertDoesNotExist()
+
+            openFilters()
+            compose.onNodeWithText("Tags").performClick()
+            compose.onNodeWithText("and").performClick()
+            applyFilters()
+            assertTotal("250 RUB")
+            health.assertIsDisplayed()
+            leisure.assertDoesNotExist()
+
+            openFilters()
+            compose.onNodeWithText("Selectively").performClick()
+            selectCategory("Leisure")
+            applyFilters()
+            assertTotal("0 RUB")
+            compose.onNodeWithText("No transactions match your filters").assertIsDisplayed()
+
+            compose.onNodeWithContentDescription("Remove tag filter T1").performClick()
+            assertTotal("650 RUB")
+            leisure.assertIsDisplayed()
+            compose.onNodeWithContentDescription("Clear tag filters").performClick()
+            assertTotal("650 RUB")
+            openFilters()
+            compose.onNodeWithText("Reset all").performClick()
+            applyFilters()
+            assertTotal("1,000 RUB")
+            untagged.performScrollTo().assertIsDisplayed()
+        }
+
+    @Test
+    fun filtersKeepAppliedContextAcrossCancelAndDetailsAndAdaptToAccountAndType() =
+        withLedger(seed = { seedFilters() }) {
+            selectWeekOnHome()
+            compose.onNodeWithText("Health").performScrollTo().performClick()
+            waitForText("Transactions")
+            assertTotal("250 RUB")
+            compose
+                .onNodeWithContentDescription("Remove category filter Health")
+                .assertIsDisplayed()
+
+            openFilters()
+            compose.onNodeWithText("Reset all").performClick()
+            compose.onNodeWithContentDescription("Cancel").performClick()
+            assertTotal("250 RUB")
+            openFilters()
+            selectCategory("Leisure")
+            compose.onNodeWithText("Tags").performClick()
+            compose.onNodeWithText("Selectively").performClick()
+            option("T2").performClick()
+            applyFilters()
+            assertTotal("900 RUB")
+
+            compose.onNodeWithContentDescription("Search transactions").performClick()
+            compose
+                .onNode(hasSetTextAction() and hasText("Search transactions"))
+                .performTextReplacement("pharmacy")
+            val health = row("Main", "Health", "250 RUB", "Pharmacy")
+            assertTotal("250 RUB")
+            health.performScrollTo().performClick()
+            waitForText("Transaction details")
+
+            pressBack()
+            waitForText("Transactions")
+            assertTotal("250 RUB")
+            compose.onNode(hasSetTextAction() and hasText("pharmacy")).assertIsDisplayed()
+            compose.onNodeWithContentDescription("Remove tag filter T2").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Close search").performClick()
+            assertTotal("900 RUB")
+
+            accountSelection("Total").performClick()
+            accountOption("Reserve").performClick()
+            assertTotal("650 RUB")
+            compose
+                .onNodeWithContentDescription("Remove category filter Health")
+                .assertDoesNotExist()
+            compose
+                .onNodeWithContentDescription("Remove category filter Leisure")
+                .assertIsDisplayed()
+            compose.onNodeWithContentDescription("Remove tag filter T2").assertIsDisplayed()
+
+            compose.onNodeWithText("Income").performClick()
+            assertTotal("20 RUB")
+            compose.onNodeWithContentDescription("Clear category filters").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Clear tag filters").assertDoesNotExist()
+
+            pressBack()
+            waitFor(compose.onNodeWithContentDescription("Open menu"))
+            openHistory()
+            assertTotal("1,000 RUB")
+            compose.onNodeWithContentDescription("Clear category filters").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Clear tag filters").assertDoesNotExist()
+        }
+
+    private suspend fun TrackerRepository.seedFilters() {
+        val t1 = createTag("T1").id
+        val t2 = createTag("T2").id
+        addTransaction(
+            "a",
+            EXPENSE,
+            MAIN_ACCOUNT_ID,
+            "expense-health",
+            25_000,
+            bookingDate,
+            "Pharmacy",
+            setOf(t1, t2),
+        )
+        addTransaction(
+            "b",
+            EXPENSE,
+            "reserve",
+            "expense-leisure",
+            65_000,
+            bookingDate,
+            "Cinema",
+            setOf(t2),
+        )
+        addTransaction(
+            "untagged",
+            EXPENSE,
+            MAIN_ACCOUNT_ID,
+            "expense-groceries",
+            10_000,
+            bookingDate,
+            "Market",
+        )
+        addTransaction(
+            "outside-period",
+            EXPENSE,
+            MAIN_ACCOUNT_ID,
+            "expense-health",
+            40_000,
+            previousDate,
+            "Earlier",
+            setOf(t2),
+        )
+        addTransaction("income", INCOME, "reserve", "income-paycheck", 2_000, bookingDate, "")
+    }
+
+    private fun option(text: String) = compose.onNode(isToggleable() and hasText(text))
+
+    private fun selectCategory(name: String) {
+        compose
+            .onNode(hasSetTextAction() and hasText("Search categories"))
+            .performTextReplacement(name)
+        option(name).performClick()
+    }
+
+    private fun openFilters() {
+        val filters = compose.onNodeWithContentDescription("Filters")
+        waitFor(filters)
+        filters.performClick()
+        waitForText("Apply")
+    }
+
+    private fun applyFilters() = compose.onNodeWithText("Apply").performClick()
+
+    private suspend fun TrackerRepository.seedHistory() {
+        addTransaction(
+            "health-nov-25",
+            EXPENSE,
+            MAIN_ACCOUNT_ID,
+            "expense-health",
+            700,
+            bookingDate,
+            "Pharmacy",
+        )
+        addTransaction(
+            "leisure-nov-25",
+            EXPENSE,
+            MAIN_ACCOUNT_ID,
+            "expense-leisure",
+            300,
+            bookingDate,
+            "Cinema",
+        )
+        addTransaction(
+            "health-nov-21",
+            EXPENSE,
+            MAIN_ACCOUNT_ID,
+            "expense-health",
+            500,
+            previousDate,
+            "Checkup",
+        )
+        addTransaction(
+            "paycheck-nov-21",
+            INCOME,
+            "reserve",
+            "income-paycheck",
+            2_000,
+            previousDate,
+            "",
+        )
+    }
+
+    private fun withLedger(
+        seed: suspend TrackerRepository.() -> Unit = { seedHistory() },
+        test: () -> Unit,
+    ) {
         var ownsDatabase = false
         try {
             runBlocking {
@@ -188,42 +428,7 @@ class TransactionsHistoryTest {
                     database
                         .trackerDao()
                         .insertAccount(AccountEntity("reserve", "Reserve", "RUB", 0))
-                    repository.addTransaction(
-                        "health-nov-25",
-                        EXPENSE,
-                        MAIN_ACCOUNT_ID,
-                        "expense-health",
-                        700,
-                        bookingDate,
-                        "Pharmacy",
-                    )
-                    repository.addTransaction(
-                        "leisure-nov-25",
-                        EXPENSE,
-                        MAIN_ACCOUNT_ID,
-                        "expense-leisure",
-                        300,
-                        bookingDate,
-                        "Cinema",
-                    )
-                    repository.addTransaction(
-                        "health-nov-21",
-                        EXPENSE,
-                        MAIN_ACCOUNT_ID,
-                        "expense-health",
-                        500,
-                        previousDate,
-                        "Checkup",
-                    )
-                    repository.addTransaction(
-                        "paycheck-nov-21",
-                        INCOME,
-                        "reserve",
-                        "income-paycheck",
-                        2_000,
-                        previousDate,
-                        "",
-                    )
+                    repository.seed()
                 }
             }
             ActivityScenario.launch(MainActivity::class.java).use { test() }
@@ -268,6 +473,9 @@ class TransactionsHistoryTest {
     private fun accountSelection(account: String): SemanticsNodeInteraction =
         compose.onNode(hasContentDescription("Select account") and hasText(account))
 
+    private fun accountOption(account: String): SemanticsNodeInteraction =
+        compose.onNode(hasText(account) and hasClickAction() and hasAnyAncestor(isPopup()))
+
     private fun row(
         account: String,
         category: String,
@@ -278,12 +486,10 @@ class TransactionsHistoryTest {
         return compose.onNode(if (comment.isEmpty()) fields else fields and hasText(comment))
     }
 
-    private fun assertTotal(amount: String, rowCategory: String? = null) {
-        compose.onNode(hasText("Total") and !hasClickAction()).assertIsDisplayed()
-        val amountMatcher = hasText(amount)
-        val matcher =
-            if (rowCategory == null) amountMatcher else amountMatcher and !hasText(rowCategory)
-        waitFor(compose.onNode(matcher))
+    private fun assertTotal(amount: String) {
+        val total = compose.onNode(hasText("Total") and !hasClickAction())
+        waitFor(total)
+        total.assert(hasText(amount))
     }
 
     private fun assertAbove(first: SemanticsNodeInteraction, second: SemanticsNodeInteraction) {

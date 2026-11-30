@@ -2,6 +2,7 @@ package io.github.welel.fintracker.feature.transactions
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,9 +31,11 @@ import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.TransactionFilter
+import io.github.welel.fintracker.domain.TransactionSelections
 import io.github.welel.fintracker.feature.home.CustomPeriodDialog
 import io.github.welel.fintracker.feature.home.displayLabel
 import java.time.LocalDate
+import kotlinx.coroutines.flow.first
 
 private const val TRANSACTIONS = "transactions"
 private const val DETAILS = "transaction-details"
@@ -162,12 +165,20 @@ private fun TransactionsRoute(
 ) {
     var accountId by rememberSaveable { mutableStateOf(initialAccountId) }
     var type by rememberSaveable { mutableStateOf(initialType) }
-    var categoryId by rememberSaveable { mutableStateOf(initialCategoryId) }
+    var selections by
+        rememberSaveable(stateSaver = TransactionSelectionsSaver) {
+            mutableStateOf(TransactionSelections(categoryIds = setOfNotNull(initialCategoryId)))
+        }
+    var checkingScope by rememberSaveable { mutableStateOf(false) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(initialKind) }
     var anchorDay by rememberSaveable { mutableLongStateOf(initialAnchorDay) }
     var customEndDay by rememberSaveable { mutableLongStateOf(initialEndDay) }
     var allTime by rememberSaveable { mutableStateOf(false) }
     var showCustomPeriod by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
 
     val locale = LocalConfiguration.current.locales[0]
     val anchor = LocalDate.ofEpochDay(anchorDay)
@@ -175,45 +186,128 @@ private fun TransactionsRoute(
         if (kind == PeriodKind.CUSTOM) DateRange(anchor, LocalDate.ofEpochDay(customEndDay))
         else kind.rangeContaining(anchor, locale)
     val queryRange = range.takeUnless { allTime }
-    val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
-    val selectedAccount = accounts?.firstOrNull { it.id == accountId }
-    val selectedId = if (accounts == null) accountId else selectedAccount?.id
-    LaunchedEffect(selectedId) { accountId = selectedId }
+    val accounts = repository.accounts.collectAsStateWithLifecycle(initialValue = null).value
+    val requestedAccountId = accountId
+    val selectedAccount = accounts?.firstOrNull { it.id == requestedAccountId }
+    val selectedId = if (accounts == null) requestedAccountId else selectedAccount?.id
+    LaunchedEffect(selectedId, requestedAccountId) {
+        if (requestedAccountId != selectedId && accountId == requestedAccountId) {
+            accountId = selectedId
+            checkingScope = true
+        }
+    }
     val deletedAccounts by
         repository.deletedAccounts.collectAsStateWithLifecycle(initialValue = emptyList())
-    val transactions =
-        key(selectedId, type, categoryId, queryRange) {
+    val accountsById =
+        remember(accounts, deletedAccounts) {
+            (accounts.orEmpty() + deletedAccounts).associateBy { it.id }
+        }
+    val categories = repository.categories.collectAsStateWithLifecycle(initialValue = null).value
+    val tags = repository.tags.collectAsStateWithLifecycle(initialValue = null).value
+    val categoriesById = remember(categories) { categories.orEmpty().associateBy { it.id } }
+    val tagsById = remember(tags) { tags.orEmpty().associateBy { it.id } }
+    val availableCategories =
+        remember(categories, type) { categories.orEmpty().filter { it.type == type } }
+
+    val availableCategoryIds =
+        remember(availableCategories) { availableCategories.map { it.id }.toSet() }
+
+    LaunchedEffect(selectedId, type, checkingScope) {
+        if (checkingScope) {
+            if (selections.categoryIds.isNotEmpty() || selections.tagIds.isNotEmpty()) {
+                // The period and search do not determine compatibility with the account and type.
+                val rows = repository.observeTransactions(selectedId, type, null, null).first()
+                selections =
+                    selections.retain(
+                        rows.map { it.transaction.categoryId }.toSet(),
+                        rows.flatMap { row -> row.tags.map { it.id } }.toSet(),
+                    )
+            }
+            checkingScope = false
+        }
+    }
+    LaunchedEffect(categories, tags, type, checkingScope) {
+        if (categories != null && tags != null && !checkingScope) {
+            selections = selections.retain(availableCategoryIds, tagsById.keys)
+        }
+    }
+
+    val rows =
+        key(selectedId, type, queryRange) {
             val flow =
                 remember(repository) {
-                    repository.observeTransactions(selectedId, type, categoryId, queryRange)
+                    repository.observeTransactions(selectedId, type, null, queryRange)
                 }
-            val rows by flow.collectAsStateWithLifecycle(initialValue = null)
-            rows
+            val result by flow.collectAsStateWithLifecycle(initialValue = null)
+            result
         }
-    val categories by repository.categories.collectAsStateWithLifecycle(initialValue = emptyList())
-    val categoriesById = remember(categories) { categories.associateBy { it.id } }
+    val query = search.trim()
+    val transactions =
+        remember(rows, selections, checkingScope, query, accountsById, categoriesById) {
+            rows
+                ?.takeUnless { checkingScope }
+                ?.filter { row ->
+                    val transaction = row.transaction
+                    selections.matches(transaction.categoryId) { id ->
+                        row.tags.any { it.id == id }
+                    } &&
+                        (query.isEmpty() ||
+                            transaction.comment.contains(query, ignoreCase = true) ||
+                            categoriesById[transaction.categoryId]
+                                ?.name
+                                ?.contains(query, ignoreCase = true) == true ||
+                            accountsById[transaction.accountId]
+                                ?.name
+                                ?.contains(query, ignoreCase = true) == true ||
+                            row.tags.any { it.name.contains(query, ignoreCase = true) })
+                }
+        }
 
     TransactionsScreen(
+        listState = listState,
         account = selectedAccount,
         currency = currency,
         accounts = accounts,
-        deletedAccounts = deletedAccounts,
+        accountsById = accountsById,
         categories = categoriesById,
-        categoryFilter = categoriesById[categoryId],
+        categoryFilters = selections.categoryIds.mapNotNull { categoriesById[it] },
+        tagFilters = selections.tagIds.mapNotNull { tagsById[it] },
+        searching = searching,
+        search = search,
+        onSearchChange = { search = it },
+        onToggleSearch = {
+            searching = !searching
+            if (!searching) search = ""
+            listState.requestScrollToItem(0)
+        },
+        onFilters =
+            if (checkingScope || categories == null || tags == null) null
+            else ({ showFilters = true }),
         transactions = transactions,
         selectedTab = if (type == EXPENSE) 0 else 1,
         kind = kind,
         rangeLabel =
             queryRange?.displayLabel(LocalDate.now().year) ?: stringResource(R.string.all_time),
-        onAccountSelected = { accountId = it },
+        onAccountSelected = {
+            if (it != accountId) {
+                accountId = it
+                checkingScope = true
+            }
+        },
         onTabSelected = { tab ->
             val selectedType = if (tab == 0) EXPENSE else INCOME
             if (selectedType != type) {
-                categoryId = null
                 type = selectedType
+                checkingScope = true
             }
         },
-        onClearCategory = { categoryId = null },
+        onRemoveCategory = { id ->
+            selections =
+                selections.copy(categoryIds = id?.let { selections.categoryIds - it }.orEmpty())
+        },
+        onRemoveTag = { id ->
+            selections = selections.withTags(id?.let { selections.tagIds - it }.orEmpty())
+        },
         onPeriodSelected = { selection ->
             if (selection == PeriodKind.CUSTOM) {
                 showCustomPeriod = true
@@ -233,6 +327,20 @@ private fun TransactionsRoute(
         onDetails = onDetails,
         onBack = onBack,
     )
+
+    if (showFilters && !checkingScope && categories != null && tags != null) {
+        TransactionFiltersDialog(
+            initial = selections,
+            categories = availableCategories,
+            tags = tags.orEmpty(),
+            onCancel = { showFilters = false },
+            onApply = { draft ->
+                selections = draft.retain(availableCategoryIds, tagsById.keys)
+                showFilters = false
+                listState.requestScrollToItem(0)
+            },
+        )
+    }
 
     if (showCustomPeriod) {
         CustomPeriodDialog(

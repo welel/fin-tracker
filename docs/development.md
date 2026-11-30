@@ -3,7 +3,7 @@
 ## Старт задачи
 
 1. Прочитай описание issue и критерии. Для зависимости проверь статус и связанный PR. Открой комментарии и референсы, когда они уточняют требование. [Порядок работ](https://github.com/welel/fin-tracker/issues/1)
-2. Выбери точку входа по карте ниже. Сначала найди определения через `rg -n` в нужном пакете, затем прочитай связанную функцию и её ближайших вызывающих или один похожий тест. Расширяй поиск, когда появился конкретный вопрос. Например, для фильтров истории начни с `TransactionsRoute` и `TransactionFilter`.
+2. Выбери точку входа по карте ниже. Сначала найди определения через `rg -n` в нужном пакете, затем прочитай связанную функцию и её ближайших вызывающих или один похожий тест. Расширяй поиск, когда появился конкретный вопрос. Например, для фильтров истории начни с `TransactionsRoute` и `TransactionSelections`.
 3. Открывай разделы руководства по теме задачи и используй уже прочитанные фрагменты. Для Git начни с `git status --short --branch` и `git diff --stat`, затем смотри diff нужного файла. Длинные логи сохраняй в файл. В контекст выводи итог и строки вокруг ошибки.
 
 ## Карта проекта
@@ -15,7 +15,7 @@
 | Запуск, маршрут, системный Back | `MainActivity.kt` и `LedgerNavigation.kt`. В большом графе ищи имя маршрута или экрана. |
 | Форма и история операций | `feature/transactions`. `TransactionScreen` и `TransactionViewModel` отвечают за форму, `TransactionsDestination.kt` и `TransactionsScreen.kt` — за вход в историю и список. |
 | Home, счета, категории, настройки | Соответственно `feature/home`, `feature/accounts`, `feature/categories`, `feature/settings`. |
-| Деньги, даты, фильтры | `domain`. Начни с `Money.kt`, `DateRange.kt` или `TransactionFilter` в `CategorySummary.kt`. |
+| Деньги, даты, фильтры | `domain`. Начни с `Money.kt` для сумм и `DateRange.kt` для периодов. Фильтры истории описаны в `TransactionSelections.kt`, фильтр Home — в `CategorySummary.kt`. |
 | Запись данных, запрос, миграция | `data/TrackerRepository.kt` задаёт границы операций. `data/TrackerDatabase.kt` содержит Room, DAO и миграции. Снимки схем лежат в `app/schemas`. |
 | UI-строка или существующая проверка | `app/src/main/res/values/strings.xml`, `app/src/test` для JVM, `app/src/androidTest` для Compose и Room на Android. |
 
