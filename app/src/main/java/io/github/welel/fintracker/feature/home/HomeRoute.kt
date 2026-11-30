@@ -117,9 +117,10 @@ internal fun HomeRoute(
                     }
                 }
         }
+    val rates = rateState.snapshot?.rates
     val summary =
-        remember(entries, filter, displayCurrency) {
-            summarizeCategories(entries, filter, displayCurrency)
+        remember(entries, filter, displayCurrency, rates) {
+            summarizeCategories(entries, filter, displayCurrency, rates)
         }
     val categoriesById = remember(metadata) { metadata.associateBy { it.id } }
     // A category replacement invalidates the ledger and category flows independently.

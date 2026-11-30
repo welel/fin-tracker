@@ -14,7 +14,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,8 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
@@ -55,7 +52,10 @@ import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
+import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.domain.TransactionError
+import io.github.welel.fintracker.feature.AmountField
 import io.github.welel.fintracker.feature.accounts.AccountMenuItems
 import io.github.welel.fintracker.feature.categories.CategoryItem
 import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
@@ -70,14 +70,17 @@ import java.util.Locale
 internal fun TransactionScreen(
     state: TransactionUiState,
     mode: TransactionFormMode,
-    currencyCode: String,
+    accountCurrency: Currency,
+    rates: ExchangeRates?,
     accounts: List<AccountEntity>,
     categories: List<CategoryEntity>,
     today: LocalDate,
     hintVisible: Boolean,
     onType: (String) -> Unit,
-    onAmount: (String) -> Unit,
-    onOpenCalculator: () -> Unit,
+    onAmount: (TransactionAmountSide, String) -> Unit,
+    onCurrency: (Currency) -> Unit,
+    onOpenCalculator: (TransactionAmountSide) -> Unit,
+    onRecalculate: (TransactionAmountSide) -> Unit,
     onAccount: (String?) -> Unit,
     onCategory: (CategoryEntity) -> Unit,
     onDate: (LocalDate) -> Unit,
@@ -97,11 +100,13 @@ internal fun TransactionScreen(
         typeCategories.firstOrNull { it.id == state.categoryId && it !in visibleCategories }
     val active = !state.isSaving && !state.isSaved
     val amountField = remember { BringIntoViewRequester() }
+    val accountAmountField = remember { BringIntoViewRequester() }
     val accountField = remember { BringIntoViewRequester() }
     val categoryField = remember { BringIntoViewRequester() }
     LaunchedEffect(state.error) {
         when (state.error) {
             TransactionError.INVALID_AMOUNT -> amountField.bringIntoView()
+            TransactionError.INVALID_ACCOUNT_AMOUNT -> accountAmountField.bringIntoView()
             TransactionError.SELECT_ACCOUNT -> accountField.bringIntoView()
             TransactionError.SELECT_CATEGORY -> categoryField.bringIntoView()
             else -> Unit
@@ -152,36 +157,66 @@ internal fun TransactionScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (hintVisible) TransactionHint(onDismissHint)
-                OutlinedTextField(
+                val currency = state.amountCurrency(accountCurrency)
+                val operation = TransactionAmountSide.OPERATION
+                val account = TransactionAmountSide.ACCOUNT
+                val crossCurrency = currency != accountCurrency
+                var activeSide by rememberSaveable { mutableStateOf(operation) }
+                val operationActive = !crossCurrency || activeSide == operation
+                AmountField(
                     value = state.amount,
-                    onValueChange = onAmount,
-                    modifier = Modifier.fillMaxWidth().bringIntoViewRequester(amountField),
+                    currency = currency,
+                    label = R.string.transaction_amount,
                     enabled = active,
-                    label = { Text(stringResource(R.string.transaction_amount)) },
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(currencyCode)
-                            IconButton(onClick = onOpenCalculator, enabled = active) {
-                                Icon(
-                                    painterResource(R.drawable.symbol_calculator),
-                                    contentDescription =
-                                        stringResource(R.string.transaction_open_calculator),
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    isError = state.error == TransactionError.INVALID_AMOUNT,
-                    supportingText =
-                        if (state.error == TransactionError.INVALID_AMOUNT) {
-                            { TransactionErrorText(R.string.transaction_invalid_amount) }
+                    onAmount = { onAmount(operation, it) },
+                    modifier = Modifier.bringIntoViewRequester(amountField),
+                    errorMessage =
+                        R.string.transaction_invalid_amount.takeIf {
+                            state.error == TransactionError.INVALID_AMOUNT
+                        },
+                    validateWhileEditing = false,
+                    currencySelector = { TransactionCurrency(currency, active, onCurrency) },
+                    onFocus = { activeSide = operation },
+                    onCalculate =
+                        if (operationActive) {
+                            { onOpenCalculator(operation) }
                         } else null,
-                    keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                            imeAction = ImeAction.Done,
-                        ),
+                    onRecalculate =
+                        if (operationActive) null
+                        else {
+                            { onRecalculate(operation) }
+                        },
+                    canRecalculate =
+                        !operationActive &&
+                            state.quoteOperationAmount(accountCurrency, rates) != null,
                 )
+                if (crossCurrency) {
+                    AmountField(
+                        value = state.accountAmount(accountCurrency, rates),
+                        currency = accountCurrency,
+                        label = R.string.transaction_account_amount,
+                        enabled = active,
+                        onAmount = { onAmount(account, it) },
+                        modifier = Modifier.bringIntoViewRequester(accountAmountField),
+                        errorMessage =
+                            R.string.transaction_invalid_account_amount.takeIf {
+                                state.error == TransactionError.INVALID_ACCOUNT_AMOUNT
+                            },
+                        onFocus = { activeSide = account },
+                        onCalculate =
+                            if (operationActive) null
+                            else {
+                                { onOpenCalculator(account) }
+                            },
+                        onRecalculate =
+                            if (operationActive) {
+                                { onRecalculate(account) }
+                            } else null,
+                        canRecalculate =
+                            operationActive &&
+                                state.quoteAccountAmount(accountCurrency, rates) != null,
+                    )
+                }
                 TransactionAccount(
                     accounts,
                     state,
@@ -267,6 +302,29 @@ internal fun TransactionScreen(
                 TextButton(onClick = onDiscard) { Text(stringResource(R.string.yes)) }
             },
         )
+    }
+}
+
+@Composable
+private fun TransactionCurrency(
+    currency: Currency,
+    enabled: Boolean,
+    onCurrency: (Currency) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }, enabled = enabled) { Text(currency.name) }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            Currency.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.name) },
+                    onClick = {
+                        expanded = false
+                        onCurrency(option)
+                    },
+                )
+            }
+        }
     }
 }
 

@@ -93,6 +93,7 @@ import io.github.welel.fintracker.feature.settings.ExclusionScopePreference
 import io.github.welel.fintracker.feature.settings.ExclusionScopeViewModel
 import io.github.welel.fintracker.feature.settings.SettingsLink
 import io.github.welel.fintracker.feature.settings.SettingsScreen
+import io.github.welel.fintracker.feature.transactions.TransactionAmountSide
 import io.github.welel.fintracker.feature.transactions.TransactionFormMode
 import io.github.welel.fintracker.feature.transactions.TransactionScreen
 import io.github.welel.fintracker.feature.transactions.TransactionTags
@@ -229,6 +230,7 @@ internal fun LedgerNavigation(
             transactionsDestination(
                 repository = repository,
                 currency = currency,
+                exchangeRates = exchangeRates,
                 onDetails = { id ->
                     navController.navigate(transactionDetailsRoute(id)) { launchSingleTop = true }
                 },
@@ -629,6 +631,8 @@ internal fun LedgerNavigation(
                     setup,
                     repository,
                     onTransactionHintShown,
+                    exchangeRates,
+                    onRefreshExchangeRates,
                     onExit = onExit,
                     onSaved = {
                         if (navController.currentBackStackEntry == transactionEntry) {
@@ -726,6 +730,8 @@ private fun TransactionRoute(
     setup: SetupEntity,
     repository: TrackerRepository,
     onHintShown: () -> Unit,
+    exchangeRates: StateFlow<ExchangeRateState>,
+    onRefreshExchangeRates: () -> Unit,
     onExit: () -> Unit,
     onSaved: () -> Unit,
 ) {
@@ -738,11 +744,13 @@ private fun TransactionRoute(
     val focus = LocalFocusManager.current
     val ime = WindowInsets.ime
     val density = LocalDensity.current
-    var calculatorOpen by rememberSaveable { mutableStateOf(false) }
+    var calculatorSide by rememberSaveable { mutableStateOf<TransactionAmountSide?>(null) }
+    val rateState by exchangeRates.collectAsStateWithLifecycle()
+    val rates = rateState.snapshot?.rates
     val formStateHolder = rememberSaveableStateHolder()
     val onBack = {
-        if (calculatorOpen) {
-            calculatorOpen = false
+        if (calculatorSide != null) {
+            calculatorSide = null
         } else if (ime.getBottom(density) > 0) {
             keyboard?.hide()
             focus.clearFocus()
@@ -760,24 +768,29 @@ private fun TransactionRoute(
         LedgerLoading()
         return
     }
-    LaunchedEffect(currentAccounts, state.accountId) {
-        if (state.accountId != null && currentAccounts.none { it.id == state.accountId }) {
-            model.selectAccount(null)
+    val defaultCurrency = Currency.valueOf(setup.currencyCode)
+    val selectedAccount = currentAccounts.firstOrNull { it.id == state.accountId }
+    val accountCurrency = selectedAccount?.currency ?: defaultCurrency
+    LaunchedEffect(selectedAccount?.id, state.accountId, accountCurrency) {
+        if (state.accountId != null && selectedAccount == null) {
+            model.selectAccount(null, accountCurrency, defaultCurrency)
         }
+        model.discardMismatchedAccountAmount(accountCurrency)
     }
-    val currencyCode =
-        currentAccounts.firstOrNull { it.id == state.accountId }?.currencyCode ?: setup.currencyCode
+    val crossCurrency = state.amountCurrency(accountCurrency) != accountCurrency
+    LaunchedEffect(crossCurrency) { if (crossCurrency) onRefreshExchangeRates() }
     var hintVisible by rememberSaveable {
         mutableStateOf(model.mode == TransactionFormMode.ADD && !setup.transactionHintSeen)
     }
     LaunchedEffect(hintVisible, setup.transactionHintSeen) {
         if (hintVisible && !setup.transactionHintSeen) onHintShown()
     }
-    if (calculatorOpen) {
+    val side = calculatorSide
+    if (side != null) {
         LedgerCalculator(
             onUseResult = {
-                model.applyCalculatedAmount(it)
-                calculatorOpen = false
+                model.applyCalculatedAmount(side, it, accountCurrency)
+                calculatorSide = null
             },
             onBack = onBack,
         )
@@ -787,19 +800,26 @@ private fun TransactionRoute(
         TransactionScreen(
             state = state,
             mode = model.mode,
-            currencyCode = currencyCode,
+            accountCurrency = accountCurrency,
+            rates = rates,
             accounts = currentAccounts,
             categories = currentCategories,
             today = model.today,
             hintVisible = hintVisible,
             onType = model::selectType,
-            onAmount = model::changeAmount,
+            onAmount = { side, text -> model.changeAmount(side, text, accountCurrency) },
+            onCurrency = { model.selectCurrency(it, accountCurrency) },
+            onRecalculate = { model.recalculate(it, accountCurrency, rates) },
             onOpenCalculator = {
                 keyboard?.hide()
                 focus.clearFocus()
-                calculatorOpen = true
+                calculatorSide = it
             },
-            onAccount = model::selectAccount,
+            onAccount = { id ->
+                val newCurrency =
+                    currentAccounts.firstOrNull { it.id == id }?.currency ?: defaultCurrency
+                model.selectAccount(id, accountCurrency, newCurrency)
+            },
             onCategory = model::selectCategory,
             onDate = model::selectDate,
             showComment = currentFields.showComment,
@@ -815,7 +835,8 @@ private fun TransactionRoute(
                 model.save(
                     currentAccounts,
                     currentCategories,
-                    Currency.valueOf(setup.currencyCode),
+                    defaultCurrency,
+                    rates,
                     showTags = currentFields.showTags,
                     showComment = currentFields.showComment,
                 )

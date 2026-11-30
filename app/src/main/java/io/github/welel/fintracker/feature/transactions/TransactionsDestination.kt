@@ -28,6 +28,7 @@ import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TaggedTransaction
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.rates.ExchangeRateState
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
@@ -36,6 +37,7 @@ import io.github.welel.fintracker.domain.TransactionSelections
 import io.github.welel.fintracker.feature.home.CustomPeriodDialog
 import io.github.welel.fintracker.feature.home.displayLabel
 import java.time.LocalDate
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 
 private const val TRANSACTIONS = "transactions"
@@ -68,6 +70,7 @@ internal fun transactionDetailsRoute(id: String): String = "$DETAILS/${Uri.encod
 internal fun NavGraphBuilder.transactionsDestination(
     repository: TrackerRepository,
     currency: Currency,
+    exchangeRates: StateFlow<ExchangeRateState>,
     onDetails: (String) -> Unit,
     onEdit: (String) -> Unit,
     onCopy: (String) -> Unit,
@@ -99,6 +102,7 @@ internal fun NavGraphBuilder.transactionsDestination(
         TransactionsRoute(
             repository = repository,
             currency = currency,
+            exchangeRates = exchangeRates,
             initialAccountId = arguments.getString(ACCOUNT_ID),
             initialType = requireNotNull(arguments.getString(TYPE)),
             initialKind = PeriodKind.valueOf(requireNotNull(arguments.getString(PERIOD_KIND))),
@@ -155,6 +159,7 @@ internal fun NavGraphBuilder.transactionsDestination(
 private fun TransactionsRoute(
     repository: TrackerRepository,
     currency: Currency,
+    exchangeRates: StateFlow<ExchangeRateState>,
     initialAccountId: String?,
     initialType: String,
     initialKind: PeriodKind,
@@ -282,7 +287,9 @@ private fun TransactionsRoute(
             }
         }
 
+    val rateState by exchangeRates.collectAsStateWithLifecycle()
     TransactionsScreen(
+        rates = rateState.snapshot?.rates,
         listState = listState,
         account = selectedAccount,
         currency = currency,

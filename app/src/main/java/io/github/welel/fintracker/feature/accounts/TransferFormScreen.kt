@@ -3,7 +3,6 @@ package io.github.welel.fintracker.feature.accounts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -12,13 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -33,17 +30,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
@@ -54,6 +46,7 @@ import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.domain.formatMinorAmount
 import io.github.welel.fintracker.domain.parseTransferAmount
+import io.github.welel.fintracker.feature.AmountField
 import io.github.welel.fintracker.feature.LedgerDatePicker
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -184,7 +177,7 @@ internal fun TransferFormScreen(
                 choosingSide = TransferSide.RECIPIENT
             }
             val sourceActive = !draft.isCrossCurrency || activeSide == TransferSide.SOURCE
-            TransferAmountField(
+            AmountField(
                 value = draft.amount,
                 currency = fromCurrency,
                 label =
@@ -204,7 +197,7 @@ internal fun TransferFormScreen(
                 canRecalculate = !sourceActive && draft.quoteDebit(rates) != null,
             )
             if (draft.isCrossCurrency) {
-                TransferAmountField(
+                AmountField(
                     value = credit,
                     currency = toCurrency,
                     label = R.string.transfer_credit_amount,
@@ -311,76 +304,6 @@ internal fun TransferFormScreen(
             },
         )
     }
-}
-
-@Composable
-internal fun TransferAmountField(
-    value: String,
-    currency: Currency,
-    label: Int,
-    enabled: Boolean,
-    onAmount: (String) -> Unit,
-    readOnly: Boolean = false,
-    debt: Boolean = false,
-    onFocus: () -> Unit = {},
-    onCalculate: (() -> Unit)? = null,
-    onRecalculate: (() -> Unit)? = null,
-    canRecalculate: Boolean = false,
-) {
-    val invalid = value.isNotBlank() && parseTransferAmount(value, currency, debt) == null
-    OutlinedTextField(
-        value = value,
-        onValueChange = onAmount,
-        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() },
-        enabled = enabled,
-        readOnly = readOnly,
-        label = { Text(stringResource(label)) },
-        singleLine = true,
-        isError = invalid,
-        supportingText =
-            if (invalid) {
-                {
-                    Text(
-                        pluralStringResource(
-                            R.plurals.transfer_invalid_amount,
-                            currency.minorDigits,
-                            currency.minorDigits,
-                        )
-                    )
-                }
-            } else null,
-        keyboardOptions =
-            KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-        trailingIcon = {
-            Row(
-                modifier =
-                    Modifier.padding(
-                        end = if (onCalculate == null && onRecalculate == null) 12.dp else 0.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(currency.name)
-                if (onCalculate != null) {
-                    IconButton(onClick = onCalculate, enabled = enabled) {
-                        Icon(
-                            painterResource(R.drawable.symbol_calculator),
-                            contentDescription =
-                                stringResource(R.string.transaction_open_calculator),
-                        )
-                    }
-                }
-                if (onRecalculate != null) {
-                    IconButton(onClick = onRecalculate, enabled = enabled && canRecalculate) {
-                        Icon(
-                            painterResource(R.drawable.symbol_refresh),
-                            contentDescription =
-                                stringResource(R.string.transfer_recalculate, currency.name),
-                        )
-                    }
-                }
-            }
-        },
-    )
 }
 
 @Composable

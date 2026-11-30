@@ -33,8 +33,9 @@ internal fun summarizeCategories(
     entries: Iterable<SummaryEntry>,
     filter: TransactionFilter,
     currency: Currency,
+    rates: ExchangeRates? = null,
 ): CategorySummary? {
-    val amounts = mutableMapOf<String, BigInteger>()
+    val movements = mutableMapOf<String, MutableList<Money>>()
     for (entry in entries) {
         if (
             (filter.accountId == null || entry.accountId == filter.accountId) &&
@@ -42,12 +43,19 @@ internal fun summarizeCategories(
                 entry.bookingDate in filter.range &&
                 (filter.categoryId == null || filter.categoryId == entry.categoryId)
         ) {
-            if (entry.money.currency != currency) return null
-            val amount = entry.money.amountMinor.toBigInteger()
-            amounts.merge(entry.categoryId, amount, BigInteger::add)
+            if (entry.money.currency != currency && rates == null) return null
+            movements.getOrPut(entry.categoryId) { mutableListOf() }.add(entry.money)
         }
     }
-    val total = amounts.values.fold(BigInteger.ZERO, BigInteger::add)
+    val amounts =
+        movements.mapValues { (_, money) ->
+            rates?.totalMinor(money.asSequence(), currency)
+                ?: checkNotNull(money.asSequence().totalMinorIn(currency))
+        }
+    val displayedCategoryTotal = amounts.values.fold(BigInteger.ZERO, BigInteger::add)
+    val total =
+        rates?.totalMinor(movements.values.asSequence().flatten(), currency)
+            ?: displayedCategoryTotal
     val categories =
         amounts.entries
             .sortedWith(
@@ -55,7 +63,11 @@ internal fun summarizeCategories(
             )
             .map { (id, amount) ->
                 val percent =
-                    ((amount * 100.toBigInteger() + total / BigInteger.TWO) / total).toInt()
+                    if (displayedCategoryTotal.signum() == 0) 0
+                    else
+                        ((amount * 100.toBigInteger() + displayedCategoryTotal / BigInteger.TWO) /
+                                displayedCategoryTotal)
+                            .toInt()
                 CategoryTotal(id, amount, percent)
             }
     return CategorySummary(total, categories)

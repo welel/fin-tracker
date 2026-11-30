@@ -231,6 +231,7 @@ private fun SummaryRing(
     items: List<Pair<CategoryEntity, CategoryTotal>>,
     currency: Currency,
 ) {
+    val arcTotal = items.sumOf { (_, part) -> part.amountMinor }
     val track = MaterialTheme.colorScheme.secondaryContainer
     Box(modifier = Modifier.padding(top = 4.dp).size(144.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -239,9 +240,10 @@ private fun SummaryRing(
             val arcSize = Size(diameter, diameter)
             val origin = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
             drawCircle(track, radius = diameter / 2, style = Stroke(stroke))
+            if (arcTotal.signum() == 0) return@Canvas
             var angle = -90f
             items.forEach { (category, part) ->
-                val sweep = (part.amountMinor.toDouble() / total.toDouble() * 360).toFloat()
+                val sweep = (part.amountMinor.toDouble() / arcTotal.toDouble() * 360).toFloat()
                 drawArc(
                     color = Color(category.colorArgb.toInt()),
                     startAngle = angle,

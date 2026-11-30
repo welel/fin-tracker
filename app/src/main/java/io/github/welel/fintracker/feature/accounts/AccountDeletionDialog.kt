@@ -37,6 +37,7 @@ import io.github.welel.fintracker.domain.editableTransferMagnitude
 import io.github.welel.fintracker.domain.formatMinorAmount
 import io.github.welel.fintracker.domain.parseTransferAmount
 import io.github.welel.fintracker.domain.quotedTransferAmount
+import io.github.welel.fintracker.feature.AmountField
 import io.github.welel.fintracker.feature.calculator.LedgerCalculator
 import java.math.BigInteger
 import kotlinx.coroutines.flow.StateFlow
@@ -244,7 +245,7 @@ private fun ConfirmDeletionTransfer(
                                 account.currencyCode,
                             )
                         )
-                        TransferAmountField(
+                        AmountField(
                             value =
                                 editableTransferMagnitude(
                                     account.balanceMinor.toBigInteger(),
@@ -264,7 +265,7 @@ private fun ConfirmDeletionTransfer(
                                 recipient.currencyCode,
                             )
                         )
-                        TransferAmountField(
+                        AmountField(
                             value = credit,
                             currency = recipient.currency,
                             label = R.string.transfer_credit_amount,
