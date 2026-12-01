@@ -53,6 +53,7 @@ import io.github.welel.fintracker.data.TaggedTransaction
 import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.totalMinorIn
@@ -76,6 +77,7 @@ internal enum class TransactionSort(val label: Int) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransactionsScreen(
+    rates: ExchangeRates?,
     listState: LazyListState,
     account: AccountEntity?,
     accounts: List<AccountEntity>?,
@@ -172,14 +174,15 @@ internal fun TransactionsScreen(
             return@Scaffold
         }
         val total =
-            remember(transactions, accountsById, displayCurrency) {
+            remember(transactions, accountsById, displayCurrency, rates) {
                 val movements =
                     transactions.map { row ->
                         val transaction = row.transaction
                         val owner = accountsById[transaction.accountId] ?: return@remember null
                         Money(transaction.amountMinor, owner.currency)
                     }
-                movements.asSequence().totalMinorIn(displayCurrency)
+                rates?.totalMinor(movements.asSequence(), displayCurrency)
+                    ?: movements.asSequence().totalMinorIn(displayCurrency)
             }
         val rowContent: @Composable (TaggedTransaction) -> Unit = { entry ->
             val transaction = entry.transaction
@@ -381,10 +384,19 @@ private fun TransactionRow(
                     )
                 }
             }
-            Text(
-                moneyLabel(transaction.amountMinor.toBigInteger(), currency),
-                style = MaterialTheme.typography.labelLarge,
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    moneyLabel(transaction.amountMinor.toBigInteger(), currency),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                transaction.operation?.let {
+                    Text(
+                        moneyLabel(it.amountMinor.toBigInteger(), it.currency),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
     }
 }
@@ -442,6 +454,13 @@ internal fun TransactionDetailsScreen(
                         moneyLabel(transaction.amountMinor.toBigInteger(), currency),
                         style = MaterialTheme.typography.headlineSmall,
                     )
+                    transaction.operation?.let {
+                        Text(
+                            moneyLabel(it.amountMinor.toBigInteger(), it.currency),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
                 }
                 DetailField(R.string.transaction_account) { Text(account.name) }
                 DetailField(R.string.transaction_category) {

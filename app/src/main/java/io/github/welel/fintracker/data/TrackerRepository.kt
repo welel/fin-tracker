@@ -506,12 +506,14 @@ internal class TrackerRepository(
         comment: String,
         tagIds: Set<String> = emptySet(),
         expectedCurrency: Currency? = null,
+        operation: Money? = null,
     ) {
         validateTransactionFields(type, amountMinor, comment)
         database.withTransaction {
             if (dao.hasTransaction(id)) return@withTransaction
             val account = requireNotNull(dao.getAccount(accountId)).also { check(!it.deleted) }
             require(expectedCurrency == null || account.currency == expectedCurrency)
+            validateOperation(operation, account.currency)
             require(dao.getCategory(categoryId)?.type == type)
             val balanceMinor = Math.addExact(account.balanceMinor, balanceEffect(type, amountMinor))
             dao.insertTransaction(
@@ -524,6 +526,7 @@ internal class TrackerRepository(
                     bookingDate.toEpochDay(),
                     clock.millis(),
                     comment,
+                    operation,
                 )
             )
             insertTransactionTags(id, tagIds)
@@ -542,6 +545,7 @@ internal class TrackerRepository(
         comment: String?,
         tagIds: Set<String>? = null,
         expectedCurrency: Currency? = null,
+        operation: Money? = null,
     ) {
         database.withTransaction {
             val original = requireNotNull(dao.getTransaction(id))
@@ -554,6 +558,7 @@ internal class TrackerRepository(
                 if (accountId == originalAccount.id) originalAccount
                 else requireNotNull(dao.getAccount(accountId)).also { check(!it.deleted) }
             require(expectedCurrency == null || targetAccount.currency == expectedCurrency)
+            validateOperation(operation, targetAccount.currency)
             val oldEffect = balanceEffect(original.type, original.amountMinor)
             val newEffect = balanceEffect(type, amountMinor)
             if (originalAccount.id == accountId) {
@@ -579,6 +584,7 @@ internal class TrackerRepository(
                     amountMinor = amountMinor,
                     bookingEpochDay = bookingDate.toEpochDay(),
                     comment = updatedComment,
+                    operation = operation,
                 )
             )
             if (tagIds != null) {
@@ -650,6 +656,12 @@ private fun validateTransactionFields(type: String, amountMinor: Long, comment: 
     require(type == EXPENSE || type == INCOME)
     require(amountMinor > 0)
     require(comment.length <= TRANSACTION_COMMENT_LIMIT)
+}
+
+private fun validateOperation(operation: Money?, accountCurrency: Currency) {
+    require(
+        operation == null || (operation.amountMinor > 0 && operation.currency != accountCurrency)
+    )
 }
 
 private fun balanceEffect(type: String, amountMinor: Long): Long =

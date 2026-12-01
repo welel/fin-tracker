@@ -21,6 +21,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.welel.fintracker.data.rates.ExchangeRateDao
 import io.github.welel.fintracker.data.rates.ExchangeRateEntity
+import io.github.welel.fintracker.domain.Money
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "setup")
@@ -173,6 +174,7 @@ internal data class TransactionEntity(
     val bookingEpochDay: Long,
     val createdAtEpochMillis: Long,
     val comment: String,
+    @Embedded(prefix = "operation_") val operation: Money? = null,
 )
 
 @Entity(tableName = "tags")
@@ -485,7 +487,7 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 12,
+    version = 13,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -511,8 +513,17 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_9_10,
                     MIGRATION_10_11,
                     MIGRATION_11_12,
+                    MIGRATION_12_13,
                 )
                 .build()
+
+        internal val MIGRATION_12_13 =
+            object : Migration(12, 13) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE transactions ADD COLUMN operation_amountMinor INTEGER")
+                    db.execSQL("ALTER TABLE transactions ADD COLUMN operation_currency TEXT")
+                }
+            }
 
         internal val MIGRATION_11_12 =
             object : Migration(11, 12) {

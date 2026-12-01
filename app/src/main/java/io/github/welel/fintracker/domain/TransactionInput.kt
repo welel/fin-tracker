@@ -4,6 +4,7 @@ internal const val TRANSACTION_COMMENT_LIMIT = 4096
 
 internal enum class TransactionError {
     INVALID_AMOUNT,
+    INVALID_ACCOUNT_AMOUNT,
     SELECT_ACCOUNT,
     SELECT_CATEGORY,
     SAVE_FAILED,

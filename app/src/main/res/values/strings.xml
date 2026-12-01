@@ -165,6 +165,8 @@
     <string name="transaction_calendar">Open calendar</string>
     <string name="transaction_comment">Comment</string>
     <string name="transaction_add">Add</string>
+    <string name="transaction_account_amount">Account amount</string>
+    <string name="transaction_invalid_account_amount">Enter a valid amount in the account currency</string>
     <string name="transaction_invalid_amount">Invalid amount entered</string>
     <string name="transaction_select_account">Select account</string>
     <string name="transaction_select_category">You must select a category</string>

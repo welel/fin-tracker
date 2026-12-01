@@ -328,6 +328,7 @@ class TransactionRepositoryTest {
                     assertEquals(MAIN_ACCOUNT_ID, transaction.accountId)
                     assertEquals("expense-health", transaction.categoryId)
                     assertEquals(700L, transaction.amountMinor)
+                    assertNull(transaction.operation)
                     assertEquals(bookingDate.toEpochDay(), transaction.bookingEpochDay)
                     assertEquals("Existing transaction", transaction.comment)
                 }
@@ -892,6 +893,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_9_10,
                 TrackerDatabase.MIGRATION_10_11,
                 TrackerDatabase.MIGRATION_11_12,
+                TrackerDatabase.MIGRATION_12_13,
             )
             .build()
 
