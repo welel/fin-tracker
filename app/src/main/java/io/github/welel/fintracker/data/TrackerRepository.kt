@@ -13,6 +13,7 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlinx.coroutines.flow.map
 
 internal const val MAIN_ACCOUNT_ID = "main"
 internal const val DEFAULT_ACCOUNT_ICON = "bills"
@@ -71,6 +72,11 @@ internal class TrackerRepository(
     val categories = dao.observeCategories()
     val tags = dao.observeTags()
     val additionalFields = dao.observeAdditionalFields()
+    val additionalBalanceCurrencies =
+        dao.observeAdditionalBalanceCurrencies().map { stored ->
+            val codes = stored.split(',')
+            Currency.entries.filter { it.name in codes }
+        }
     val transactions = dao.observeTransactions()
     val homeLedger = dao.observeHomeLedger()
     val balanceHistory = dao.observeBalanceHistory()
@@ -157,6 +163,16 @@ internal class TrackerRepository(
 
     suspend fun setExcludeFromAllStatistics(exclude: Boolean) =
         dao.setExcludeFromAllStatistics(exclude)
+
+    suspend fun setAdditionalBalanceCurrencies(currencies: Set<Currency>) {
+        database.withTransaction {
+            val baseCode = checkNotNull(dao.getSetup()).currencyCode
+            require(currencies.none { it.name == baseCode })
+            dao.setAdditionalBalanceCurrencies(
+                Currency.entries.filter { it in currencies }.joinToString(",") { it.name }
+            )
+        }
+    }
 
     fun observeTransactions(
         accountId: String?,

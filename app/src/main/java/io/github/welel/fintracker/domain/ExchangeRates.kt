@@ -2,6 +2,7 @@ package io.github.welel.fintracker.domain
 
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.math.MathContext
 import java.math.RoundingMode
 import java.time.Duration
 import java.time.Instant
@@ -25,6 +26,15 @@ internal data class ExchangeRates(val rub: String, val eur: String, val usdt: St
             .movePointRight(to.minorDigits)
             .divide(this[from], 0, RoundingMode.HALF_UP)
             .toBigIntegerExact()
+
+    fun unitRate(from: Currency, to: Currency): BigDecimal =
+        this[to].divide(this[from], MathContext(8, RoundingMode.HALF_UP))
+
+    fun compareAmounts(first: Money, second: Money): Int {
+        val firstAmount = BigDecimal.valueOf(first.amountMinor, first.currency.minorDigits)
+        val secondAmount = BigDecimal.valueOf(second.amountMinor, second.currency.minorDigits)
+        return (firstAmount * this[second.currency]).compareTo(secondAmount * this[first.currency])
+    }
 
     fun totalMinor(amounts: Sequence<Money>, currency: Currency): BigInteger {
         val totals =

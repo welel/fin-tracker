@@ -43,7 +43,11 @@ internal fun summarizeCategories(
                 entry.bookingDate in filter.range &&
                 (filter.categoryId == null || filter.categoryId == entry.categoryId)
         ) {
-            if (entry.money.currency != currency && rates == null) return null
+            if (
+                entry.money.amountMinor != 0L && entry.money.currency != currency && rates == null
+            ) {
+                return null
+            }
             movements.getOrPut(entry.categoryId) { mutableListOf() }.add(entry.money)
         }
     }

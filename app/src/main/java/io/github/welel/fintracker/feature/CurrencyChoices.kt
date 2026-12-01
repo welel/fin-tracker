@@ -96,7 +96,7 @@ internal fun CurrencyChoices(
     }
 }
 
-private val Currency.titleResource: Int
+internal val Currency.titleResource: Int
     get() =
         when (this) {
             Currency.RUB -> R.string.currency_rub

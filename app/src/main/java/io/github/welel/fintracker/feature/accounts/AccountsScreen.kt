@@ -45,15 +45,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.rates.ExchangeRateState
 import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.data.transferSourceAccounts
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.domain.formatMinorAmount
 import io.github.welel.fintracker.feature.moneyLabel
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,6 +66,8 @@ import kotlinx.coroutines.launch
 internal fun AccountsRoute(
     repository: TrackerRepository,
     currency: Currency,
+    exchangeRates: StateFlow<ExchangeRateState>,
+    onRefreshExchangeRates: () -> Unit,
     onMenu: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
@@ -69,8 +76,16 @@ internal fun AccountsRoute(
     onNewTransfer: () -> Unit,
     loading: @Composable () -> Unit,
 ) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onRefreshExchangeRates() }
+    val rateState by exchangeRates.collectAsStateWithLifecycle()
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
+    val additionalCurrencies by
+        repository.additionalBalanceCurrencies.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
+    var showBalanceDetails by rememberSaveable { mutableStateOf(false) }
+    var currencyDraft by rememberSaveable { mutableStateOf<ArrayList<Currency>?>(null) }
+    var savingCurrencies by remember { mutableStateOf(false) }
+    var currencySaveError by remember { mutableStateOf(false) }
     var draftOrder by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
@@ -153,6 +168,14 @@ internal fun AccountsRoute(
                 accounts = current,
                 active = ordered,
                 currency = currency,
+                rates = rateState.snapshot?.rates,
+                canOpenBalanceCurrencies = additionalCurrencies != null,
+                onBalanceCurrencies = {
+                    additionalCurrencies?.let { selected ->
+                        if (selected.isEmpty()) currencyDraft = arrayListOf()
+                        else showBalanceDetails = true
+                    }
+                },
                 padding = padding,
                 reorganizing = order != null,
                 saving = saving,
@@ -188,6 +211,49 @@ internal fun AccountsRoute(
             )
         }
     }
+    val selected = additionalCurrencies
+    val draft = currencyDraft
+    if (draft != null) {
+        CurrencySelectionSheet(
+            base = currency,
+            selected = draft,
+            saving = savingCurrencies,
+            saveError = currencySaveError,
+            onToggle = { choice ->
+                currencyDraft = ArrayList(draft).apply { if (!remove(choice)) add(choice) }
+            },
+            onCancel = {
+                if (!savingCurrencies) {
+                    currencyDraft = null
+                    currencySaveError = false
+                }
+            },
+            onSave = {
+                savingCurrencies = true
+                currencySaveError = false
+                scope.launch {
+                    try {
+                        repository.setAdditionalBalanceCurrencies(draft.toSet())
+                        if (draft.isEmpty()) showBalanceDetails = false
+                        currencyDraft = null
+                    } catch (_: SQLiteException) {
+                        currencySaveError = true
+                    } finally {
+                        savingCurrencies = false
+                    }
+                }
+            },
+        )
+    } else if (showBalanceDetails && current != null && !selected.isNullOrEmpty()) {
+        BalanceDetailsSheet(
+            accounts = current,
+            base = currency,
+            additionalCurrencies = selected,
+            rateState = rateState,
+            onConfigure = { currencyDraft = ArrayList(selected) },
+            onDismiss = { showBalanceDetails = false },
+        )
+    }
 }
 
 @Composable
@@ -195,6 +261,9 @@ private fun AccountsScreen(
     accounts: List<AccountEntity>,
     active: List<AccountEntity>,
     currency: Currency,
+    rates: ExchangeRates?,
+    canOpenBalanceCurrencies: Boolean,
+    onBalanceCurrencies: () -> Unit,
     padding: PaddingValues,
     reorganizing: Boolean,
     saving: Boolean,
@@ -220,9 +289,34 @@ private fun AccountsScreen(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val total = accounts.totalBalanceMinor(currency)
-                Text(stringResource(R.string.total), style = MaterialTheme.typography.labelLarge)
-                Text(moneyLabel(total, currency), style = MaterialTheme.typography.headlineMedium)
+                val total = accounts.totalBalanceMinor(currency, rates = rates)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(
+                        modifier = Modifier.weight(1f, fill = false),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            stringResource(R.string.total),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Text(
+                            moneyLabel(total, currency),
+                            style = MaterialTheme.typography.headlineMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    if (!reorganizing) {
+                        IconButton(
+                            onClick = onBalanceCurrencies,
+                            enabled = canOpenBalanceCurrencies,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.symbol_currency_exchange),
+                                contentDescription = stringResource(R.string.balance_currencies),
+                            )
+                        }
+                    }
+                }
                 if (accounts.any { it.excludeFromTotal }) {
                     Text(
                         stringResource(R.string.account_including_excluded),
@@ -230,7 +324,11 @@ private fun AccountsScreen(
                     )
                     Text(
                         moneyLabel(
-                            accounts.totalBalanceMinor(currency, includeExcluded = true),
+                            accounts.totalBalanceMinor(
+                                currency,
+                                includeExcluded = true,
+                                rates = rates,
+                            ),
                             currency,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
