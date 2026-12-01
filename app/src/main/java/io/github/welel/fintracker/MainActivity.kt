@@ -38,6 +38,7 @@ import io.github.welel.fintracker.feature.LocalMoneyDisplay
 import io.github.welel.fintracker.feature.setup.BalanceScreen
 import io.github.welel.fintracker.feature.setup.CurrencyScreen
 import io.github.welel.fintracker.feature.update.UpdatePrompt
+import io.github.welel.fintracker.feature.update.UpdateViewModel
 import io.github.welel.fintracker.feature.welcome.WelcomeScreen
 
 private const val WELCOME_DESTINATION = "welcome"
@@ -78,8 +79,9 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    TrackerApp()
-                    if (!BuildConfig.DEBUG) UpdatePrompt()
+                    val updates: UpdateViewModel = viewModel()
+                    TrackerApp(updates)
+                    if (!BuildConfig.DEBUG) UpdatePrompt(updates)
                 }
             }
         }
@@ -87,7 +89,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun TrackerApp(model: TrackerViewModel = viewModel()) {
+private fun TrackerApp(updates: UpdateViewModel, model: TrackerViewModel = viewModel()) {
     val launchState by model.launchState.collectAsStateWithLifecycle()
     when (val state = launchState) {
         LaunchState.Loading -> {
@@ -121,6 +123,7 @@ private fun TrackerApp(model: TrackerViewModel = viewModel()) {
                     model.exchangeRates,
                     model::refreshExchangeRates,
                     model::markTransactionHintShown,
+                    updates,
                 )
             }
         }
