@@ -101,10 +101,10 @@ class AccountsTest {
                 fillField("Opening balance", "-4.25")
                 text("Add").performClick()
                 waitForText("Travel")
-                row("Travel", "-4.25 EUR").assertIsDisplayed()
+                row("Travel", "-4 EUR").assertIsDisplayed()
                 text("Unavailable without exchange rates").assertIsDisplayed()
 
-                row("Travel", "-4.25 EUR").performClick()
+                row("Travel", "-4 EUR").performClick()
                 waitForText("Edit account")
                 text(
                         "Currency can only be changed for a zero-balance account with no posted movements."
@@ -126,14 +126,14 @@ class AccountsTest {
                 fillField("Opening balance", "0.000001")
                 text("Add").performClick()
                 waitForText("Tether savings")
-                row("Tether savings", "0.000001 USDT").assertIsDisplayed()
+                row("Tether savings", "0 USDT").assertIsDisplayed()
             }
             ActivityScenario.launch(MainActivity::class.java).use {
                 waitForText("Unavailable without exchange rates")
                 selectHomeAccount("Travel")
-                waitForText("-4.25 EUR")
+                waitForText("-4 EUR")
                 selectHomeAccount("Tether savings")
-                waitForText("0.000001 USDT")
+                waitForText("0 USDT")
             }
             withRepository { repository ->
                 assertEquals("RUB", repository.getSetup()?.currencyCode)

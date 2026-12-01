@@ -51,12 +51,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
 import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.data.transferSourceAccounts
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.ExchangeRates
-import io.github.welel.fintracker.domain.formatMinorAmount
+import io.github.welel.fintracker.feature.LocalMoneyDisplay
 import io.github.welel.fintracker.feature.moneyLabel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -277,6 +278,7 @@ private fun AccountsScreen(
     onArchiveChange: (AccountEntity) -> Unit,
     onMove: (Int, Int) -> Unit,
 ) {
+    val roundToWhole = !LocalMoneyDisplay.current.dontRound
     val archived = accounts.filter { it.archived }
     var archiveExpanded by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
@@ -289,7 +291,8 @@ private fun AccountsScreen(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val total = accounts.totalBalanceMinor(currency, rates = rates)
+                val total =
+                    accounts.totalBalanceMinor(currency, rates = rates, roundToWhole = roundToWhole)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(
                         modifier = Modifier.weight(1f, fill = false),
@@ -300,7 +303,7 @@ private fun AccountsScreen(
                             style = MaterialTheme.typography.labelLarge,
                         )
                         Text(
-                            moneyLabel(total, currency),
+                            moneyLabel(total, currency, balance = true),
                             style = MaterialTheme.typography.headlineMedium,
                             textAlign = TextAlign.Center,
                         )
@@ -328,8 +331,10 @@ private fun AccountsScreen(
                                 currency,
                                 includeExcluded = true,
                                 rates = rates,
+                                roundToWhole = roundToWhole,
                             ),
                             currency,
+                            balance = true,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -503,12 +508,7 @@ private fun AccountRow(
 @Composable
 private fun AccountBalance(account: AccountEntity) {
     Text(
-        text =
-            stringResource(
-                R.string.money_with_currency,
-                formatMinorAmount(account.balanceMinor, Currency.valueOf(account.currencyCode)),
-                account.currencyCode,
-            ),
+        text = moneyLabel(account.balanceMinor.toBigInteger(), account.currency, balance = true),
         textAlign = TextAlign.End,
         style = MaterialTheme.typography.bodyLarge,
     )

@@ -34,6 +34,7 @@ import io.github.welel.fintracker.R
 import io.github.welel.fintracker.SetupUiState
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.feature.CurrencyChoices
+import io.github.welel.fintracker.feature.moneyInputTransformation
 
 @Composable
 internal fun CurrencyScreen(
@@ -88,6 +89,7 @@ internal fun BalanceScreen(
                 value = state.balance,
                 onValueChange = onBalanceChange,
                 label = { Text(stringResource(R.string.balance_label)) },
+                visualTransformation = moneyInputTransformation(),
                 placeholder = { Text(stringResource(R.string.zero_amount)) },
                 trailingIcon = {
                     Text(state.currency.name, modifier = Modifier.padding(horizontal = 12.dp))

@@ -47,6 +47,7 @@ internal fun AmountField(
     OutlinedTextField(
         value = value,
         onValueChange = onAmount,
+        visualTransformation = moneyInputTransformation(),
         modifier = modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() },
         enabled = enabled,
         readOnly = readOnly,

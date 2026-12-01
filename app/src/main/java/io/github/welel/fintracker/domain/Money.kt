@@ -3,7 +3,8 @@ package io.github.welel.fintracker.domain
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
-import java.text.NumberFormat
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 internal enum class Currency(val minorDigits: Int) {
@@ -48,16 +49,49 @@ internal fun parseOpeningBalance(text: String, currency: Currency): Long? {
     }
 }
 
-internal fun formatMinorAmount(amountMinor: Long, currency: Currency): String =
-    formatMinorAmount(amountMinor.toBigInteger(), currency)
+internal enum class DecimalSeparator {
+    DEFAULT,
+    PERIOD,
+    COMMA;
 
-internal fun formatMinorAmount(amountMinor: BigInteger, currency: Currency): String =
-    NumberFormat.getNumberInstance(Locale.US)
+    fun symbol(locale: Locale): Char =
+        when (this) {
+            DEFAULT -> DecimalFormatSymbols.getInstance(locale).decimalSeparator
+            PERIOD -> '.'
+            COMMA -> ','
+        }
+}
+
+internal data class MoneyDisplay(
+    val decimalSeparator: DecimalSeparator = DecimalSeparator.DEFAULT,
+    val dontRound: Boolean = false,
+)
+
+internal fun formatMinorAmount(
+    amountMinor: BigInteger,
+    currency: Currency,
+    separator: DecimalSeparator,
+    locale: Locale,
+    roundToWhole: Boolean = false,
+): String {
+    val amount = BigDecimal(amountMinor, currency.minorDigits)
+    val decimal = if (roundToWhole) amount.setScale(0, RoundingMode.HALF_UP) else amount
+    val hasFraction = decimal.stripTrailingZeros().scale() > 0
+    val symbols =
+        DecimalFormatSymbols.getInstance(Locale.US).apply {
+            decimalSeparator = separator.symbol(locale)
+            groupingSeparator = DecimalFormatSymbols.getInstance(locale).groupingSeparator
+            if (groupingSeparator == decimalSeparator) groupingSeparator = '\u202f'
+        }
+    return DecimalFormat("#,##0", symbols)
         .apply {
             maximumFractionDigits = currency.minorDigits
+            if (currency != Currency.USDT && hasFraction)
+                minimumFractionDigits = currency.minorDigits
             roundingMode = RoundingMode.UNNECESSARY
         }
-        .format(BigDecimal(amountMinor, currency.minorDigits))
+        .format(decimal)
+}
 
 internal fun editableMinorAmount(amountMinor: Long, currency: Currency): String =
     BigDecimal.valueOf(amountMinor, currency.minorDigits).stripTrailingZeros().toPlainString()

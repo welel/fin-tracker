@@ -3,6 +3,7 @@ package io.github.welel.fintracker.data
 import androidx.room.withTransaction
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
+import io.github.welel.fintracker.domain.DecimalSeparator
 import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
@@ -47,12 +48,13 @@ internal fun List<AccountEntity>.totalBalanceMinor(
     currency: Currency,
     includeExcluded: Boolean = false,
     rates: ExchangeRates? = null,
+    roundToWhole: Boolean = false,
 ): BigInteger? {
     val amounts =
         asSequence()
             .filter { !it.deleted && (includeExcluded || !it.excludeFromTotal) }
             .map { Money(it.balanceMinor, it.currency) }
-    return rates?.totalMinor(amounts, currency) ?: amounts.totalMinorIn(currency)
+    return rates?.totalMinor(amounts, currency, roundToWhole) ?: amounts.totalMinorIn(currency)
 }
 
 internal fun List<AccountEntity>.transferSourceAccounts(): List<AccountEntity> {
@@ -154,6 +156,13 @@ internal class TrackerRepository(
     fun observeTransfer(id: String) = dao.observeTransfer(id)
 
     suspend fun getTransfer(id: String) = dao.getTransfer(id)
+
+    fun observeMoneyDisplay() = dao.observeMoneyDisplay()
+
+    suspend fun setDecimalSeparator(separator: DecimalSeparator) =
+        dao.setDecimalSeparator(separator)
+
+    suspend fun setDontRound(dontRound: Boolean) = dao.setDontRound(dontRound)
 
     fun observeShowBalanceAdjustments() = dao.observeShowBalanceAdjustments()
 

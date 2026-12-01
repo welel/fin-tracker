@@ -110,9 +110,9 @@ class BalanceAdjustmentsTest {
         withLedger(mainBalanceMinor = 10_025L, reserveBalanceMinor = 0L) {
             ActivityScenario.launch(MainActivity::class.java).use {
                 openDrawerItem("Accounts")
-                editMainBalance(current = "100.25 RUB", input = "0", result = "0 RUB")
-                editMainBalance(current = "0 RUB", input = "-1.27", result = "-1.27 RUB")
-                editMainBalance(current = "-1.27 RUB", input = "-01.27", result = "-1.27 RUB")
+                editMainBalance(current = "100 RUB", input = "0", result = "0 RUB")
+                editMainBalance(current = "0 RUB", input = "-1.27", result = "-1 RUB")
+                editMainBalance(current = "-1 RUB", input = "-01.27", result = "-1 RUB")
 
                 openHistory()
                 assertHistory(showAdjustments = false)
@@ -123,7 +123,7 @@ class BalanceAdjustmentsTest {
 
             ActivityScenario.launch(MainActivity::class.java).use {
                 openDrawerItem("Accounts")
-                waitFor(accountRow("Main", "-1.27 RUB"))
+                waitFor(accountRow("Main", "-1 RUB"))
                 openHistory()
                 assertHistory(showAdjustments = true)
                 description("Back").performClick()

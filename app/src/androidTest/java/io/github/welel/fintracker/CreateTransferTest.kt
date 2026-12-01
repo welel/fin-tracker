@@ -92,7 +92,7 @@ class CreateTransferTest {
             back()
             waitFor(text("Exit without saving?"))
             action("No").performClick()
-            amount.performScrollTo().assertTextContains("125,67")
+            amount.performScrollTo().assertTextContains("125.67")
             hideKeyboard(activity)
             back()
             waitFor(text("Exit without saving?"))
@@ -123,8 +123,8 @@ class CreateTransferTest {
             action("Add").performClick()
 
             waitFor(text("2,100 RUB"))
-            waitFor(accountRow("Main", "1,874.33 RUB"))
-            waitFor(accountRow("Reserve", "225.67 RUB")).performTouchInput { longClick() }
+            waitFor(accountRow("Main", "1,874 RUB"))
+            waitFor(accountRow("Reserve", "226 RUB")).performTouchInput { longClick() }
             waitFor(compose.onNode(hasText("Move to Archive") and hasAnyAncestor(isPopup())))
                 .performClick()
             waitFor(text("Archive"))

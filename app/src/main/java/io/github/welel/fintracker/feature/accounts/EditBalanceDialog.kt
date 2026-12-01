@@ -21,6 +21,7 @@ import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.editableMinorAmount
 import io.github.welel.fintracker.domain.parseOpeningBalance
+import io.github.welel.fintracker.feature.moneyInputTransformation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -112,6 +113,7 @@ internal fun EditBalanceDialog(model: EditBalanceViewModel) {
             OutlinedTextField(
                 value = current.amount,
                 onValueChange = model::changeAmount,
+                visualTransformation = moneyInputTransformation(),
                 label = { Text(stringResource(R.string.current_balance_label)) },
                 suffix = { Text(current.currency.name) },
                 singleLine = true,

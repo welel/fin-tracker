@@ -60,7 +60,7 @@ class AddTransactionsTest {
 
             amount().performScrollTo().performTouchInput { click() }
             amount().performScrollTo().performTextReplacement("-10,25")
-            amount().assertTextContains("10,25")
+            amount().assertTextContains("10.25")
             waitForKeyboard(activity, visible = true)
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             waitForKeyboard(activity, visible = false)
@@ -68,26 +68,26 @@ class AddTransactionsTest {
             compose.onNodeWithText("Transaction was changed").assertDoesNotExist()
             compose.onNodeWithText("Health").performScrollTo().performClick()
             submitTwice()
-            waitForText("-0.25 RUB")
+            waitForText("0 RUB")
 
             compose.onNodeWithText("Income", ignoreCase = true).performClick()
             openForm()
             compose.onNodeWithText("Got it").assertDoesNotExist()
             compose.onNodeWithText("Income", ignoreCase = true).assertIsSelected()
-            amount().performTextReplacement("20")
+            amount().performTextReplacement("20.25")
             compose.onNodeWithText("Paycheck").performScrollTo().performClick()
             clickAdd()
-            waitForText("19.75 RUB")
+            waitForText("20 RUB")
             compose.onNodeWithText("Income", ignoreCase = true).assertIsSelected()
         }
 
-        ActivityScenario.launch(MainActivity::class.java).use { waitForText("19.75 RUB") }
+        ActivityScenario.launch(MainActivity::class.java).use { waitForText("20 RUB") }
         val transactions = runBlocking {
             TrackerDatabase.open(context).useDatabase { TrackerRepository(it).transactions.first() }
         }
         assertEquals(2, transactions.size)
         assertEquals(
-            mapOf("expense" to 1_025L, "income" to 2_000L),
+            mapOf("expense" to 1_025L, "income" to 2_025L),
             transactions.associate { it.type to it.amountMinor },
         )
     }

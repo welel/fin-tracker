@@ -44,10 +44,10 @@ import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.transferSourceAccounts
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.ExchangeRates
-import io.github.welel.fintracker.domain.formatMinorAmount
 import io.github.welel.fintracker.domain.parseTransferAmount
 import io.github.welel.fintracker.feature.AmountField
 import io.github.welel.fintracker.feature.LedgerDatePicker
+import io.github.welel.fintracker.feature.moneyLabel
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -358,8 +358,4 @@ private fun TransferAccountDialog(
 
 @Composable
 private fun AccountEntity.transferBalanceText(): String =
-    stringResource(
-        R.string.money_with_currency,
-        formatMinorAmount(balanceMinor, Currency.valueOf(currencyCode)),
-        currencyCode,
-    )
+    moneyLabel(balanceMinor.toBigInteger(), Currency.valueOf(currencyCode))

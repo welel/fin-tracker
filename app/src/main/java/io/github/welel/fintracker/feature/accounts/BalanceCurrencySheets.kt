@@ -32,6 +32,8 @@ import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.rates.ExchangeRateState
 import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.feature.LocalMoneyDisplay
+import io.github.welel.fintracker.feature.moneyDecimalSymbol
 import io.github.welel.fintracker.feature.moneyLabel
 import io.github.welel.fintracker.feature.rateTimestamp
 import io.github.welel.fintracker.feature.titleResource
@@ -120,6 +122,7 @@ internal fun BalanceDetailsSheet(
 ) {
     val snapshot = rateState.snapshot
     val rates = snapshot?.rates
+    val roundToWhole = !LocalMoneyDisplay.current.dontRound
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -146,7 +149,11 @@ internal fun BalanceDetailsSheet(
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                moneyLabel(accounts.totalBalanceMinor(base, rates = rates), base),
+                moneyLabel(
+                    accounts.totalBalanceMinor(base, rates = rates, roundToWhole = roundToWhole),
+                    base,
+                    balance = true,
+                ),
                 style = MaterialTheme.typography.titleLarge,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -177,7 +184,10 @@ internal fun BalanceDetailsSheet(
                         else
                             stringResource(
                                 R.string.money_with_currency,
-                                rate.stripTrailingZeros().toPlainString(),
+                                rate
+                                    .stripTrailingZeros()
+                                    .toPlainString()
+                                    .replace('.', moneyDecimalSymbol()),
                                 base.name,
                             ),
                         modifier = Modifier.weight(1f),

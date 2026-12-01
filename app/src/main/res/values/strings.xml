@@ -49,6 +49,13 @@
     <string name="initial_balance">Initial balance</string>
     <string name="balance_adjustment">Balance adjustment</string>
     <string name="advanced_customization_title">Advanced customization</string>
+    <string name="decimal_separator_title">Decimal separator</string>
+    <string name="decimal_separator_default">Default</string>
+    <string name="decimal_separator_period">Period</string>
+    <string name="decimal_separator_comma">Comma</string>
+    <string name="decimal_separator_example">0%1$s1</string>
+    <string name="dont_round">Don\'t round</string>
+    <string name="money_display_save_failed">Couldn’t save the money display setting. Try again.</string>
     <string name="show_balance_adjustments">Show balance adjustments</string>
     <string name="hide_balance_adjustments">Hide balance adjustments</string>
     <string name="balance_visibility_save_failed">Couldn’t save the history setting. Try again.</string>
@@ -149,7 +156,6 @@
     <string name="calculator_clear">C</string>
     <string name="calculator_negate">±</string>
     <string name="calculator_percent">%</string>
-    <string name="calculator_decimal">.</string>
     <string name="calculator_equals">=</string>
     <string name="calculator_use_result">Use result</string>
     <string name="calculator_delete_digit">Delete digit</string>

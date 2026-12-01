@@ -129,7 +129,7 @@ internal fun TransactionsScreen(
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
                                 Text(
-                                    moneyLabel(balance, displayCurrency),
+                                    moneyLabel(balance, displayCurrency, balance = true),
                                     modifier = Modifier.padding(start = 8.dp, end = 16.dp),
                                     style = MaterialTheme.typography.titleSmall,
                                 )

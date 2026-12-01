@@ -138,7 +138,7 @@ class FirstLaunchTest {
         val income = compose.onNodeWithText("Income", ignoreCase = true)
         expenses.assertIsSelected()
         compose.onNodeWithText("Week").assertIsDisplayed()
-        compose.onNodeWithText("12.34 RUB").assertIsDisplayed()
+        compose.onNodeWithText("12 RUB").assertIsDisplayed()
         income.performClick()
         compose
             .onNodeWithText("Start adding transactions to see the statistics")
@@ -150,7 +150,7 @@ class FirstLaunchTest {
         waitForText("Main")
         compose.onAllNodesWithText("Main").assertCountEquals(1)
         compose
-            .onNode(hasClickAction() and hasText("Main") and hasText("12.34 RUB"))
+            .onNode(hasClickAction() and hasText("Main") and hasText("12 RUB"))
             .assertIsDisplayed()
     }
 

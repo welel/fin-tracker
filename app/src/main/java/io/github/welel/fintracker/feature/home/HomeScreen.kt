@@ -188,7 +188,7 @@ private fun HomeBalance(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        moneyLabel(balanceMinor, currency),
+                        moneyLabel(balanceMinor, currency, balance = true),
                         modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.headlineMedium,
                         textAlign = TextAlign.Center,
