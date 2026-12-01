@@ -28,11 +28,10 @@ import io.github.welel.fintracker.domain.SummaryEntry
 import io.github.welel.fintracker.domain.TransactionFilter
 import io.github.welel.fintracker.domain.currentDate
 import io.github.welel.fintracker.domain.summarizeCategories
+import io.github.welel.fintracker.feature.rateTimestamp
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
@@ -74,19 +73,13 @@ internal fun HomeRoute(
     val displayCurrency = selectedAccount?.currency ?: currency
     val nativeBalance =
         selectedAccount?.balanceMinor?.toBigInteger() ?: accounts.totalBalanceMinor(displayCurrency)
-    val snapshot = rateState.snapshot.takeIf { nativeBalance == null }
+    val snapshot = rateState.snapshot
     val balanceMinor =
         nativeBalance
             ?: snapshot?.let { accounts.totalBalanceMinor(displayCurrency, rates = it.rates) }
     val today = currentDate(clock, zone)
     val locale = LocalConfiguration.current.locales[0]
-    val ratesTimestamp =
-        snapshot?.let {
-            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
-                .withLocale(locale)
-                .withZone(zone)
-                .format(it.fetchedAt)
-        }
+    val ratesTimestamp = snapshot?.takeIf { nativeBalance == null }?.let { rateTimestamp(it, zone) }
     var kind by rememberSaveable { mutableStateOf(PeriodKind.WEEK) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var anchorDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
@@ -117,7 +110,7 @@ internal fun HomeRoute(
                     }
                 }
         }
-    val rates = rateState.snapshot?.rates
+    val rates = snapshot?.rates
     val summary =
         remember(entries, filter, displayCurrency, rates) {
             summarizeCategories(entries, filter, displayCurrency, rates)

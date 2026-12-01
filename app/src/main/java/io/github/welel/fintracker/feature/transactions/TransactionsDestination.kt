@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -26,14 +28,17 @@ import androidx.navigation.navArgument
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
-import io.github.welel.fintracker.data.TaggedTransaction
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
+import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
+import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.TransactionFilter
 import io.github.welel.fintracker.domain.TransactionSelections
+import io.github.welel.fintracker.domain.totalMinorIn
 import io.github.welel.fintracker.feature.home.CustomPeriodDialog
 import io.github.welel.fintracker.feature.home.displayLabel
 import java.time.LocalDate
@@ -71,6 +76,7 @@ internal fun NavGraphBuilder.transactionsDestination(
     repository: TrackerRepository,
     currency: Currency,
     exchangeRates: StateFlow<ExchangeRateState>,
+    onRefreshExchangeRates: () -> Unit,
     onDetails: (String) -> Unit,
     onEdit: (String) -> Unit,
     onCopy: (String) -> Unit,
@@ -103,6 +109,7 @@ internal fun NavGraphBuilder.transactionsDestination(
             repository = repository,
             currency = currency,
             exchangeRates = exchangeRates,
+            onRefreshExchangeRates = onRefreshExchangeRates,
             initialAccountId = arguments.getString(ACCOUNT_ID),
             initialType = requireNotNull(arguments.getString(TYPE)),
             initialKind = PeriodKind.valueOf(requireNotNull(arguments.getString(PERIOD_KIND))),
@@ -160,6 +167,7 @@ private fun TransactionsRoute(
     repository: TrackerRepository,
     currency: Currency,
     exchangeRates: StateFlow<ExchangeRateState>,
+    onRefreshExchangeRates: () -> Unit,
     initialAccountId: String?,
     initialType: String,
     initialKind: PeriodKind,
@@ -169,6 +177,7 @@ private fun TransactionsRoute(
     onDetails: (String) -> Unit,
     onBack: () -> Unit,
 ) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onRefreshExchangeRates() }
     var accountId by rememberSaveable { mutableStateOf(initialAccountId) }
     var type by rememberSaveable { mutableStateOf(initialType) }
     var selections by
@@ -272,27 +281,51 @@ private fun TransactionsRoute(
                             row.tags.any { it.name.contains(query, ignoreCase = true) })
                 }
         }
-    val sortedTransactions =
-        remember(transactions, sort, accountsById) {
-            when (sort) {
-                TransactionSort.DATE -> transactions
-                // Compare amounts within each currency, keeping date order for equal values.
-                TransactionSort.AMOUNT ->
-                    transactions?.sortedWith(
-                        compareBy<TaggedTransaction> {
-                                accountsById[it.transaction.accountId]?.currencyCode
-                            }
-                            .thenByDescending { it.transaction.amountMinor }
-                    )
+    val rateState by exchangeRates.collectAsStateWithLifecycle()
+    val rates = rateState.snapshot?.rates
+    val displayCurrency = selectedAccount?.currency ?: currency
+    val balance =
+        selectedAccount?.balanceMinor?.toBigInteger()
+            ?: accounts?.totalBalanceMinor(displayCurrency, rates = rates)
+    val movements =
+        remember(transactions, accountsById) {
+            transactions?.map { row ->
+                val transaction = row.transaction
+                val owner = accountsById[transaction.accountId] ?: return@remember null
+                Money(transaction.amountMinor, owner.currency)
             }
         }
-
-    val rateState by exchangeRates.collectAsStateWithLifecycle()
+    val total =
+        remember(movements, displayCurrency, rates) {
+            movements?.asSequence()?.let { amounts ->
+                rates?.totalMinor(amounts, displayCurrency) ?: amounts.totalMinorIn(displayCurrency)
+            }
+        }
+    val canSortByAmount = total != null
+    val effectiveSort = if (canSortByAmount) sort else TransactionSort.DATE
+    LaunchedEffect(transactions != null, canSortByAmount) {
+        if (transactions != null && !canSortByAmount) sort = TransactionSort.DATE
+    }
+    val sortedTransactions =
+        remember(transactions, movements, effectiveSort, rates) {
+            if (
+                effectiveSort == TransactionSort.AMOUNT && transactions != null && movements != null
+            ) {
+                transactions
+                    .zip(movements)
+                    .sortedWith { (_, first), (_, second) ->
+                        rates?.compareAmounts(second, first)
+                            ?: second.amountMinor.compareTo(first.amountMinor)
+                    }
+                    .map { (row, _) -> row }
+            } else transactions
+        }
     TransactionsScreen(
-        rates = rateState.snapshot?.rates,
         listState = listState,
         account = selectedAccount,
-        currency = currency,
+        displayCurrency = displayCurrency,
+        balance = balance,
+        total = total,
         accounts = accounts,
         accountsById = accountsById,
         categories = categoriesById,
@@ -313,7 +346,8 @@ private fun TransactionsRoute(
             if (checkingScope || categories == null || tags == null) null
             else ({ showFilters = true }),
         transactions = sortedTransactions,
-        sort = sort,
+        sort = effectiveSort,
+        canSortByAmount = canSortByAmount,
         onSortSelected = {
             if (sort != it) {
                 sort = it

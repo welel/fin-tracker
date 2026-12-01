@@ -723,6 +723,7 @@ class TransactionRepositoryTest {
                 openMigratedDatabase(name).useDatabase { database ->
                     val repository = TrackerRepository(database, clock)
                     assertEquals("USDT", repository.getSetup()?.currencyCode)
+                    assertTrue(repository.additionalBalanceCurrencies.first().isEmpty())
                     val accounts = repository.accounts.first().associateBy { it.id }
                     assertEquals(
                         setOf(MAIN_ACCOUNT_ID, "excluded", "archived", "empty"),
@@ -894,6 +895,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_10_11,
                 TrackerDatabase.MIGRATION_11_12,
                 TrackerDatabase.MIGRATION_12_13,
+                TrackerDatabase.MIGRATION_13_14,
             )
             .build()
 

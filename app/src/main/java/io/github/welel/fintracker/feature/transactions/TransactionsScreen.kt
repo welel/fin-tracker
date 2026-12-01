@@ -50,13 +50,8 @@ import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.TagEntity
 import io.github.welel.fintracker.data.TaggedTransaction
-import io.github.welel.fintracker.data.currency
-import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
-import io.github.welel.fintracker.domain.ExchangeRates
-import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
-import io.github.welel.fintracker.domain.totalMinorIn
 import io.github.welel.fintracker.feature.accounts.LedgerAccountSelector
 import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
 import io.github.welel.fintracker.feature.categories.categoryIcon
@@ -77,12 +72,13 @@ internal enum class TransactionSort(val label: Int) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransactionsScreen(
-    rates: ExchangeRates?,
     listState: LazyListState,
     account: AccountEntity?,
     accounts: List<AccountEntity>?,
     accountsById: Map<String, AccountEntity>,
-    currency: Currency,
+    displayCurrency: Currency,
+    balance: BigInteger?,
+    total: BigInteger?,
     categories: Map<String, CategoryEntity>,
     categoryFilters: List<CategoryEntity>,
     tagFilters: List<TagEntity>,
@@ -93,6 +89,7 @@ internal fun TransactionsScreen(
     onFilters: (() -> Unit)?,
     transactions: List<TaggedTransaction>?,
     sort: TransactionSort,
+    canSortByAmount: Boolean,
     onSortSelected: (TransactionSort) -> Unit,
     selectedTab: Int,
     kind: PeriodKind,
@@ -106,9 +103,6 @@ internal fun TransactionsScreen(
     onDetails: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    val displayCurrency = account?.currency ?: currency
-    val balance =
-        account?.balanceMinor?.toBigInteger() ?: accounts?.totalBalanceMinor(displayCurrency)
     val days =
         remember(transactions, sort) {
             if (sort == TransactionSort.DATE)
@@ -173,17 +167,6 @@ internal fun TransactionsScreen(
             Box(contentModifier) { TransactionLoading() }
             return@Scaffold
         }
-        val total =
-            remember(transactions, accountsById, displayCurrency, rates) {
-                val movements =
-                    transactions.map { row ->
-                        val transaction = row.transaction
-                        val owner = accountsById[transaction.accountId] ?: return@remember null
-                        Money(transaction.amountMinor, owner.currency)
-                    }
-                rates?.totalMinor(movements.asSequence(), displayCurrency)
-                    ?: movements.asSequence().totalMinorIn(displayCurrency)
-            }
         val rowContent: @Composable (TaggedTransaction) -> Unit = { entry ->
             val transaction = entry.transaction
             val category = categories[transaction.categoryId]
@@ -255,7 +238,9 @@ internal fun TransactionsScreen(
                     )
                 }
             }
-            item { TransactionSummary(total, displayCurrency, sort, onSortSelected) }
+            item {
+                TransactionSummary(total, displayCurrency, sort, canSortByAmount, onSortSelected)
+            }
             when {
                 transactions.isEmpty() ->
                     item {
@@ -298,6 +283,7 @@ private fun TransactionSummary(
     total: BigInteger?,
     currency: Currency,
     sort: TransactionSort,
+    canSortByAmount: Boolean,
     onSortSelected: (TransactionSort) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -335,6 +321,7 @@ private fun TransactionSummary(
                 TransactionSort.entries.forEach { option ->
                     DropdownMenuItem(
                         text = { Text(stringResource(option.label)) },
+                        enabled = canSortByAmount || option == TransactionSort.DATE,
                         onClick = {
                             expanded = false
                             onSortSelected(option)

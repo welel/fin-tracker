@@ -8,6 +8,7 @@ import io.github.welel.fintracker.domain.parseTransferAmount
 import io.github.welel.fintracker.domain.quotedTransferAmount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExchangeRatesTest {
@@ -27,6 +28,18 @@ class ExchangeRatesTest {
             1_010_000.toBigInteger(),
             rates.totalMinor(sequenceOf(Money(100, Currency.USD)), Currency.USDT),
         )
+    }
+
+    @Test
+    fun showsBaseCurrencyPerForeignUnitAndComparesAmountsWithoutRounding() {
+        assertEquals("90", rates.unitRate(Currency.USD, Currency.RUB).toPlainString())
+        assertEquals("0.9", rates.unitRate(Currency.USD, Currency.EUR).toPlainString())
+        assertEquals("89.108911", rates.unitRate(Currency.USDT, Currency.RUB).toPlainString())
+        val dollars = Money(1_000, Currency.USD)
+        val roubles = Money(92_000, Currency.RUB)
+        assertTrue(rates.compareAmounts(dollars, roubles) < 0)
+        assertTrue(ExchangeRates("95", "0.9", "1.01").compareAmounts(dollars, roubles) > 0)
+        assertTrue(rates.compareAmounts(Money(1, Currency.USDT), Money(2, Currency.USDT)) < 0)
     }
 
     @Test

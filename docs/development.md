@@ -15,7 +15,7 @@
 | Запуск, маршрут, системный Back | `MainActivity.kt` и `LedgerNavigation.kt`. В большом графе ищи имя маршрута или экрана. |
 | Форма и история операций | `feature/transactions`. `TransactionScreen` и `TransactionViewModel` отвечают за форму, `TransactionsDestination.kt` и `TransactionsScreen.kt` — за вход в историю и список. |
 | Home, счета, категории, настройки | Соответственно `feature/home`, `feature/accounts`, `feature/categories`, `feature/settings`. |
-| Публичные котировки и оценка остатка | `data/rates` для источника и кэша, `domain/ExchangeRates.kt` для пересчёта, `feature/home/HomeRoute.kt` для общего остатка. [Тестовые котировки](../README.md#фиксированные-курсы-для-ручной-проверки) |
+| Публичные котировки и оценка | `data/rates` для источника и кэша, `domain/ExchangeRates.kt` для пересчёта. Основные точки входа — `HomeRoute.kt`, `AccountsScreen.kt`, `BalanceCurrencySheets.kt` и `TransactionsDestination.kt`. [Тестовые котировки](../README.md#фиксированные-курсы-для-ручной-проверки) |
 | Деньги, даты, фильтры | `domain`. Начни с `Money.kt` для сумм и `DateRange.kt` для периодов. Фильтры истории описаны в `TransactionSelections.kt`, фильтр Home — в `CategorySummary.kt`. |
 | Запись данных, запрос, миграция | `data/TrackerRepository.kt` задаёт границы операций. `data/TrackerDatabase.kt` содержит Room, DAO и миграции. Снимки схем лежат в `app/schemas`. |
 | UI-строка или существующая проверка | `app/src/main/res/values/strings.xml`, `app/src/test` для JVM, `app/src/androidTest` для Compose и Room на Android. |

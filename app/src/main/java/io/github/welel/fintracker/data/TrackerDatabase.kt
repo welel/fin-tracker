@@ -35,6 +35,7 @@ internal data class SetupEntity(
     @ColumnInfo(defaultValue = "0") val excludeFromAllStatistics: Boolean = false,
     @ColumnInfo(defaultValue = "1") val showTransactionTags: Boolean = true,
     @ColumnInfo(defaultValue = "1") val showTransactionComment: Boolean = true,
+    @ColumnInfo(defaultValue = "''") val additionalBalanceCurrencies: String = "",
 )
 
 internal data class AdditionalFields(val showTags: Boolean, val showComment: Boolean)
@@ -271,6 +272,12 @@ internal interface TrackerDao {
     @Query("UPDATE setup SET excludeFromAllStatistics = :exclude WHERE id = 1")
     suspend fun setExcludeFromAllStatistics(exclude: Boolean)
 
+    @Query("SELECT additionalBalanceCurrencies FROM setup WHERE id = 1")
+    fun observeAdditionalBalanceCurrencies(): Flow<String>
+
+    @Query("UPDATE setup SET additionalBalanceCurrencies = :codes WHERE id = 1")
+    suspend fun setAdditionalBalanceCurrencies(codes: String)
+
     @Query("SELECT showBalanceAdjustments FROM setup WHERE id = 1")
     fun observeShowBalanceAdjustments(): Flow<Boolean>
 
@@ -487,7 +494,7 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 13,
+    version = 14,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -514,8 +521,18 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_10_11,
                     MIGRATION_11_12,
                     MIGRATION_12_13,
+                    MIGRATION_13_14,
                 )
                 .build()
+
+        internal val MIGRATION_13_14 =
+            object : Migration(13, 14) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN additionalBalanceCurrencies TEXT NOT NULL DEFAULT ''"
+                    )
+                }
+            }
 
         internal val MIGRATION_12_13 =
             object : Migration(12, 13) {

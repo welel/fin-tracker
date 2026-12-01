@@ -231,6 +231,7 @@ internal fun LedgerNavigation(
                 repository = repository,
                 currency = currency,
                 exchangeRates = exchangeRates,
+                onRefreshExchangeRates = onRefreshExchangeRates,
                 onDetails = { id ->
                     navController.navigate(transactionDetailsRoute(id)) { launchSingleTop = true }
                 },
@@ -261,6 +262,8 @@ internal fun LedgerNavigation(
                 AccountsRoute(
                     repository = repository,
                     currency = currency,
+                    exchangeRates = exchangeRates,
+                    onRefreshExchangeRates = onRefreshExchangeRates,
                     onMenu = openMenu,
                     onAdd = { navController.navigate(ACCOUNT_FORM) { launchSingleTop = true } },
                     onDelete = deletionModel::open,
