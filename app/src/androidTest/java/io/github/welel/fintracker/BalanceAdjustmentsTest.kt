@@ -110,9 +110,24 @@ class BalanceAdjustmentsTest {
         withLedger(mainBalanceMinor = 10_025L, reserveBalanceMinor = 0L) {
             ActivityScenario.launch(MainActivity::class.java).use {
                 openDrawerItem("Accounts")
-                editMainBalance(current = "100 RUB", input = "0", result = "0 RUB")
-                editMainBalance(current = "0 RUB", input = "-1.27", result = "-1 RUB")
-                editMainBalance(current = "-1 RUB", input = "-01.27", result = "-1 RUB")
+                editMainBalance(
+                    rowAmount = "100 RUB",
+                    current = "100.25",
+                    input = "0",
+                    result = "0 RUB",
+                )
+                editMainBalance(
+                    rowAmount = "0 RUB",
+                    current = "0",
+                    input = "-1.27",
+                    result = "-1 RUB",
+                )
+                editMainBalance(
+                    rowAmount = "-1 RUB",
+                    current = "-1.27",
+                    input = "-01.27",
+                    result = "-1 RUB",
+                )
 
                 openHistory()
                 assertHistory(showAdjustments = false)
@@ -143,10 +158,10 @@ class BalanceAdjustmentsTest {
         field("Balance").assertTextContains(expected)
     }
 
-    private fun editMainBalance(current: String, input: String, result: String) {
-        waitFor(accountRow("Main", current)).performClick()
+    private fun editMainBalance(rowAmount: String, current: String, input: String, result: String) {
+        waitFor(accountRow("Main", rowAmount)).performClick()
         waitFor(text("Edit account"))
-        field("Balance").assertTextContains(current.substringBefore(' '))
+        field("Balance").assertTextContains(current)
         field("Balance").performScrollTo().performTextReplacement(input)
         text("Save").performClick()
         waitFor(accountRow("Main", result))

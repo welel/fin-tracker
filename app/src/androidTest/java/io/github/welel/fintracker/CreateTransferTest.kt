@@ -106,7 +106,7 @@ class CreateTransferTest {
     @Test
     fun calculatorTransferChangesBothBalancesAndStaysInHistoryAfterArchive() = withLedger {
         val firstDay = LocalDate.now()
-        launchLedger().use {
+        launchLedger().use { activity ->
             openDrawerItem("Accounts")
             waitFor(text("2,100 RUB"))
             openForm()
@@ -120,6 +120,7 @@ class CreateTransferTest {
             waitFor(text("Create transfer"))
             field("Transfer amount").performScrollTo().assertTextContains("125.67")
             field("Comment").performScrollTo().performTextReplacement(COMMENT)
+            hideKeyboard(activity)
             action("Add").performClick()
 
             waitFor(text("2,100 RUB"))
