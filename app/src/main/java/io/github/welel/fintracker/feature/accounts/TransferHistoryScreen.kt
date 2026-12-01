@@ -50,7 +50,7 @@ import io.github.welel.fintracker.data.TransferHistoryEntry
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
-import io.github.welel.fintracker.domain.formatMinorAmount
+import io.github.welel.fintracker.feature.displayMinorAmount
 import io.github.welel.fintracker.feature.home.CustomPeriodDialog
 import io.github.welel.fintracker.feature.home.PeriodControls
 import io.github.welel.fintracker.feature.home.displayLabel
@@ -339,7 +339,7 @@ internal fun transferMoney(
     currencyCode: String,
     signed: Boolean = false,
 ): String {
-    val amount = formatMinorAmount(amountMinor, Currency.valueOf(currencyCode))
+    val amount = displayMinorAmount(amountMinor.toBigInteger(), Currency.valueOf(currencyCode))
     return stringResource(
         R.string.money_with_currency,
         if (signed && amountMinor > 0) "+$amount" else amount,

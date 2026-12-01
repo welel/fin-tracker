@@ -72,7 +72,7 @@ class TransactionCurrenciesTest {
                 field("Account amount").performTextReplacement("450,35")
                 clickCategory("Health")
                 click("Add")
-                waitFor(hasText("99.65 RUB"))
+                waitFor(hasText("100 RUB"))
                 waitFor(hasText("900.35 RUB"))
                 openHistory()
                 waitFor(hasText("900.35 RUB"))

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.feature.CurrencyChoices
+import io.github.welel.fintracker.feature.moneyInputTransformation
 
 private enum class Picker(val title: Int) {
     ICON(R.string.account_more_icons),
@@ -204,6 +205,7 @@ private fun AccountFormScreen(
             OutlinedTextField(
                 value = draft.amount,
                 onValueChange = { amount -> onChange { it.copy(amount = amount) } },
+                visualTransformation = moneyInputTransformation(),
                 label = {
                     Text(
                         stringResource(

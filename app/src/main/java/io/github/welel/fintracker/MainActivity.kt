@@ -18,7 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,6 +33,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import io.github.welel.fintracker.domain.MoneyDisplay
+import io.github.welel.fintracker.feature.LocalMoneyDisplay
 import io.github.welel.fintracker.feature.setup.BalanceScreen
 import io.github.welel.fintracker.feature.setup.CurrencyScreen
 import io.github.welel.fintracker.feature.update.UpdatePrompt
@@ -106,14 +110,20 @@ private fun TrackerApp(model: TrackerViewModel = viewModel()) {
             }
         }
         LaunchState.SetupRequired -> SetupNavigation(model)
-        is LaunchState.Ready ->
-            LedgerNavigation(
-                state.setup,
-                model.repository,
-                model.exchangeRates,
-                model::refreshExchangeRates,
-                model::markTransactionHintShown,
-            )
+        is LaunchState.Ready -> {
+            val preferences = remember(model.repository) { model.repository.observeMoneyDisplay() }
+            val initialDisplay = MoneyDisplay(state.setup.decimalSeparator, state.setup.dontRound)
+            val display by preferences.collectAsStateWithLifecycle(initialValue = initialDisplay)
+            CompositionLocalProvider(LocalMoneyDisplay provides (display ?: initialDisplay)) {
+                LedgerNavigation(
+                    state.setup,
+                    model.repository,
+                    model.exchangeRates,
+                    model::refreshExchangeRates,
+                    model::markTransactionHintShown,
+                )
+            }
+        }
     }
 }
 

@@ -34,11 +34,11 @@ import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.editableTransferMagnitude
-import io.github.welel.fintracker.domain.formatMinorAmount
 import io.github.welel.fintracker.domain.parseTransferAmount
 import io.github.welel.fintracker.domain.quotedTransferAmount
 import io.github.welel.fintracker.feature.AmountField
 import io.github.welel.fintracker.feature.calculator.LedgerCalculator
+import io.github.welel.fintracker.feature.moneyLabel
 import java.math.BigInteger
 import kotlinx.coroutines.flow.StateFlow
 
@@ -374,8 +374,4 @@ private fun BalanceChanges(preview: AccountDeletionPreview) {
 
 @Composable
 private fun deletionMoney(amount: BigInteger, currencyCode: String): String =
-    stringResource(
-        R.string.money_with_currency,
-        formatMinorAmount(amount, Currency.valueOf(currencyCode)),
-        currencyCode,
-    )
+    moneyLabel(amount, Currency.valueOf(currencyCode))

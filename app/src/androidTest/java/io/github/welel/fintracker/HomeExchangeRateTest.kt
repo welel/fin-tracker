@@ -84,7 +84,7 @@ class HomeExchangeRateTest {
                 scenario.moveToState(Lifecycle.State.CREATED)
                 config.writeText("mode=second\nnow=$expired\n")
                 scenario.moveToState(Lifecycle.State.RESUMED)
-                waitForText("1,155.56 RUB")
+                waitForText("1,156 RUB")
                 waitForText("Rates as of ", substring = true)
             }
         } finally {

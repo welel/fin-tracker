@@ -97,7 +97,7 @@ class AccountDeletionTest {
                 waitFor(credit).performTextReplacement("0.35")
                 waitFor(dialogText("Dollars: 5 USD → 4.65 USD"))
                 dialogAction("Transfer").performClick()
-                waitFor(accountRow("Dollars", "4.65 USD"))
+                waitFor(accountRow("Dollars", "5 USD"))
                 waitFor(accountRow("B", "10 RUB"))
             }
             withRepository { repository ->

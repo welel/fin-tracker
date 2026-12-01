@@ -28,6 +28,7 @@ import io.github.welel.fintracker.domain.SummaryEntry
 import io.github.welel.fintracker.domain.TransactionFilter
 import io.github.welel.fintracker.domain.currentDate
 import io.github.welel.fintracker.domain.summarizeCategories
+import io.github.welel.fintracker.feature.LocalMoneyDisplay
 import io.github.welel.fintracker.feature.rateTimestamp
 import java.time.Clock
 import java.time.LocalDate
@@ -74,9 +75,16 @@ internal fun HomeRoute(
     val nativeBalance =
         selectedAccount?.balanceMinor?.toBigInteger() ?: accounts.totalBalanceMinor(displayCurrency)
     val snapshot = rateState.snapshot
+    val roundToWhole = !LocalMoneyDisplay.current.dontRound
     val balanceMinor =
         nativeBalance
-            ?: snapshot?.let { accounts.totalBalanceMinor(displayCurrency, rates = it.rates) }
+            ?: snapshot?.let {
+                accounts.totalBalanceMinor(
+                    displayCurrency,
+                    rates = it.rates,
+                    roundToWhole = roundToWhole,
+                )
+            }
     val today = currentDate(clock, zone)
     val locale = LocalConfiguration.current.locales[0]
     val ratesTimestamp = snapshot?.takeIf { nativeBalance == null }?.let { rateTimestamp(it, zone) }

@@ -58,6 +58,7 @@ import io.github.welel.fintracker.domain.CalculatorKey.THREE
 import io.github.welel.fintracker.domain.CalculatorKey.TWO
 import io.github.welel.fintracker.domain.CalculatorKey.ZERO
 import io.github.welel.fintracker.domain.CalculatorState
+import io.github.welel.fintracker.feature.moneyDecimalSymbol
 
 private val keypadRows =
     listOf(
@@ -94,6 +95,7 @@ internal fun CalculatorScreen(
     onUseResult: (String) -> Unit,
     onBack: () -> Unit,
 ) {
+    val separator = moneyDecimalSymbol()
     val result = state.result?.stripTrailingZeros()?.toPlainString()
     Scaffold(
         topBar = {
@@ -122,7 +124,10 @@ internal fun CalculatorScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = state.expression.ifEmpty { stringResource(R.string.zero_amount) },
+                    text =
+                        state.expression.replace('.', separator).ifEmpty {
+                            stringResource(R.string.zero_amount)
+                        },
                     modifier =
                         Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true),
                     style =
@@ -133,7 +138,7 @@ internal fun CalculatorScreen(
                 )
                 if (result != null) {
                     Text(
-                        text = result,
+                        text = result.replace('.', separator),
                         modifier =
                             Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                                 .horizontalScroll(rememberScrollState(), reverseScrolling = true),
@@ -195,7 +200,7 @@ private fun CalculatorKeyLabel(key: CalculatorKey) {
             CLEAR -> stringResource(R.string.calculator_clear)
             NEGATE -> stringResource(R.string.calculator_negate)
             PERCENT -> stringResource(R.string.calculator_percent)
-            DECIMAL -> stringResource(R.string.calculator_decimal)
+            DECIMAL -> moneyDecimalSymbol().toString()
             EQUALS -> stringResource(R.string.calculator_equals)
             else -> key.operator ?: checkNotNull(key.digit).toString()
         }

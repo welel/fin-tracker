@@ -36,7 +36,11 @@ internal data class ExchangeRates(val rub: String, val eur: String, val usdt: St
         return (firstAmount * this[second.currency]).compareTo(secondAmount * this[first.currency])
     }
 
-    fun totalMinor(amounts: Sequence<Money>, currency: Currency): BigInteger {
+    fun totalMinor(
+        amounts: Sequence<Money>,
+        currency: Currency,
+        roundToWhole: Boolean = false,
+    ): BigInteger {
         val totals =
             amounts
                 .groupingBy { it.currency }
@@ -51,9 +55,10 @@ internal data class ExchangeRates(val rub: String, val eur: String, val usdt: St
             denominator *= rate
         }
         // Keep the sum exact until rounding once in the target currency.
+        val scale = if (roundToWhole) 0 else currency.minorDigits
         return numerator
+            .divide(denominator, scale, RoundingMode.HALF_UP)
             .movePointRight(currency.minorDigits)
-            .divide(denominator, 0, RoundingMode.HALF_UP)
             .toBigIntegerExact()
     }
 }

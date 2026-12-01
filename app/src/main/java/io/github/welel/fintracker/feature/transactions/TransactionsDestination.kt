@@ -39,6 +39,7 @@ import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.TransactionFilter
 import io.github.welel.fintracker.domain.TransactionSelections
 import io.github.welel.fintracker.domain.totalMinorIn
+import io.github.welel.fintracker.feature.LocalMoneyDisplay
 import io.github.welel.fintracker.feature.home.CustomPeriodDialog
 import io.github.welel.fintracker.feature.home.displayLabel
 import java.time.LocalDate
@@ -284,9 +285,14 @@ private fun TransactionsRoute(
     val rateState by exchangeRates.collectAsStateWithLifecycle()
     val rates = rateState.snapshot?.rates
     val displayCurrency = selectedAccount?.currency ?: currency
+    val roundToWhole = !LocalMoneyDisplay.current.dontRound
     val balance =
         selectedAccount?.balanceMinor?.toBigInteger()
-            ?: accounts?.totalBalanceMinor(displayCurrency, rates = rates)
+            ?: accounts?.totalBalanceMinor(
+                displayCurrency,
+                rates = rates,
+                roundToWhole = roundToWhole,
+            )
     val movements =
         remember(transactions, accountsById) {
             transactions?.map { row ->

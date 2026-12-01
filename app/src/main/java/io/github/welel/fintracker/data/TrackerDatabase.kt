@@ -21,7 +21,9 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.welel.fintracker.data.rates.ExchangeRateDao
 import io.github.welel.fintracker.data.rates.ExchangeRateEntity
+import io.github.welel.fintracker.domain.DecimalSeparator
 import io.github.welel.fintracker.domain.Money
+import io.github.welel.fintracker.domain.MoneyDisplay
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "setup")
@@ -36,6 +38,9 @@ internal data class SetupEntity(
     @ColumnInfo(defaultValue = "1") val showTransactionTags: Boolean = true,
     @ColumnInfo(defaultValue = "1") val showTransactionComment: Boolean = true,
     @ColumnInfo(defaultValue = "''") val additionalBalanceCurrencies: String = "",
+    @ColumnInfo(defaultValue = "'DEFAULT'")
+    val decimalSeparator: DecimalSeparator = DecimalSeparator.DEFAULT,
+    @ColumnInfo(defaultValue = "0") val dontRound: Boolean = false,
 )
 
 internal data class AdditionalFields(val showTags: Boolean, val showComment: Boolean)
@@ -230,6 +235,15 @@ internal data class HomeLedger(
 @Dao
 internal interface TrackerDao {
     @Query("SELECT * FROM setup WHERE id = 1") suspend fun getSetup(): SetupEntity?
+
+    @Query("SELECT decimalSeparator, dontRound FROM setup WHERE id = 1")
+    fun observeMoneyDisplay(): Flow<MoneyDisplay?>
+
+    @Query("UPDATE setup SET decimalSeparator = :separator WHERE id = 1")
+    suspend fun setDecimalSeparator(separator: DecimalSeparator)
+
+    @Query("UPDATE setup SET dontRound = :dontRound WHERE id = 1")
+    suspend fun setDontRound(dontRound: Boolean)
 
     @Query(
         "SELECT showTransactionTags AS showTags, showTransactionComment AS showComment FROM setup WHERE id = 1"
@@ -494,7 +508,7 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 14,
+    version = 15,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -522,8 +536,19 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_11_12,
                     MIGRATION_12_13,
                     MIGRATION_13_14,
+                    MIGRATION_14_15,
                 )
                 .build()
+
+        internal val MIGRATION_14_15 =
+            object : Migration(14, 15) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN decimalSeparator TEXT NOT NULL DEFAULT 'DEFAULT'"
+                    )
+                    db.execSQL("ALTER TABLE setup ADD COLUMN dontRound INTEGER NOT NULL DEFAULT 0")
+                }
+            }
 
         internal val MIGRATION_13_14 =
             object : Migration(13, 14) {

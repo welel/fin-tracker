@@ -91,6 +91,8 @@ import io.github.welel.fintracker.feature.settings.DefaultAccountPreference
 import io.github.welel.fintracker.feature.settings.DefaultAccountViewModel
 import io.github.welel.fintracker.feature.settings.ExclusionScopePreference
 import io.github.welel.fintracker.feature.settings.ExclusionScopeViewModel
+import io.github.welel.fintracker.feature.settings.MoneyDisplayPreferences
+import io.github.welel.fintracker.feature.settings.MoneyDisplayViewModel
 import io.github.welel.fintracker.feature.settings.SettingsLink
 import io.github.welel.fintracker.feature.settings.SettingsScreen
 import io.github.welel.fintracker.feature.transactions.TransactionAmountSide
@@ -525,10 +527,16 @@ internal fun LedgerNavigation(
                 }
             }
             composable(ADVANCED_CUSTOMIZATION) {
+                val moneyDisplayModel: MoneyDisplayViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory { initializer { MoneyDisplayViewModel(repository) } }
+                    )
                 SettingsScreen(
                     R.string.advanced_customization_title,
                     onBack = { navController.popBackStack() },
                 ) {
+                    MoneyDisplayPreferences(moneyDisplayModel)
                     BalanceVisibilityPreference(balanceVisibilityModel)
                 }
             }
