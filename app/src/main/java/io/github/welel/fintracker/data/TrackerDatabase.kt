@@ -24,6 +24,9 @@ import io.github.welel.fintracker.data.rates.ExchangeRateEntity
 import io.github.welel.fintracker.domain.DecimalSeparator
 import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.MoneyDisplay
+import io.github.welel.fintracker.domain.PeriodKind
+import io.github.welel.fintracker.domain.PeriodPreferences
+import java.time.DayOfWeek
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "setup")
@@ -41,6 +44,9 @@ internal data class SetupEntity(
     @ColumnInfo(defaultValue = "'DEFAULT'")
     val decimalSeparator: DecimalSeparator = DecimalSeparator.DEFAULT,
     @ColumnInfo(defaultValue = "0") val dontRound: Boolean = false,
+    @ColumnInfo(defaultValue = "'WEEK'") val defaultPeriod: PeriodKind = PeriodKind.WEEK,
+    val customMonthStartDay: Int? = null,
+    val firstDayOfWeek: DayOfWeek? = null,
 )
 
 internal data class AdditionalFields(val showTags: Boolean, val showComment: Boolean)
@@ -235,6 +241,18 @@ internal data class HomeLedger(
 @Dao
 internal interface TrackerDao {
     @Query("SELECT * FROM setup WHERE id = 1") suspend fun getSetup(): SetupEntity?
+
+    @Query("SELECT defaultPeriod, customMonthStartDay, firstDayOfWeek FROM setup WHERE id = 1")
+    fun observePeriodPreferences(): Flow<PeriodPreferences?>
+
+    @Query("UPDATE setup SET defaultPeriod = :period WHERE id = 1")
+    suspend fun setDefaultPeriod(period: PeriodKind)
+
+    @Query("UPDATE setup SET customMonthStartDay = :day WHERE id = 1")
+    suspend fun setCustomMonthStartDay(day: Int?)
+
+    @Query("UPDATE setup SET firstDayOfWeek = :day WHERE id = 1")
+    suspend fun setFirstDayOfWeek(day: DayOfWeek?)
 
     @Query("SELECT decimalSeparator, dontRound FROM setup WHERE id = 1")
     fun observeMoneyDisplay(): Flow<MoneyDisplay?>
@@ -508,7 +526,7 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 15,
+    version = 16,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -537,8 +555,20 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_12_13,
                     MIGRATION_13_14,
                     MIGRATION_14_15,
+                    MIGRATION_15_16,
                 )
                 .build()
+
+        internal val MIGRATION_15_16 =
+            object : Migration(15, 16) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN defaultPeriod TEXT NOT NULL DEFAULT 'WEEK'"
+                    )
+                    db.execSQL("ALTER TABLE setup ADD COLUMN customMonthStartDay INTEGER")
+                    db.execSQL("ALTER TABLE setup ADD COLUMN firstDayOfWeek TEXT")
+                }
+            }
 
         internal val MIGRATION_14_15 =
             object : Migration(14, 15) {

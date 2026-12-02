@@ -19,12 +19,12 @@ import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
+import io.github.welel.fintracker.data.summaryEntries
 import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
-import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
-import io.github.welel.fintracker.domain.SummaryEntry
+import io.github.welel.fintracker.domain.PeriodPreferences
 import io.github.welel.fintracker.domain.TransactionFilter
 import io.github.welel.fintracker.domain.currentDate
 import io.github.welel.fintracker.domain.summarizeCategories
@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.StateFlow
 @Composable
 internal fun HomeRoute(
     repository: TrackerRepository,
+    periodPreferences: PeriodPreferences,
     exchangeRates: StateFlow<ExchangeRateState>,
     onRefreshExchangeRates: () -> Unit,
     onMenu: () -> Unit,
@@ -88,7 +89,8 @@ internal fun HomeRoute(
     val today = currentDate(clock, zone)
     val locale = LocalConfiguration.current.locales[0]
     val ratesTimestamp = snapshot?.takeIf { nativeBalance == null }?.let { rateTimestamp(it, zone) }
-    var kind by rememberSaveable { mutableStateOf(PeriodKind.WEEK) }
+    var selectedKind by rememberSaveable { mutableStateOf<PeriodKind?>(null) }
+    val kind = selectedKind ?: periodPreferences.defaultPeriod
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var anchorDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
     var customEndDay by rememberSaveable { mutableLongStateOf(anchorDay) }
@@ -96,28 +98,10 @@ internal fun HomeRoute(
     val anchor = LocalDate.ofEpochDay(anchorDay)
     val range =
         if (kind == PeriodKind.CUSTOM) DateRange(anchor, LocalDate.ofEpochDay(customEndDay))
-        else kind.rangeContaining(anchor, locale)
+        else kind.rangeContaining(anchor, locale, periodPreferences)
     val filter =
         TransactionFilter(selectedAccount?.id, if (selectedTab == 0) EXPENSE else INCOME, range)
-    val entries =
-        remember(home, selectedAccount) {
-            home
-                .filter {
-                    if (selectedAccount != null) it.account.id == selectedAccount.id
-                    else !it.excludeFromAllStatistics || !it.account.excludeFromTotal
-                }
-                .flatMap { ledgerEntry ->
-                    ledgerEntry.transactions.map {
-                        SummaryEntry(
-                            it.accountId,
-                            it.type,
-                            it.categoryId,
-                            Money(it.amountMinor, ledgerEntry.account.currency),
-                            LocalDate.ofEpochDay(it.bookingEpochDay),
-                        )
-                    }
-                }
-        }
+    val entries = remember(home, selectedAccount?.id) { home.summaryEntries(selectedAccount?.id) }
     val rates = snapshot?.rates
     val summary =
         remember(entries, filter, displayCurrency, rates) {
@@ -148,10 +132,11 @@ internal fun HomeRoute(
         onMenu = onMenu,
         onTabSelected = { selectedTab = it },
         onPeriodSelected = { selection ->
-            if (selection == PeriodKind.CUSTOM) showCustomPeriod = true else kind = selection
+            if (selection == PeriodKind.CUSTOM) showCustomPeriod = true
+            else selectedKind = selection
         },
         onShiftPeriod = { direction ->
-            val adjacent = kind.adjacent(range, direction, locale)
+            val adjacent = kind.adjacent(range, direction, locale, periodPreferences)
             anchorDay = adjacent.start.toEpochDay()
             if (kind == PeriodKind.CUSTOM) customEndDay = adjacent.endInclusive.toEpochDay()
         },
@@ -167,7 +152,7 @@ internal fun HomeRoute(
             onApply = {
                 anchorDay = it.start.toEpochDay()
                 customEndDay = it.endInclusive.toEpochDay()
-                kind = PeriodKind.CUSTOM
+                selectedKind = PeriodKind.CUSTOM
                 showCustomPeriod = false
             },
         )
