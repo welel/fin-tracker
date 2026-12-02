@@ -1,5 +1,6 @@
 *.webp
 
+/.tmp/
 .gradle/
 .kotlin/
 .idea/
