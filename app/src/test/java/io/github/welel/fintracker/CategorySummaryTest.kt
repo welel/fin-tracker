@@ -5,6 +5,7 @@ import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
+import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.SummaryEntry
@@ -146,6 +147,31 @@ class CategorySummaryTest {
         assertEquals(125.toBigInteger(), main?.totalMinor)
         val tether = summarizeCategories(entries, filter.copy(accountId = "tether"), Currency.USDT)
         assertEquals(BigInteger.ONE, tether?.totalMinor)
+    }
+
+    @Test
+    fun categorySharesUseTurnoverBeforeCurrencyRounding() {
+        val date = LocalDate.of(2026, 11, 29)
+        val entries =
+            listOf(
+                entry("expense-health", 1, date),
+                entry("expense-leisure", 1, date, currency = Currency.EUR),
+            )
+        val summary =
+            requireNotNull(
+                summarizeCategories(
+                    entries,
+                    TransactionFilter(null, EXPENSE, DateRange(date, date)),
+                    Currency.RUB,
+                    ExchangeRates(rub = "1", eur = "2.5", usdt = "1"),
+                )
+            )
+        assertEquals(BigInteger.ONE, summary.totalMinor)
+        assertEquals(listOf(71, 29), summary.categories.map { it.percent })
+        assertEquals(
+            listOf(BigInteger.ONE, BigInteger.ZERO),
+            summary.categories.map { it.amountMinor },
+        )
     }
 
     private fun entry(

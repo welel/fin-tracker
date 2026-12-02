@@ -1,22 +1,27 @@
 package io.github.welel.fintracker
 
 import android.view.KeyEvent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.room.withTransaction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.welel.fintracker.data.AccountDetails
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
@@ -93,6 +98,70 @@ class HomeSummaryTest {
                 compose.onNodeWithContentDescription("Open menu").isDisplayed()
             }
             compose.onNodeWithText(rangeLabel(week)).performScrollTo().assertIsDisplayed()
+        }
+
+    @Test
+    fun ringSectorOpensTheSelectedAccountIncomeAndRestoresTheRingOnBack() =
+        withMainAccount(
+            seed = {
+                saveAccount(
+                    "other",
+                    isNew = true,
+                    AccountDetails("Other account", 50_000, "wallet", 0xFF2474C7, "", false),
+                )
+                record("income-paycheck", INCOME, 700, week.start)
+                record("income-interest", INCOME, 300, week.start)
+                addTransaction(
+                    "other-income",
+                    INCOME,
+                    "other",
+                    "income-interest",
+                    900,
+                    week.start,
+                    "Other account income",
+                )
+                addTransaction(
+                    "previous-income",
+                    INCOME,
+                    MAIN_ACCOUNT_ID,
+                    "income-interest",
+                    800,
+                    week.start.minusDays(1),
+                    "Previous week income",
+                )
+            }
+        ) {
+            compose.onNodeWithContentDescription("Select account").performClick()
+            compose.onNodeWithText("Main").performClick()
+            compose.onNodeWithText("Income", ignoreCase = true).performClick()
+            assertCategory("Interest", "30%", "3 RUB")
+
+            val ring = compose.onNodeWithTag("category-ring").performScrollTo()
+            ring.performTouchInput { click(center) }
+            compose.onNodeWithText("Transactions").assertDoesNotExist()
+            ring.performTouchInput { click(Offset(width * 0.05f, center.y)) }
+
+            waitForText("Transactions")
+            compose
+                .onNode(hasContentDescription("Select account") and hasText("Main"))
+                .assertIsDisplayed()
+            compose.onNodeWithText("Income", ignoreCase = true).assertIsSelected()
+            compose.onNodeWithText(rangeLabel(week)).assertIsDisplayed()
+            compose.waitUntil(10_000L) {
+                compose.onNode(hasText("Interest") and hasText("3 RUB")).isDisplayed()
+            }
+            compose.onNodeWithText("Paycheck").assertDoesNotExist()
+            compose.onNodeWithText("Other account income").assertDoesNotExist()
+            compose.onNodeWithText("Previous week income").assertDoesNotExist()
+
+            pressBack()
+            waitForText("10 RUB")
+            compose
+                .onNode(hasContentDescription("Select account") and hasText("Main"))
+                .assertIsDisplayed()
+            compose.onNodeWithText("Income", ignoreCase = true).assertIsSelected()
+            compose.onNodeWithText(rangeLabel(week)).assertIsDisplayed()
+            assertCategory("Interest", "30%", "3 RUB")
         }
 
     @Test

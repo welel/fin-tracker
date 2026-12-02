@@ -72,11 +72,11 @@ class GeneralChartsTest {
                     assertCard("Loss", "0 RUB")
 
                     click("Expenses")
+                    assertCard("Total", "100 RUB")
                     column(previous).assertIsSelected()
-                    assertCard("Expenses", "100 RUB")
                     click("Income")
+                    assertCard("Total", "300 RUB")
                     column(previous).assertIsSelected()
-                    assertCard("Income", "300 RUB")
                     click("General")
                     column(previous).assertIsSelected()
                     assertCard("Profit", "200 RUB")
