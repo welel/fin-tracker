@@ -139,6 +139,12 @@
     <string name="home_empty_expenses_period">There were no expenses in the selected period</string>
     <string name="home_empty_income_period">There was no income in the selected period</string>
     <string name="category_share">%1$d%%</string>
+    <string name="miscellaneous">Miscellaneous</string>
+    <string name="group_minor_expenses">Group minor expenses</string>
+    <string name="group_minor_expenses_description">Groups categories with minor expenses into the Miscellaneous group on the Home screen.</string>
+    <string name="minor_expense_grouping_disabled">Disabled</string>
+    <string name="grouping_threshold">Grouping threshold</string>
+    <string name="minor_expense_grouping_save_failed">Couldn’t save the grouping setting. Try again.</string>
     <string name="transactions_title">Transactions</string>
     <string name="transactions_empty">There were no transactions in the selected period</string>
     <string name="filtered_transactions_empty">No transactions match your filters</string>

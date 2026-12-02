@@ -5,6 +5,7 @@ import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.DecimalSeparator
 import io.github.welel.fintracker.domain.ExchangeRates
+import io.github.welel.fintracker.domain.MinorExpenseGrouping
 import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.SummaryEntry
@@ -102,6 +103,7 @@ internal class TrackerRepository(
         }
     val transactions = dao.observeTransactions()
     val periodPreferences = dao.observePeriodPreferences().distinctUntilChanged()
+    val minorExpenseGrouping = dao.observeMinorExpenseGrouping().distinctUntilChanged()
     val homeLedger = dao.observeHomeLedger()
     val balanceHistory = dao.observeBalanceHistory()
     val transfers = dao.observeTransfers()
@@ -174,6 +176,9 @@ internal class TrackerRepository(
 
     suspend fun setAdditionalFields(tags: Boolean, comment: Boolean) =
         dao.setAdditionalFields(tags, comment)
+
+    suspend fun setMinorExpenseGrouping(grouping: MinorExpenseGrouping) =
+        dao.setMinorExpenseGrouping(grouping.enabled, grouping.threshold)
 
     fun observeTransfer(id: String) = dao.observeTransfer(id)
 

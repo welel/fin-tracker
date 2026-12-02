@@ -1,5 +1,6 @@
 package io.github.welel.fintracker.feature.home
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -38,15 +39,25 @@ import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.domain.CategorySummary
-import io.github.welel.fintracker.domain.CategoryTotal
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.feature.CategorySummaryRow
 import io.github.welel.fintracker.feature.accounts.LedgerAccountSelector
 import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
+import io.github.welel.fintracker.feature.categories.categoryIcon
 import io.github.welel.fintracker.feature.moneyLabel
 import java.math.BigInteger
 import kotlin.math.atan2
+
+private data class SummaryItem(
+    val name: String,
+    @param:DrawableRes val icon: Int,
+    val color: Color,
+    val amountMinor: BigInteger,
+    val percent: Int,
+    val fraction: Float,
+    val categoryIds: Set<String>,
+)
 
 @Composable
 internal fun HomeScreen(
@@ -69,13 +80,34 @@ internal fun HomeScreen(
     onPeriodSelected: (PeriodKind) -> Unit,
     onShiftPeriod: (Long) -> Unit,
     onAddTransaction: () -> Unit,
-    onCategory: (String) -> Unit,
+    onCategories: (Set<String>) -> Unit,
     onTransactions: () -> Unit,
 ) {
+    val miscellaneous =
+        summary?.miscellaneous?.let {
+            SummaryItem(
+                stringResource(R.string.miscellaneous),
+                R.drawable.symbol_other,
+                MaterialTheme.colorScheme.onSurfaceVariant,
+                it.amountMinor,
+                it.percent,
+                it.fraction,
+                it.categoryIds,
+            )
+        }
     val items =
         summary?.categories.orEmpty().map { total ->
-            categories.getValue(total.categoryId) to total
-        }
+            val category = categories.getValue(total.categoryId)
+            SummaryItem(
+                category.name,
+                categoryIcon(category.iconKey),
+                Color(category.colorArgb.toInt()),
+                total.amountMinor,
+                total.percent,
+                total.fraction,
+                setOf(category.id),
+            )
+        } + listOfNotNull(miscellaneous)
     Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
         HomeBalance(
             selectedAccount,
@@ -113,7 +145,7 @@ internal fun HomeScreen(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     } else {
-                        SummaryRing(summary.totalMinor, items, currency, onCategory)
+                        SummaryRing(summary.totalMinor, items, currency, onCategories)
                     }
                     if (summary != null && items.isEmpty()) {
                         val message =
@@ -146,8 +178,17 @@ internal fun HomeScreen(
                     }
                 }
             }
-            items.forEach { (category, total) ->
-                CategorySummaryRow(category, total, currency) { onCategory(category.id) }
+            items.forEach { item ->
+                CategorySummaryRow(
+                    item.name,
+                    item.icon,
+                    item.color,
+                    item.amountMinor,
+                    item.percent,
+                    currency,
+                ) {
+                    onCategories(item.categoryIds)
+                }
             }
         }
     }
@@ -233,11 +274,11 @@ private fun HomeBalance(
 @Composable
 private fun SummaryRing(
     total: BigInteger,
-    items: List<Pair<CategoryEntity, CategoryTotal>>,
+    items: List<SummaryItem>,
     currency: Currency,
-    onCategory: (String) -> Unit,
+    onCategories: (Set<String>) -> Unit,
 ) {
-    val openCategory by rememberUpdatedState(onCategory)
+    val openCategories by rememberUpdatedState(onCategories)
     val strokeWidth = 14.dp
     val track = MaterialTheme.colorScheme.secondaryContainer
     Box(modifier = Modifier.padding(top = 4.dp).size(144.dp), contentAlignment = Alignment.Center) {
@@ -253,11 +294,11 @@ private fun SummaryRing(
                                 (Math.toDegrees(atan2(delta.y, delta.x).toDouble()) + 450) % 360
                             var end = 0f
                             val hit =
-                                items.firstOrNull { (_, part) ->
+                                items.firstOrNull { part ->
                                     end += part.fraction * 360f
                                     angle < end
                                 }
-                            hit?.let { (category, _) -> openCategory(category.id) }
+                            hit?.let { openCategories(it.categoryIds) }
                         }
                     }
                 }
@@ -268,10 +309,10 @@ private fun SummaryRing(
             val origin = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
             drawCircle(track, radius = diameter / 2, style = Stroke(stroke))
             var angle = -90f
-            items.forEach { (category, part) ->
+            items.forEach { part ->
                 val sweep = part.fraction * 360f
                 drawArc(
-                    color = Color(category.colorArgb.toInt()),
+                    color = part.color,
                     startAngle = angle,
                     sweepAngle = sweep,
                     useCenter = false,

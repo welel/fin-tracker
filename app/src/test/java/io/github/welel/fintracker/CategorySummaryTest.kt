@@ -6,6 +6,7 @@ import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.ExchangeRates
+import io.github.welel.fintracker.domain.MinorExpenseGrouping
 import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.SummaryEntry
@@ -89,7 +90,7 @@ class CategorySummaryTest {
             requireNotNull(
                 summarizeCategories(
                     entries,
-                    TransactionFilter(MAIN_ACCOUNT_ID, EXPENSE, range, "expense-health"),
+                    TransactionFilter(MAIN_ACCOUNT_ID, EXPENSE, range, setOf("expense-health")),
                     Currency.RUB,
                 )
             )
@@ -172,6 +173,113 @@ class CategorySummaryTest {
             listOf(BigInteger.ONE, BigInteger.ZERO),
             summary.categories.map { it.amountMinor },
         )
+    }
+
+    @Test
+    fun groupsOnlyWhenAtLeastTwoCategoriesFallBelowTheThreshold() {
+        val date = LocalDate.of(2026, 11, 29)
+        val entries =
+            listOf(entry("large", 650, date), entry("medium", 250, date), entry("small", 1, date))
+        val filter = TransactionFilter(MAIN_ACCOUNT_ID, EXPENSE, DateRange(date, date))
+
+        for (threshold in MinorExpenseGrouping.thresholds) {
+            val summary =
+                checkNotNull(
+                    summarizeCategories(
+                        entries,
+                        filter,
+                        Currency.RUB,
+                        groupingThreshold = threshold,
+                    )
+                )
+            assertEquals(901.toBigInteger(), summary.totalMinor)
+            if (threshold < 30) {
+                assertNull(summary.miscellaneous)
+                assertEquals(
+                    listOf("large", "medium", "small"),
+                    summary.categories.map { it.categoryId },
+                )
+            } else {
+                val group = checkNotNull(summary.miscellaneous)
+                assertEquals(listOf("large"), summary.categories.map { it.categoryId })
+                assertEquals(setOf("medium", "small"), group.categoryIds)
+                assertEquals(251.toBigInteger(), group.amountMinor)
+                assertEquals(28, group.percent)
+                assertEquals(251f / 901, group.fraction, 0.000001f)
+            }
+        }
+
+        val afterDeletion =
+            checkNotNull(
+                summarizeCategories(
+                    entries.dropLast(1),
+                    filter,
+                    Currency.RUB,
+                    groupingThreshold = 40,
+                )
+            )
+        assertNull(afterDeletion.miscellaneous)
+        assertEquals(listOf("large", "medium"), afterDeletion.categories.map { it.categoryId })
+    }
+
+    @Test
+    fun usesExactSharesForTheCutoffAndRoundsOnlyTheCombinedShareForDisplay() {
+        val date = LocalDate.of(2026, 11, 29)
+        val filter = TransactionFilter(MAIN_ACCOUNT_ID, EXPENSE, DateRange(date, date))
+        val entries =
+            listOf(
+                entry("large", 800, date),
+                entry("equal", 100, date),
+                entry("below", 99, date),
+                entry("small", 1, date),
+            )
+        val summary =
+            checkNotNull(summarizeCategories(entries, filter, Currency.RUB, groupingThreshold = 10))
+        assertEquals(listOf("large", "equal"), summary.categories.map { it.categoryId })
+        val group = checkNotNull(summary.miscellaneous)
+        assertEquals(setOf("below", "small"), group.categoryIds)
+        assertEquals(100.toBigInteger(), group.amountMinor)
+        assertEquals(10, group.percent)
+
+        val issueExample =
+            listOf(
+                entry("large", 80, date),
+                entry("equal", 10, date),
+                entry("below", 9, date),
+                entry("small", 1, date),
+            )
+        val example =
+            checkNotNull(
+                summarizeCategories(issueExample, filter, Currency.RUB, groupingThreshold = 10)
+            )
+        assertEquals(listOf(80, 10), example.categories.map { it.percent })
+        assertEquals(setOf("below", "small"), example.miscellaneous?.categoryIds)
+        assertEquals(10.toBigInteger(), example.miscellaneous?.amountMinor)
+    }
+
+    @Test
+    fun roundsTheGroupedForeignAmountsAfterAddingThemTogether() {
+        val date = LocalDate.of(2026, 11, 29)
+        val filter = TransactionFilter(null, EXPENSE, DateRange(date, date))
+        val entries =
+            listOf(
+                entry("large", 10, date),
+                entry("first", 1, date, currency = Currency.EUR),
+                entry("second", 1, date, currency = Currency.EUR),
+            )
+        val summary =
+            checkNotNull(
+                summarizeCategories(
+                    entries,
+                    filter,
+                    Currency.RUB,
+                    ExchangeRates("1", "2.5", "1"),
+                    groupingThreshold = 5,
+                )
+            )
+        val group = checkNotNull(summary.miscellaneous)
+        assertEquals(1.toBigInteger(), group.amountMinor)
+        assertEquals(7, group.percent)
     }
 
     private fun entry(

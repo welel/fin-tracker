@@ -5,9 +5,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -29,11 +32,14 @@ import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
+import io.github.welel.fintracker.domain.MinorExpenseGrouping
 import io.github.welel.fintracker.domain.PeriodKind
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -212,6 +218,112 @@ class HomeSummaryTest {
         }
 
     @Test
+    fun minorExpensesOpenTheMatchingTransactionsAndRegroupAfterDeletion() =
+        withMainAccount(
+            seed = {
+                record("expense-leisure", EXPENSE, 65_000, week.start)
+                record("expense-health", EXPENSE, 25_000, week.start)
+                record("expense-groceries", EXPENSE, 100, week.endInclusive)
+                record("income-paycheck", INCOME, 65_000, week.start)
+                record("income-interest", INCOME, 25_000, week.start)
+                record("income-gift", INCOME, 100, week.endInclusive)
+                saveAccount(
+                    "other",
+                    isNew = true,
+                    AccountDetails("Other account", 50_000, "wallet", 0xFF2474C7, "", false),
+                )
+                addTransaction(
+                    "other-groceries",
+                    EXPENSE,
+                    "other",
+                    "expense-groceries",
+                    300,
+                    week.start,
+                    "Other account groceries",
+                )
+                addTransaction(
+                    "previous-groceries",
+                    EXPENSE,
+                    MAIN_ACCOUNT_ID,
+                    "expense-groceries",
+                    200,
+                    week.start.minusDays(1),
+                    "Previous week groceries",
+                )
+            }
+        ) { activity ->
+            waitForText("904 RUB")
+            compose.onNodeWithContentDescription("Select account").performClick()
+            compose.onNodeWithText("Main").performClick()
+            assertCategory("Groceries", "0%", "1 RUB")
+            compose.onNodeWithText("Miscellaneous").assertDoesNotExist()
+
+            compose.onNodeWithContentDescription("Open menu").performClick()
+            compose.onNodeWithText("Settings").performClick()
+            waitForText("Personalization")
+            compose.onNodeWithText("Personalization").performClick()
+            openGroupingPreference("Disabled")
+            dialogText("Disabled").performClick()
+            dialogText("30%").performClick()
+            dialogText("Save").performClick()
+            waitForGroupingPreference("Enabled")
+
+            openGroupingPreference("Enabled")
+            dialogText("5%").performClick()
+            dialogText("Enabled").performClick()
+            dialogText("Cancel").performClick()
+            waitForGroupingPreference("Enabled")
+            openGroupingPreference("Enabled")
+            dialogText("30%").assertIsSelected()
+            dialogText("Cancel").performClick()
+            pressBack()
+            pressBack()
+
+            runBlocking {
+                TrackerDatabase.open(context).useDatabase { database ->
+                    assertEquals(
+                        MinorExpenseGrouping(enabled = true, threshold = 30),
+                        TrackerRepository(database).minorExpenseGrouping.first(),
+                    )
+                }
+            }
+            activity.recreate()
+            waitForText("901 RUB")
+            assertCategory("Miscellaneous", "28%", "251 RUB")
+            compose.onNodeWithText("Health").assertDoesNotExist()
+            compose.onNodeWithText("Groceries").assertDoesNotExist()
+            compose.onNodeWithText("Income", ignoreCase = true).performScrollTo().performClick()
+            assertCategory("Interest", "28%", "250 RUB")
+            assertCategory("Gift", "0%", "1 RUB")
+            compose.onNodeWithText("Miscellaneous").assertDoesNotExist()
+            compose.onNodeWithText("Expenses", ignoreCase = true).performScrollTo().performClick()
+
+            compose.onNodeWithTag("category-ring").performScrollTo().performTouchInput {
+                click(Offset(width * 0.05f, center.y))
+            }
+            assertGroupedHistory()
+            pressBack()
+            compose.onNodeWithText("Miscellaneous").performScrollTo().performClick()
+            assertGroupedHistory()
+
+            compose
+                .onNode(hasClickAction() and hasText("Groceries") and hasText("1 RUB"))
+                .performClick()
+            waitForText("Transaction details")
+            compose.onNodeWithText("Delete").performScrollTo().performClick()
+            compose.onNodeWithText("Yes").performClick()
+            waitForText("Transactions")
+            pressBack()
+            waitForText("900 RUB")
+            assertCategory("Health", "28%", "250 RUB")
+            compose.onNodeWithText("Miscellaneous").assertDoesNotExist()
+            compose.onNodeWithText(rangeLabel(week)).performScrollTo().assertIsDisplayed()
+            compose
+                .onNode(hasContentDescription("Select account") and hasText("Main"))
+                .assertIsDisplayed()
+        }
+
+    @Test
     fun showsAnEmptyWeekAfterTheLastTransactionWasRemoved() =
         withMainAccount(
             seed = { database ->
@@ -232,7 +344,7 @@ class HomeSummaryTest {
 
     private fun withMainAccount(
         seed: suspend TrackerRepository.(TrackerDatabase) -> Unit,
-        test: () -> Unit,
+        test: (ActivityScenario<MainActivity>) -> Unit,
     ) {
         var testOwnsDatabase = false
         try {
@@ -247,7 +359,7 @@ class HomeSummaryTest {
                     repository.seed(it)
                 }
             }
-            ActivityScenario.launch(MainActivity::class.java).use { test() }
+            ActivityScenario.launch(MainActivity::class.java).use(test)
         } finally {
             if (testOwnsDatabase) context.deleteDatabase("fin-tracker.db")
         }
@@ -264,6 +376,42 @@ class HomeSummaryTest {
         compose
             .onNode(hasText(name) and hasText(percentage) and hasText(amount))
             .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    private fun openGroupingPreference(status: String) {
+        waitForGroupingPreference(status)
+        compose.onNode(hasClickAction() and hasText("Group minor expenses")).performClick()
+    }
+
+    private fun waitForGroupingPreference(status: String) {
+        compose.waitUntil(10_000L) {
+            compose
+                .onNode(hasClickAction() and hasText("Group minor expenses") and hasText(status))
+                .isDisplayed()
+        }
+    }
+
+    private fun dialogText(text: String) =
+        compose.onNode(hasAnyAncestor(isDialog()) and hasText(text))
+
+    private fun assertGroupedHistory() {
+        waitForText("Transactions")
+        waitForText("251 RUB")
+        compose.onNodeWithContentDescription("Remove category filter Health").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Remove category filter Groceries").assertIsDisplayed()
+        compose
+            .onNode(hasClickAction() and hasText("Health") and hasText("250 RUB"))
+            .assertIsDisplayed()
+        compose
+            .onNode(hasClickAction() and hasText("Groceries") and hasText("1 RUB"))
+            .assertIsDisplayed()
+        compose.onNodeWithText("Leisure").assertDoesNotExist()
+        compose.onNodeWithText("Previous week groceries").assertDoesNotExist()
+        compose.onNodeWithText("Other account groceries").assertDoesNotExist()
+        compose.onNodeWithText(rangeLabel(week)).assertIsDisplayed()
+        compose
+            .onNode(hasContentDescription("Select account") and hasText("Main"))
             .assertIsDisplayed()
     }
 

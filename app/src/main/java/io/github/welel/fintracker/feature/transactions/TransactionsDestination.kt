@@ -55,7 +55,7 @@ private const val TYPE = "type"
 private const val PERIOD_KIND = "periodKind"
 private const val ANCHOR_DAY = "anchorDay"
 private const val END_DAY = "endDay"
-private const val CATEGORY_ID = "categoryId"
+private const val CATEGORY_IDS = "categoryIds"
 private const val TRANSACTION_ID = "transactionId"
 
 internal fun transactionsRoute(
@@ -66,10 +66,8 @@ internal fun transactionsRoute(
     append("$TRANSACTIONS/${filter.type}/${kind.name}/")
     append("${anchor.toEpochDay()}/${filter.range.endInclusive.toEpochDay()}")
     val filters =
-        listOfNotNull(
-            filter.accountId?.let { "$ACCOUNT_ID=${Uri.encode(it)}" },
-            filter.categoryId?.let { "$CATEGORY_ID=${Uri.encode(it)}" },
-        )
+        listOfNotNull(filter.accountId?.let { "$ACCOUNT_ID=${Uri.encode(it)}" }) +
+            filter.categoryIds.map { "$CATEGORY_IDS=${Uri.encode(it)}" }
     if (filters.isNotEmpty()) append(filters.joinToString("&", prefix = "?"))
 }
 
@@ -89,7 +87,7 @@ internal fun NavGraphBuilder.transactionsDestination(
     composable(
         route =
             "$TRANSACTIONS/{$TYPE}/{$PERIOD_KIND}/" +
-                "{$ANCHOR_DAY}/{$END_DAY}?$ACCOUNT_ID={$ACCOUNT_ID}&$CATEGORY_ID={$CATEGORY_ID}",
+                "{$ANCHOR_DAY}/{$END_DAY}?$ACCOUNT_ID={$ACCOUNT_ID}&$CATEGORY_IDS={$CATEGORY_IDS}",
         arguments =
             listOf(
                 navArgument(ACCOUNT_ID) {
@@ -101,8 +99,8 @@ internal fun NavGraphBuilder.transactionsDestination(
                 navArgument(PERIOD_KIND) { type = NavType.StringType },
                 navArgument(ANCHOR_DAY) { type = NavType.LongType },
                 navArgument(END_DAY) { type = NavType.LongType },
-                navArgument(CATEGORY_ID) {
-                    type = NavType.StringType
+                navArgument(CATEGORY_IDS) {
+                    type = NavType.StringArrayType
                     nullable = true
                     defaultValue = null
                 },
@@ -121,7 +119,7 @@ internal fun NavGraphBuilder.transactionsDestination(
             initialKind = PeriodKind.valueOf(requireNotNull(arguments.getString(PERIOD_KIND))),
             initialAnchorDay = arguments.getLong(ANCHOR_DAY),
             initialEndDay = arguments.getLong(END_DAY),
-            initialCategoryId = arguments.getString(CATEGORY_ID),
+            initialCategoryIds = arguments.getStringArray(CATEGORY_IDS).orEmpty().toSet(),
             onDetails = onDetails,
             onBack = { onBack(entry) },
         )
@@ -180,7 +178,7 @@ private fun TransactionsRoute(
     initialKind: PeriodKind,
     initialAnchorDay: Long,
     initialEndDay: Long,
-    initialCategoryId: String?,
+    initialCategoryIds: Set<String>,
     onDetails: (String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -189,7 +187,7 @@ private fun TransactionsRoute(
     var type by rememberSaveable { mutableStateOf(initialType) }
     var selections by
         rememberSaveable(stateSaver = TransactionSelectionsSaver) {
-            mutableStateOf(TransactionSelections(categoryIds = setOfNotNull(initialCategoryId)))
+            mutableStateOf(TransactionSelections(categoryIds = initialCategoryIds))
         }
     var checkingScope by rememberSaveable { mutableStateOf(false) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
