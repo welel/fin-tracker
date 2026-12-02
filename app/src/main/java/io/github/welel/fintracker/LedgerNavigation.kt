@@ -84,6 +84,7 @@ import io.github.welel.fintracker.feature.calculator.LedgerCalculator
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.categories.CategoryFormRoute
 import io.github.welel.fintracker.feature.categories.CategoryFormViewModel
+import io.github.welel.fintracker.feature.charts.MonthlyCharts
 import io.github.welel.fintracker.feature.home.HomeRoute
 import io.github.welel.fintracker.feature.settings.AdditionalFieldsPreference
 import io.github.welel.fintracker.feature.settings.AdditionalFieldsViewModel
@@ -94,8 +95,11 @@ import io.github.welel.fintracker.feature.settings.DefaultAccountPreference
 import io.github.welel.fintracker.feature.settings.DefaultAccountViewModel
 import io.github.welel.fintracker.feature.settings.ExclusionScopePreference
 import io.github.welel.fintracker.feature.settings.ExclusionScopeViewModel
+import io.github.welel.fintracker.feature.settings.FirstDayOfWeekSetting
 import io.github.welel.fintracker.feature.settings.MoneyDisplayPreferences
 import io.github.welel.fintracker.feature.settings.MoneyDisplayViewModel
+import io.github.welel.fintracker.feature.settings.PeriodSettingsViewModel
+import io.github.welel.fintracker.feature.settings.PersonalizationPeriodSettings
 import io.github.welel.fintracker.feature.settings.SettingsLink
 import io.github.welel.fintracker.feature.settings.SettingsScreen
 import io.github.welel.fintracker.feature.transactions.TransactionAmountSide
@@ -115,6 +119,7 @@ private enum class LedgerDestination(val title: Int, val icon: Int) {
     HOME(R.string.home_title, R.drawable.symbol_home),
     ACCOUNTS(R.string.accounts_title, R.drawable.symbol_bills),
     CATEGORIES(R.string.categories_title, R.drawable.symbol_categories),
+    CHARTS(R.string.charts_title, R.drawable.symbol_charts),
     SETTINGS(R.string.settings_title, R.drawable.symbol_settings),
 }
 
@@ -159,6 +164,12 @@ internal fun LedgerNavigation(
         viewModel(
             factory = viewModelFactory { initializer { BalanceVisibilityViewModel(repository) } }
         )
+    val periodSettingsModel: PeriodSettingsViewModel =
+        viewModel(
+            factory = viewModelFactory { initializer { PeriodSettingsViewModel(repository) } }
+        )
+    val periodPreferences =
+        repository.periodPreferences.collectAsStateWithLifecycle(initialValue = null)
     val currency = Currency.valueOf(setup.currencyCode)
     val navController = rememberNavController()
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -202,6 +213,11 @@ internal fun LedgerNavigation(
     ) {
         NavHost(navController, startDestination = LedgerDestination.HOME.name) {
             composable(LedgerDestination.HOME.name) {
+                val preferences = periodPreferences.value
+                if (preferences == null) {
+                    LedgerLoading()
+                    return@composable
+                }
                 val balanceModel: EditBalanceViewModel =
                     viewModel(
                         factory =
@@ -213,6 +229,7 @@ internal fun LedgerNavigation(
                     )
                 HomeRoute(
                     repository = repository,
+                    periodPreferences = preferences,
                     exchangeRates = exchangeRates,
                     onRefreshExchangeRates = onRefreshExchangeRates,
                     onMenu = openMenu,
@@ -236,6 +253,7 @@ internal fun LedgerNavigation(
             }
             transactionsDestination(
                 repository = repository,
+                periodPreferences = periodPreferences,
                 currency = currency,
                 exchangeRates = exchangeRates,
                 onRefreshExchangeRates = onRefreshExchangeRates,
@@ -517,6 +535,21 @@ internal fun LedgerNavigation(
                     }
                 }
             }
+            composable(LedgerDestination.CHARTS.name) {
+                LedgerPage(LedgerDestination.CHARTS, openMenu) { padding ->
+                    val preferences = periodPreferences.value
+                    if (preferences == null) LedgerLoading()
+                    else
+                        MonthlyCharts(
+                            repository = repository,
+                            currency = currency,
+                            periodPreferences = preferences,
+                            exchangeRates = exchangeRates,
+                            onRefreshExchangeRates = onRefreshExchangeRates,
+                            modifier = Modifier.padding(padding),
+                        )
+                }
+            }
             composable(LedgerDestination.SETTINGS.name) {
                 val updateState by updates.state.collectAsStateWithLifecycle()
                 LedgerPage(LedgerDestination.SETTINGS, openMenu) { padding ->
@@ -549,6 +582,7 @@ internal fun LedgerNavigation(
                     R.string.advanced_customization_title,
                     onBack = { navController.popBackStack() },
                 ) {
+                    periodPreferences.value?.let { FirstDayOfWeekSetting(it, periodSettingsModel) }
                     MoneyDisplayPreferences(moneyDisplayModel)
                     BalanceVisibilityPreference(balanceVisibilityModel)
                 }
@@ -572,6 +606,9 @@ internal fun LedgerNavigation(
                 ) {
                     SettingsLink(R.string.transaction_title) {
                         navController.navigate(ADD_TRANSACTION_SETTINGS) { launchSingleTop = true }
+                    }
+                    periodPreferences.value?.let {
+                        PersonalizationPeriodSettings(it, periodSettingsModel)
                     }
                     AdditionalFieldsPreference(additionalFieldsModel)
                     ExclusionScopePreference(exclusionScopeModel)

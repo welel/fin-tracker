@@ -6,14 +6,18 @@ import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.DecimalSeparator
 import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.domain.Money
+import io.github.welel.fintracker.domain.PeriodKind
+import io.github.welel.fintracker.domain.SummaryEntry
 import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
 import io.github.welel.fintracker.domain.currentDate
 import io.github.welel.fintracker.domain.totalMinorIn
 import java.math.BigInteger
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 internal const val MAIN_ACCOUNT_ID = "main"
@@ -57,6 +61,23 @@ internal fun List<AccountEntity>.totalBalanceMinor(
     return rates?.totalMinor(amounts, currency, roundToWhole) ?: amounts.totalMinorIn(currency)
 }
 
+internal fun List<HomeLedger>.summaryEntries(accountId: String? = null): List<SummaryEntry> =
+    filter {
+            if (accountId != null) it.account.id == accountId
+            else !it.excludeFromAllStatistics || !it.account.excludeFromTotal
+        }
+        .flatMap { ledger ->
+            ledger.transactions.map {
+                SummaryEntry(
+                    it.accountId,
+                    it.type,
+                    it.categoryId,
+                    Money(it.amountMinor, ledger.account.currency),
+                    LocalDate.ofEpochDay(it.bookingEpochDay),
+                )
+            }
+        }
+
 internal fun List<AccountEntity>.transferSourceAccounts(): List<AccountEntity> {
     val active = filterNot { it.archived || it.deleted }
     return active.takeIf { it.size >= 2 }.orEmpty()
@@ -80,6 +101,7 @@ internal class TrackerRepository(
             Currency.entries.filter { it.name in codes }
         }
     val transactions = dao.observeTransactions()
+    val periodPreferences = dao.observePeriodPreferences().distinctUntilChanged()
     val homeLedger = dao.observeHomeLedger()
     val balanceHistory = dao.observeBalanceHistory()
     val transfers = dao.observeTransfers()
@@ -167,6 +189,18 @@ internal class TrackerRepository(
     fun observeShowBalanceAdjustments() = dao.observeShowBalanceAdjustments()
 
     suspend fun setShowBalanceAdjustments(show: Boolean) = dao.setShowBalanceAdjustments(show)
+
+    suspend fun setDefaultPeriod(period: PeriodKind) {
+        require(period != PeriodKind.CUSTOM)
+        dao.setDefaultPeriod(period)
+    }
+
+    suspend fun setCustomMonthStartDay(day: Int?) {
+        require(day == null || day in 1..28)
+        dao.setCustomMonthStartDay(day)
+    }
+
+    suspend fun setFirstDayOfWeek(day: DayOfWeek?) = dao.setFirstDayOfWeek(day)
 
     fun observeExcludeFromAllStatistics() = dao.observeExcludeFromAllStatistics()
 

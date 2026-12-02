@@ -1,5 +1,6 @@
 package io.github.welel.fintracker.feature.home
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -48,21 +49,29 @@ internal fun PeriodControls(
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
     ) {
         PeriodKind.entries.forEach { option ->
-            val label =
-                when (option) {
-                    PeriodKind.DAY -> R.string.day
-                    PeriodKind.WEEK -> R.string.week
-                    PeriodKind.MONTH -> R.string.month
-                    PeriodKind.YEAR -> R.string.year
-                    PeriodKind.CUSTOM -> R.string.period
-                }
             FilterChip(
                 selected = kind == option,
                 onClick = { onPeriodSelected(option) },
-                label = { Text(stringResource(label)) },
+                label = { Text(stringResource(option.label)) },
             )
         }
     }
+    PeriodNavigation(rangeLabel, onShiftPeriod)
+}
+
+@get:StringRes
+internal val PeriodKind.label: Int
+    get() =
+        when (this) {
+            PeriodKind.DAY -> R.string.day
+            PeriodKind.WEEK -> R.string.week
+            PeriodKind.MONTH -> R.string.month
+            PeriodKind.YEAR -> R.string.year
+            PeriodKind.CUSTOM -> R.string.period
+        }
+
+@Composable
+internal fun PeriodNavigation(rangeLabel: String, onShiftPeriod: ((Long) -> Unit)?) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

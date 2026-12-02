@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -36,6 +37,7 @@ import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
+import io.github.welel.fintracker.domain.PeriodPreferences
 import io.github.welel.fintracker.domain.TransactionFilter
 import io.github.welel.fintracker.domain.TransactionSelections
 import io.github.welel.fintracker.domain.totalMinorIn
@@ -75,6 +77,7 @@ internal fun transactionDetailsRoute(id: String): String = "$DETAILS/${Uri.encod
 
 internal fun NavGraphBuilder.transactionsDestination(
     repository: TrackerRepository,
+    periodPreferences: State<PeriodPreferences?>,
     currency: Currency,
     exchangeRates: StateFlow<ExchangeRateState>,
     onRefreshExchangeRates: () -> Unit,
@@ -106,8 +109,10 @@ internal fun NavGraphBuilder.transactionsDestination(
             ),
     ) { entry ->
         val arguments = requireNotNull(entry.arguments)
+        val preferences = periodPreferences.value ?: return@composable
         TransactionsRoute(
             repository = repository,
+            periodPreferences = preferences,
             currency = currency,
             exchangeRates = exchangeRates,
             onRefreshExchangeRates = onRefreshExchangeRates,
@@ -166,6 +171,7 @@ internal fun NavGraphBuilder.transactionsDestination(
 @Composable
 private fun TransactionsRoute(
     repository: TrackerRepository,
+    periodPreferences: PeriodPreferences,
     currency: Currency,
     exchangeRates: StateFlow<ExchangeRateState>,
     onRefreshExchangeRates: () -> Unit,
@@ -201,7 +207,7 @@ private fun TransactionsRoute(
     val anchor = LocalDate.ofEpochDay(anchorDay)
     val range =
         if (kind == PeriodKind.CUSTOM) DateRange(anchor, LocalDate.ofEpochDay(customEndDay))
-        else kind.rangeContaining(anchor, locale)
+        else kind.rangeContaining(anchor, locale, periodPreferences)
     val queryRange = range.takeUnless { allTime }
     val accounts = repository.accounts.collectAsStateWithLifecycle(initialValue = null).value
     val requestedAccountId = accountId
@@ -396,7 +402,7 @@ private fun TransactionsRoute(
             if (allTime) null
             else
                 { direction ->
-                    val adjacent = kind.adjacent(range, direction, locale)
+                    val adjacent = kind.adjacent(range, direction, locale, periodPreferences)
                     anchorDay = adjacent.start.toEpochDay()
                     if (kind == PeriodKind.CUSTOM) customEndDay = adjacent.endInclusive.toEpochDay()
                 },
