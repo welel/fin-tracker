@@ -19,6 +19,7 @@ import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.MinorExpenseGrouping
 import io.github.welel.fintracker.domain.MoneyDisplay
 import io.github.welel.fintracker.domain.PeriodPreferences
 import java.time.Clock
@@ -728,6 +729,7 @@ class TransactionRepositoryTest {
                     assertTrue(repository.additionalBalanceCurrencies.first().isEmpty())
                     assertEquals(MoneyDisplay(), repository.observeMoneyDisplay().first())
                     assertEquals(PeriodPreferences(), repository.periodPreferences.first())
+                    assertEquals(MinorExpenseGrouping(), repository.minorExpenseGrouping.first())
                     val accounts = repository.accounts.first().associateBy { it.id }
                     assertEquals(
                         setOf(MAIN_ACCOUNT_ID, "excluded", "archived", "empty"),
@@ -902,6 +904,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_13_14,
                 TrackerDatabase.MIGRATION_14_15,
                 TrackerDatabase.MIGRATION_15_16,
+                TrackerDatabase.MIGRATION_16_17,
             )
             .build()
 

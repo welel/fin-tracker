@@ -23,6 +23,7 @@ import io.github.welel.fintracker.data.summaryEntries
 import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
+import io.github.welel.fintracker.domain.MinorExpenseGrouping
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.PeriodPreferences
 import io.github.welel.fintracker.domain.TransactionFilter
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 internal fun HomeRoute(
     repository: TrackerRepository,
     periodPreferences: PeriodPreferences,
+    minorExpenseGrouping: MinorExpenseGrouping,
     exchangeRates: StateFlow<ExchangeRateState>,
     onRefreshExchangeRates: () -> Unit,
     onMenu: () -> Unit,
@@ -103,13 +105,26 @@ internal fun HomeRoute(
         TransactionFilter(selectedAccount?.id, if (selectedTab == 0) EXPENSE else INCOME, range)
     val entries = remember(home, selectedAccount?.id) { home.summaryEntries(selectedAccount?.id) }
     val rates = snapshot?.rates
+    val groupingThreshold =
+        minorExpenseGrouping.threshold.takeIf {
+            filter.type == EXPENSE && minorExpenseGrouping.enabled
+        }
     val summary =
-        remember(entries, filter, displayCurrency, rates) {
-            summarizeCategories(entries, filter, displayCurrency, rates)
+        remember(entries, filter, displayCurrency, rates, groupingThreshold) {
+            summarizeCategories(
+                entries,
+                filter,
+                displayCurrency,
+                rates,
+                groupingThreshold = groupingThreshold,
+            )
         }
     val categoriesById = remember(metadata) { metadata.associateBy { it.id } }
     // A category replacement invalidates the ledger and category flows independently.
-    if (summary?.categories?.any { it.categoryId !in categoriesById } == true) {
+    if (
+        summary?.categories?.any { it.categoryId !in categoriesById } == true ||
+            !categoriesById.keys.containsAll(summary?.miscellaneous?.categoryIds.orEmpty())
+    ) {
         loading()
         return
     }
@@ -141,7 +156,7 @@ internal fun HomeRoute(
             if (kind == PeriodKind.CUSTOM) customEndDay = adjacent.endInclusive.toEpochDay()
         },
         onAddTransaction = { onAddTransaction(filter.type, initialFormAccount?.id) },
-        onCategory = { onTransactions(filter.copy(categoryId = it), kind, anchor) },
+        onCategories = { onTransactions(filter.copy(categoryIds = it), kind, anchor) },
         onTransactions = { onTransactions(filter, kind, anchor) },
     )
 

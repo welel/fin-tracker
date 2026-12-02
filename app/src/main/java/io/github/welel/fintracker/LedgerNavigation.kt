@@ -98,6 +98,8 @@ import io.github.welel.fintracker.feature.settings.DefaultAccountViewModel
 import io.github.welel.fintracker.feature.settings.ExclusionScopePreference
 import io.github.welel.fintracker.feature.settings.ExclusionScopeViewModel
 import io.github.welel.fintracker.feature.settings.FirstDayOfWeekSetting
+import io.github.welel.fintracker.feature.settings.MinorExpenseGroupingPreference
+import io.github.welel.fintracker.feature.settings.MinorExpenseGroupingViewModel
 import io.github.welel.fintracker.feature.settings.MoneyDisplayPreferences
 import io.github.welel.fintracker.feature.settings.MoneyDisplayViewModel
 import io.github.welel.fintracker.feature.settings.PeriodSettingsViewModel
@@ -172,6 +174,8 @@ internal fun LedgerNavigation(
         )
     val periodPreferences =
         repository.periodPreferences.collectAsStateWithLifecycle(initialValue = null)
+    val minorExpenseGrouping by
+        repository.minorExpenseGrouping.collectAsStateWithLifecycle(initialValue = null)
     val currency = Currency.valueOf(setup.currencyCode)
     val navController = rememberNavController()
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -216,7 +220,8 @@ internal fun LedgerNavigation(
         NavHost(navController, startDestination = LedgerDestination.HOME.name) {
             composable(LedgerDestination.HOME.name) {
                 val preferences = periodPreferences.value
-                if (preferences == null) {
+                val grouping = minorExpenseGrouping
+                if (preferences == null || grouping == null) {
                     LedgerLoading()
                     return@composable
                 }
@@ -232,6 +237,7 @@ internal fun LedgerNavigation(
                 HomeRoute(
                     repository = repository,
                     periodPreferences = preferences,
+                    minorExpenseGrouping = grouping,
                     exchangeRates = exchangeRates,
                     onRefreshExchangeRates = onRefreshExchangeRates,
                     onMenu = openMenu,
@@ -595,6 +601,13 @@ internal fun LedgerNavigation(
                 }
             }
             composable(PERSONALIZATION) {
+                val groupingModel: MinorExpenseGroupingViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory {
+                                initializer { MinorExpenseGroupingViewModel(repository) }
+                            }
+                    )
                 val additionalFieldsModel: AdditionalFieldsViewModel =
                     viewModel(
                         factory =
@@ -617,6 +630,7 @@ internal fun LedgerNavigation(
                     periodPreferences.value?.let {
                         PersonalizationPeriodSettings(it, periodSettingsModel)
                     }
+                    minorExpenseGrouping?.let { MinorExpenseGroupingPreference(it, groupingModel) }
                     AdditionalFieldsPreference(additionalFieldsModel)
                     ExclusionScopePreference(exclusionScopeModel)
                 }

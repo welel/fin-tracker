@@ -22,6 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.welel.fintracker.data.rates.ExchangeRateDao
 import io.github.welel.fintracker.data.rates.ExchangeRateEntity
 import io.github.welel.fintracker.domain.DecimalSeparator
+import io.github.welel.fintracker.domain.MinorExpenseGrouping
 import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.MoneyDisplay
 import io.github.welel.fintracker.domain.PeriodKind
@@ -47,6 +48,8 @@ internal data class SetupEntity(
     @ColumnInfo(defaultValue = "'WEEK'") val defaultPeriod: PeriodKind = PeriodKind.WEEK,
     val customMonthStartDay: Int? = null,
     val firstDayOfWeek: DayOfWeek? = null,
+    @ColumnInfo(defaultValue = "0") val groupMinorExpenses: Boolean = false,
+    @ColumnInfo(defaultValue = "5") val minorExpenseThreshold: Int = 5,
 )
 
 internal data class AdditionalFields(val showTags: Boolean, val showComment: Boolean)
@@ -253,6 +256,16 @@ internal interface TrackerDao {
 
     @Query("UPDATE setup SET firstDayOfWeek = :day WHERE id = 1")
     suspend fun setFirstDayOfWeek(day: DayOfWeek?)
+
+    @Query(
+        "SELECT groupMinorExpenses AS enabled, minorExpenseThreshold AS threshold FROM setup WHERE id = 1"
+    )
+    fun observeMinorExpenseGrouping(): Flow<MinorExpenseGrouping?>
+
+    @Query(
+        "UPDATE setup SET groupMinorExpenses = :enabled, minorExpenseThreshold = :threshold WHERE id = 1"
+    )
+    suspend fun setMinorExpenseGrouping(enabled: Boolean, threshold: Int)
 
     @Query("SELECT decimalSeparator, dontRound FROM setup WHERE id = 1")
     fun observeMoneyDisplay(): Flow<MoneyDisplay?>
@@ -526,7 +539,7 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 16,
+    version = 17,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -556,8 +569,21 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_13_14,
                     MIGRATION_14_15,
                     MIGRATION_15_16,
+                    MIGRATION_16_17,
                 )
                 .build()
+
+        internal val MIGRATION_16_17 =
+            object : Migration(16, 17) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN groupMinorExpenses INTEGER NOT NULL DEFAULT 0"
+                    )
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN minorExpenseThreshold INTEGER NOT NULL DEFAULT 5"
+                    )
+                }
+            }
 
         internal val MIGRATION_15_16 =
             object : Migration(15, 16) {

@@ -1,5 +1,6 @@
 package io.github.welel.fintracker.feature
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.domain.CategoryTotal
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.feature.categories.categoryIcon
+import java.math.BigInteger
 
 @Composable
 internal fun CategorySummaryRow(
@@ -33,7 +35,31 @@ internal fun CategorySummaryRow(
     trailingIcon: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    val color = Color(category.colorArgb.toInt())
+    CategorySummaryRow(
+        name = category.name,
+        icon = categoryIcon(category.iconKey),
+        color = Color(category.colorArgb.toInt()),
+        amountMinor = total.amountMinor,
+        percent = total.percent,
+        currency = currency,
+        modifier = modifier,
+        trailingIcon = trailingIcon,
+        onClick = onClick,
+    )
+}
+
+@Composable
+internal fun CategorySummaryRow(
+    name: String,
+    @DrawableRes icon: Int,
+    color: Color,
+    amountMinor: BigInteger,
+    percent: Int,
+    currency: Currency,
+    modifier: Modifier = Modifier,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
@@ -47,23 +73,16 @@ internal fun CategorySummaryRow(
         ) {
             Surface(shape = CircleShape, color = color.copy(alpha = 0.16f), contentColor = color) {
                 Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(categoryIcon(category.iconKey)), contentDescription = null)
+                    Icon(painterResource(icon), contentDescription = null)
                 }
             }
+            Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Text(
-                category.name,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                stringResource(R.string.category_share, total.percent),
+                stringResource(R.string.category_share, percent),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Text(
-                moneyLabel(total.amountMinor, currency),
-                style = MaterialTheme.typography.labelLarge,
-            )
+            Text(moneyLabel(amountMinor, currency), style = MaterialTheme.typography.labelLarge)
             trailingIcon?.invoke()
         }
     }
