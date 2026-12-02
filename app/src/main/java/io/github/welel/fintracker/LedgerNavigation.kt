@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
@@ -84,7 +85,8 @@ import io.github.welel.fintracker.feature.calculator.LedgerCalculator
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.categories.CategoryFormRoute
 import io.github.welel.fintracker.feature.categories.CategoryFormViewModel
-import io.github.welel.fintracker.feature.charts.MonthlyCharts
+import io.github.welel.fintracker.feature.charts.ChartCurrencyMenu
+import io.github.welel.fintracker.feature.charts.ChartsRoute
 import io.github.welel.fintracker.feature.home.HomeRoute
 import io.github.welel.fintracker.feature.settings.AdditionalFieldsPreference
 import io.github.welel.fintracker.feature.settings.AdditionalFieldsViewModel
@@ -536,13 +538,18 @@ internal fun LedgerNavigation(
                 }
             }
             composable(LedgerDestination.CHARTS.name) {
-                LedgerPage(LedgerDestination.CHARTS, openMenu) { padding ->
+                var reportCurrency by rememberSaveable { mutableStateOf(currency) }
+                LedgerPage(
+                    LedgerDestination.CHARTS,
+                    openMenu,
+                    actions = { ChartCurrencyMenu(reportCurrency) { reportCurrency = it } },
+                ) { padding ->
                     val preferences = periodPreferences.value
                     if (preferences == null) LedgerLoading()
                     else
-                        MonthlyCharts(
+                        ChartsRoute(
                             repository = repository,
-                            currency = currency,
+                            currency = reportCurrency,
                             periodPreferences = preferences,
                             exchangeRates = exchangeRates,
                             onRefreshExchangeRates = onRefreshExchangeRates,
@@ -914,6 +921,7 @@ private fun TransactionRoute(
 private fun LedgerPage(
     destination: LedgerDestination,
     openMenu: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
@@ -933,6 +941,7 @@ private fun LedgerPage(
                         )
                     }
                 },
+                actions = actions,
             )
         },
         content = content,

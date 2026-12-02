@@ -117,6 +117,14 @@
     <string name="period_settings_save_failed">Couldn’t save the period setting. Try again.</string>
     <string name="charts_title">Charts</string>
     <string name="calendar_month">Calendar month</string>
+    <string name="chart_general">General</string>
+    <string name="chart_by_year">by year</string>
+    <string name="chart_by_month">by month</string>
+    <string name="chart_by_week">by week</string>
+    <string name="chart_by_day">by day</string>
+    <string name="chart_profit">Profit</string>
+    <string name="chart_loss">Loss</string>
+    <string name="chart_report_currency">Report currency (%1$s)</string>
     <string name="previous_period">Previous period</string>
     <string name="next_period">Next period</string>
     <string name="period_dialog_title">Select Period</string>
