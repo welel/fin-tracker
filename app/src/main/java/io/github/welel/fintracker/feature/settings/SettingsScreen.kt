@@ -19,6 +19,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.update.UpdateRelease
+import io.github.welel.fintracker.feature.update.UpdateState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -224,6 +227,53 @@ internal fun SettingsLink(@StringRes title: Int, onClick: () -> Unit) {
         trailingContent = { Icon(painterResource(R.drawable.symbol_forward), null) },
         modifier = Modifier.clickable(onClick = onClick),
     )
+}
+
+@Composable
+internal fun AppVersionPreference(
+    versionName: String,
+    versionCode: Long,
+    state: UpdateState,
+    onCheck: (() -> Unit)?,
+    onUpdate: (UpdateRelease) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(stringResource(R.string.app_version_title), Modifier.semantics { heading() })
+        Text(
+            stringResource(R.string.app_version_value, versionName, versionCode),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (onCheck != null) {
+            when (state) {
+                UpdateState.Idle -> {
+                    TextButton(onClick = onCheck) { Text(stringResource(R.string.update_check)) }
+                }
+                is UpdateState.Checking -> {
+                    TextButton(onClick = onCheck, enabled = false) {
+                        Text(stringResource(R.string.update_checking))
+                    }
+                }
+                UpdateState.UpToDate -> {
+                    Text(stringResource(R.string.update_up_to_date))
+                    TextButton(onClick = onCheck) { Text(stringResource(R.string.update_check)) }
+                }
+                UpdateState.CheckFailed -> {
+                    Text(
+                        stringResource(R.string.update_check_failed),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(onClick = onCheck) { Text(stringResource(R.string.retry)) }
+                }
+                is UpdateState.Available -> {
+                    Text(stringResource(R.string.update_version, state.release.versionName))
+                    TextButton(onClick = { onUpdate(state.release) }) {
+                        Text(stringResource(R.string.update_action))
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
 }
 
 @Composable

@@ -15,9 +15,6 @@ internal class UpdateApk(private val context: Context) {
     private val signingFlags =
         PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
 
-    val installedVersion: Long
-        get() = packageManager.getPackageInfo(packageName, signingFlags).longVersionCode
-
     val directory = File(context.cacheDir, "updates")
 
     suspend fun download(

@@ -23,14 +23,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.welel.fintracker.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 @Suppress("DEPRECATION") // ACTION_INSTALL_PACKAGE returns the user's decision via activity result.
 @Composable
-internal fun UpdatePrompt(model: UpdateViewModel = viewModel()) {
+internal fun UpdatePrompt(model: UpdateViewModel) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
     val state by model.state.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
@@ -38,7 +37,7 @@ internal fun UpdatePrompt(model: UpdateViewModel = viewModel()) {
     LaunchedEffect(lifecycle, model) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
-                model.check()
+                model.checkAutomatically()
                 delay(UPDATE_CHECK_INTERVAL_MS)
             }
         }
@@ -83,23 +82,25 @@ internal fun UpdatePrompt(model: UpdateViewModel = viewModel()) {
 
     when (val current = state) {
         is UpdateState.Available ->
-            AlertDialog(
-                onDismissRequest = { model.later(current.release) },
-                title = { Text(stringResource(R.string.update_available)) },
-                text = {
-                    Text(stringResource(R.string.update_version, current.release.versionName))
-                },
-                confirmButton = {
-                    TextButton(onClick = { model.download(current.release) }) {
-                        Text(stringResource(R.string.update_action))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { model.later(current.release) }) {
-                        Text(stringResource(R.string.update_later))
-                    }
-                },
-            )
+            if (current.automatic) {
+                AlertDialog(
+                    onDismissRequest = { model.later(current.release) },
+                    title = { Text(stringResource(R.string.update_available)) },
+                    text = {
+                        Text(stringResource(R.string.update_version, current.release.versionName))
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { model.download(current.release) }) {
+                            Text(stringResource(R.string.update_action))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { model.later(current.release) }) {
+                            Text(stringResource(R.string.update_later))
+                        }
+                    },
+                )
+            }
         is UpdateState.Downloading ->
             AlertDialog(
                 onDismissRequest = {},

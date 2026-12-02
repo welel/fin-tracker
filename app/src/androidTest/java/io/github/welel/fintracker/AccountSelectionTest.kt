@@ -1,5 +1,6 @@
 package io.github.welel.fintracker
 
+import android.content.pm.PackageManager
 import android.view.KeyEvent
 import android.view.WindowInsets
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -190,6 +191,14 @@ class AccountSelectionTest {
     private fun changeDefaultAccount(from: String, to: String) {
         description("Open menu").performClick()
         waitFor(compose.onNode(hasClickAction() and hasText("Settings"))).performClick()
+        val installed =
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.PackageInfoFlags.of(0),
+            )
+        waitFor(text("App version"))
+        text("${installed.versionName} (${installed.longVersionCode})").assertIsDisplayed()
+        text("Check for updates").assertDoesNotExist()
         waitFor(compose.onNode(hasClickAction() and hasText("Personalization"))).performClick()
         waitFor(compose.onNode(hasClickAction() and hasText("Add Transactions"))).performClick()
         waitFor(defaultAccountPreference(from)).performClick()

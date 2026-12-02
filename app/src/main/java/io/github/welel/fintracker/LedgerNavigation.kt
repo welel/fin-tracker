@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -85,6 +87,7 @@ import io.github.welel.fintracker.feature.categories.CategoryFormViewModel
 import io.github.welel.fintracker.feature.home.HomeRoute
 import io.github.welel.fintracker.feature.settings.AdditionalFieldsPreference
 import io.github.welel.fintracker.feature.settings.AdditionalFieldsViewModel
+import io.github.welel.fintracker.feature.settings.AppVersionPreference
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityPreference
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityViewModel
 import io.github.welel.fintracker.feature.settings.DefaultAccountPreference
@@ -103,6 +106,7 @@ import io.github.welel.fintracker.feature.transactions.TransactionViewModel
 import io.github.welel.fintracker.feature.transactions.transactionDetailsRoute
 import io.github.welel.fintracker.feature.transactions.transactionsDestination
 import io.github.welel.fintracker.feature.transactions.transactionsRoute
+import io.github.welel.fintracker.feature.update.UpdateViewModel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -145,6 +149,7 @@ internal fun LedgerNavigation(
     exchangeRates: StateFlow<ExchangeRateState>,
     onRefreshExchangeRates: () -> Unit,
     onTransactionHintShown: () -> Unit,
+    updates: UpdateViewModel,
 ) {
     val defaultAccountModel: DefaultAccountViewModel =
         viewModel(
@@ -513,8 +518,9 @@ internal fun LedgerNavigation(
                 }
             }
             composable(LedgerDestination.SETTINGS.name) {
+                val updateState by updates.state.collectAsStateWithLifecycle()
                 LedgerPage(LedgerDestination.SETTINGS, openMenu) { padding ->
-                    Column(Modifier.padding(padding)) {
+                    Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
                         SettingsLink(R.string.personalization_title) {
                             navController.navigate(PERSONALIZATION) { launchSingleTop = true }
                         }
@@ -523,6 +529,13 @@ internal fun LedgerNavigation(
                                 launchSingleTop = true
                             }
                         }
+                        AppVersionPreference(
+                            versionName = updates.installedPackage.versionName.orEmpty(),
+                            versionCode = updates.installedPackage.longVersionCode,
+                            state = updateState,
+                            onCheck = updates::checkManually.takeUnless { BuildConfig.DEBUG },
+                            onUpdate = updates::download,
+                        )
                     }
                 }
             }
