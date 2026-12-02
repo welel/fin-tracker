@@ -441,6 +441,10 @@ class HomeSummaryTest {
     private fun pressBack() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
 
     private fun waitForText(text: String) {
-        compose.waitUntil(10_000L) { compose.onNodeWithText(text).isDisplayed() }
+        val matching = compose.onAllNodes(hasText(text))
+        compose.waitUntil(10_000L) {
+            matching.fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() &&
+                compose.onNodeWithText(text).isDisplayed()
+        }
     }
 }
