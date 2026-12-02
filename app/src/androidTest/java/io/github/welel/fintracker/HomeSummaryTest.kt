@@ -32,14 +32,11 @@ import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
-import io.github.welel.fintracker.domain.MinorExpenseGrouping
 import io.github.welel.fintracker.domain.PeriodKind
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -219,7 +216,7 @@ class HomeSummaryTest {
 
     @Test
     fun minorExpensesOpenTheMatchingTransactionsAndRegroupAfterDeletion() =
-        withMainAccount(
+        withSeededMainAccount(
             seed = {
                 record("expense-leisure", EXPENSE, 65_000, week.start)
                 record("expense-health", EXPENSE, 25_000, week.start)
@@ -251,76 +248,76 @@ class HomeSummaryTest {
                     "Previous week groceries",
                 )
             }
-        ) { activity ->
-            waitForText("904 RUB")
-            compose.onNodeWithContentDescription("Select account").performClick()
-            compose.onNodeWithText("Main").performClick()
-            assertCategory("Groceries", "0%", "1 RUB")
-            compose.onNodeWithText("Miscellaneous").assertDoesNotExist()
+        ) {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitForText("904 RUB")
+                compose.onNodeWithContentDescription("Select account").performClick()
+                compose.onNodeWithText("Main").performClick()
+                assertCategory("Groceries", "0%", "1 RUB")
+                compose.onNodeWithText("Miscellaneous").assertDoesNotExist()
 
-            compose.onNodeWithContentDescription("Open menu").performClick()
-            compose.onNodeWithText("Settings").performClick()
-            waitForText("Personalization")
-            compose.onNodeWithText("Personalization").performClick()
-            openGroupingPreference("Disabled")
-            dialogText("Disabled").performClick()
-            dialogText("30%").performClick()
-            dialogText("Save").performClick()
-            waitForGroupingPreference("Enabled")
+                compose.onNodeWithContentDescription("Open menu").performClick()
+                compose.onNodeWithText("Settings").performClick()
+                waitForText("Personalization")
+                compose.onNodeWithText("Personalization").performClick()
+                openGroupingPreference("Disabled")
+                dialogText("Disabled").performClick()
+                dialogText("30%").performClick()
+                dialogText("Save").performClick()
+                waitForGroupingPreference("Enabled")
 
-            openGroupingPreference("Enabled")
-            dialogText("5%").performClick()
-            dialogText("Enabled").performClick()
-            dialogText("Cancel").performClick()
-            waitForGroupingPreference("Enabled")
-            openGroupingPreference("Enabled")
-            dialogText("30%").assertIsSelected()
-            dialogText("Cancel").performClick()
-            pressBack()
-            pressBack()
+                openGroupingPreference("Enabled")
+                dialogText("5%").performClick()
+                dialogText("Enabled").performClick()
+                dialogText("Cancel").performClick()
+                waitForGroupingPreference("Enabled")
+                openGroupingPreference("Enabled")
+                dialogText("30%").assertIsSelected()
+                dialogText("Cancel").performClick()
+            }
 
-            runBlocking {
-                TrackerDatabase.open(context).useDatabase { database ->
-                    assertEquals(
-                        MinorExpenseGrouping(enabled = true, threshold = 30),
-                        TrackerRepository(database).minorExpenseGrouping.first(),
-                    )
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitForText("904 RUB")
+                compose.onNodeWithContentDescription("Select account").performClick()
+                compose.onNodeWithText("Main").performClick()
+                waitForText("901 RUB")
+                assertCategory("Miscellaneous", "28%", "251 RUB")
+                compose.onNodeWithText("Health").assertDoesNotExist()
+                compose.onNodeWithText("Groceries").assertDoesNotExist()
+                compose.onNodeWithText("Income", ignoreCase = true).performScrollTo().performClick()
+                assertCategory("Interest", "28%", "250 RUB")
+                assertCategory("Gift", "0%", "1 RUB")
+                compose.onNodeWithText("Miscellaneous").assertDoesNotExist()
+                compose
+                    .onNodeWithText("Expenses", ignoreCase = true)
+                    .performScrollTo()
+                    .performClick()
+
+                compose.onNodeWithTag("category-ring").performScrollTo().performTouchInput {
+                    click(Offset(width * 0.05f, center.y))
                 }
-            }
-            activity.recreate()
-            waitForText("901 RUB")
-            assertCategory("Miscellaneous", "28%", "251 RUB")
-            compose.onNodeWithText("Health").assertDoesNotExist()
-            compose.onNodeWithText("Groceries").assertDoesNotExist()
-            compose.onNodeWithText("Income", ignoreCase = true).performScrollTo().performClick()
-            assertCategory("Interest", "28%", "250 RUB")
-            assertCategory("Gift", "0%", "1 RUB")
-            compose.onNodeWithText("Miscellaneous").assertDoesNotExist()
-            compose.onNodeWithText("Expenses", ignoreCase = true).performScrollTo().performClick()
+                assertGroupedHistory()
+                pressBack()
+                compose.onNodeWithText("Miscellaneous").performScrollTo().performClick()
+                assertGroupedHistory()
 
-            compose.onNodeWithTag("category-ring").performScrollTo().performTouchInput {
-                click(Offset(width * 0.05f, center.y))
+                compose
+                    .onNode(hasClickAction() and hasText("Groceries") and hasText("1 RUB"))
+                    .performClick()
+                waitForText("Transaction details")
+                compose.onNodeWithText("Delete").performScrollTo().performClick()
+                compose.onNodeWithText("Yes").performClick()
+                waitForText("Transactions")
+                pressBack()
+                compose.onNodeWithTag("category-ring").performScrollTo()
+                waitForText("900 RUB")
+                assertCategory("Health", "28%", "250 RUB")
+                compose.onNodeWithText("Miscellaneous").assertDoesNotExist()
+                compose.onNodeWithText(rangeLabel(week)).performScrollTo().assertIsDisplayed()
+                compose
+                    .onNode(hasContentDescription("Select account") and hasText("Main"))
+                    .assertIsDisplayed()
             }
-            assertGroupedHistory()
-            pressBack()
-            compose.onNodeWithText("Miscellaneous").performScrollTo().performClick()
-            assertGroupedHistory()
-
-            compose
-                .onNode(hasClickAction() and hasText("Groceries") and hasText("1 RUB"))
-                .performClick()
-            waitForText("Transaction details")
-            compose.onNodeWithText("Delete").performScrollTo().performClick()
-            compose.onNodeWithText("Yes").performClick()
-            waitForText("Transactions")
-            pressBack()
-            waitForText("900 RUB")
-            assertCategory("Health", "28%", "250 RUB")
-            compose.onNodeWithText("Miscellaneous").assertDoesNotExist()
-            compose.onNodeWithText(rangeLabel(week)).performScrollTo().assertIsDisplayed()
-            compose
-                .onNode(hasContentDescription("Select account") and hasText("Main"))
-                .assertIsDisplayed()
         }
 
     @Test
@@ -344,7 +341,15 @@ class HomeSummaryTest {
 
     private fun withMainAccount(
         seed: suspend TrackerRepository.(TrackerDatabase) -> Unit,
-        test: (ActivityScenario<MainActivity>) -> Unit,
+        test: () -> Unit,
+    ) =
+        withSeededMainAccount(seed) {
+            ActivityScenario.launch(MainActivity::class.java).use { test() }
+        }
+
+    private fun withSeededMainAccount(
+        seed: suspend TrackerRepository.(TrackerDatabase) -> Unit,
+        test: () -> Unit,
     ) {
         var testOwnsDatabase = false
         try {
@@ -359,7 +364,7 @@ class HomeSummaryTest {
                     repository.seed(it)
                 }
             }
-            ActivityScenario.launch(MainActivity::class.java).use(test)
+            test()
         } finally {
             if (testOwnsDatabase) context.deleteDatabase("fin-tracker.db")
         }
