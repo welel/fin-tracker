@@ -1,6 +1,7 @@
 package io.github.welel.fintracker.feature.home
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -20,12 +20,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -37,11 +41,12 @@ import io.github.welel.fintracker.domain.CategorySummary
 import io.github.welel.fintracker.domain.CategoryTotal
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.PeriodKind
+import io.github.welel.fintracker.feature.CategorySummaryRow
 import io.github.welel.fintracker.feature.accounts.LedgerAccountSelector
 import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
-import io.github.welel.fintracker.feature.categories.categoryIcon
 import io.github.welel.fintracker.feature.moneyLabel
 import java.math.BigInteger
+import kotlin.math.atan2
 
 @Composable
 internal fun HomeScreen(
@@ -108,7 +113,7 @@ internal fun HomeScreen(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     } else {
-                        SummaryRing(summary.totalMinor, items, currency)
+                        SummaryRing(summary.totalMinor, items, currency, onCategory)
                     }
                     if (summary != null && items.isEmpty()) {
                         val message =
@@ -230,20 +235,41 @@ private fun SummaryRing(
     total: BigInteger,
     items: List<Pair<CategoryEntity, CategoryTotal>>,
     currency: Currency,
+    onCategory: (String) -> Unit,
 ) {
-    val arcTotal = items.sumOf { (_, part) -> part.amountMinor }
+    val openCategory by rememberUpdatedState(onCategory)
+    val strokeWidth = 14.dp
     val track = MaterialTheme.colorScheme.secondaryContainer
     Box(modifier = Modifier.padding(top = 4.dp).size(144.dp), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = 14.dp.toPx()
+        Canvas(
+            modifier =
+                Modifier.fillMaxSize().testTag("category-ring").pointerInput(items) {
+                    detectTapGestures { position ->
+                        val delta = position - Offset(size.width / 2f, size.height / 2f)
+                        val radius = minOf(size.width, size.height) / 2f
+                        if (delta.getDistance() in (radius - strokeWidth.toPx())..radius) {
+                            // The first sector starts at the top and the ring advances clockwise.
+                            val angle =
+                                (Math.toDegrees(atan2(delta.y, delta.x).toDouble()) + 450) % 360
+                            var end = 0f
+                            val hit =
+                                items.firstOrNull { (_, part) ->
+                                    end += part.fraction * 360f
+                                    angle < end
+                                }
+                            hit?.let { (category, _) -> openCategory(category.id) }
+                        }
+                    }
+                }
+        ) {
+            val stroke = strokeWidth.toPx()
             val diameter = size.minDimension - stroke
             val arcSize = Size(diameter, diameter)
             val origin = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
             drawCircle(track, radius = diameter / 2, style = Stroke(stroke))
-            if (arcTotal.signum() == 0) return@Canvas
             var angle = -90f
             items.forEach { (category, part) ->
-                val sweep = (part.amountMinor.toDouble() / arcTotal.toDouble() * 360).toFloat()
+                val sweep = part.fraction * 360f
                 drawArc(
                     color = Color(category.colorArgb.toInt()),
                     startAngle = angle,
@@ -262,48 +288,6 @@ private fun SummaryRing(
                 modifier = Modifier.padding(horizontal = 20.dp),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CategorySummaryRow(
-    category: CategoryEntity,
-    total: CategoryTotal,
-    currency: Currency,
-    onClick: () -> Unit,
-) {
-    val color = Color(category.colorArgb.toInt())
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Surface(shape = CircleShape, color = color.copy(alpha = 0.16f), contentColor = color) {
-                Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(categoryIcon(category.iconKey)), contentDescription = null)
-                }
-            }
-            Text(
-                category.name,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                stringResource(R.string.category_share, total.percent),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                moneyLabel(total.amountMinor, currency),
-                style = MaterialTheme.typography.labelLarge,
             )
         }
     }

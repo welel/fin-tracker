@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -40,6 +41,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
+import io.github.welel.fintracker.data.CategoryEntity
+import io.github.welel.fintracker.data.EXPENSE
+import io.github.welel.fintracker.data.INCOME as INCOME_TYPE
+import io.github.welel.fintracker.domain.CategorySummary
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
@@ -47,17 +52,22 @@ import io.github.welel.fintracker.domain.Turnover
 import io.github.welel.fintracker.feature.home.PeriodNavigation
 import io.github.welel.fintracker.feature.home.displayLabel
 import io.github.welel.fintracker.feature.moneyLabel
+import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.MathContext
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal data class ChartPeriod(val range: DateRange, val turnover: Turnover)
+internal data class ChartPeriod(
+    val range: DateRange,
+    val turnover: Turnover? = null,
+    val categories: CategorySummary? = null,
+)
 
-internal enum class ChartTab(@get:StringRes val title: Int, val series: List<ChartSeries>) {
-    GENERAL(R.string.chart_general, ChartSeries.entries),
-    EXPENSES(R.string.expenses, listOf(ChartSeries.EXPENSES)),
-    INCOME(R.string.income, listOf(ChartSeries.INCOME)),
+internal enum class ChartTab(@get:StringRes val title: Int, val transactionType: String? = null) {
+    GENERAL(R.string.chart_general),
+    EXPENSES(R.string.expenses, EXPENSE),
+    INCOME(R.string.income, INCOME_TYPE),
 }
 
 internal enum class ChartSeries(
@@ -92,6 +102,7 @@ internal fun ChartsScreen(
     onPeriodSelected: (DateRange) -> Unit,
     onShiftPeriod: (Long) -> Unit,
     periods: List<ChartPeriod>?,
+    categories: Map<String, CategoryEntity>,
     currency: Currency,
     currentYear: Int,
     modifier: Modifier = Modifier,
@@ -122,72 +133,96 @@ internal fun ChartsScreen(
                     )
                 }
             }
-            if (scale == PeriodKind.MONTH) {
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .toggleable(
-                                calendarMonth,
-                                role = Role.Checkbox,
-                                onValueChange = onCalendarMonthChanged,
-                            )
-                            .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = calendarMonth, onCheckedChange = null)
-                    Text(stringResource(R.string.calendar_month))
-                }
+            if (scale == PeriodKind.MONTH && tab == ChartTab.GENERAL) {
+                CalendarMonthControl(calendarMonth, onCalendarMonthChanged)
             }
             if (periods == null) {
                 CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             } else {
-                ChartPlot(periods, selectedRange, scale, tab.series, currentYear, onPeriodSelected)
+                ChartPlot(
+                    periods,
+                    selectedRange,
+                    scale,
+                    tab,
+                    categories,
+                    currentYear,
+                    onPeriodSelected,
+                )
+                if (scale == PeriodKind.MONTH && tab != ChartTab.GENERAL) {
+                    CalendarMonthControl(calendarMonth, onCalendarMonthChanged)
+                }
                 PeriodNavigation(selectedRange.displayLabel(currentYear), onShiftPeriod)
                 val selected = periods.first { it.range == selectedRange }
-                tab.series.chunked(2).forEach { series ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        series.forEach { item ->
-                            Card(Modifier.weight(1f)) {
-                                Column(
-                                    Modifier.fillMaxWidth()
-                                        .semantics(mergeDescendants = true) {}
-                                        .padding(12.dp)
-                                ) {
-                                    Text(
-                                        stringResource(item.label),
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                    Text(moneyLabel(item.amount(selected.turnover), currency))
-                                }
-                            }
-                        }
-                    }
-                }
                 if (tab == ChartTab.GENERAL) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement =
-                            Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    GeneralChartSummary(checkNotNull(selected.turnover), currency)
+                } else {
+                    ChartCategories(
+                        tab,
+                        scale,
+                        selectedRange,
+                        selected.categories,
+                        categories,
+                        currency,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarMonthControl(
+    calendarMonth: Boolean,
+    onCalendarMonthChanged: (Boolean) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .toggleable(
+                    calendarMonth,
+                    role = Role.Checkbox,
+                    onValueChange = onCalendarMonthChanged,
+                )
+                .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = calendarMonth, onCheckedChange = null)
+        Text(stringResource(R.string.calendar_month))
+    }
+}
+
+@Composable
+private fun GeneralChartSummary(turnover: Turnover, currency: Currency) {
+    ChartSeries.entries.chunked(2).forEach { series ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            series.forEach { item ->
+                Card(Modifier.weight(1f)) {
+                    Column(
+                        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(12.dp)
                     ) {
-                        tab.series.forEach { item ->
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.size(8.dp).background(item.color(), CircleShape))
-                                Text(
-                                    stringResource(item.label),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                        }
+                        Text(
+                            stringResource(item.label),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Text(moneyLabel(item.amount(turnover), currency))
                     }
                 }
+            }
+        }
+    }
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ChartSeries.entries.forEach { item ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).background(item.color(), CircleShape))
+                Text(stringResource(item.label), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -198,14 +233,19 @@ private fun ChartPlot(
     periods: List<ChartPeriod>,
     selectedRange: DateRange,
     scale: PeriodKind,
-    series: List<ChartSeries>,
+    tab: ChartTab,
+    categories: Map<String, CategoryEntity>,
     currentYear: Int,
     onPeriodSelected: (DateRange) -> Unit,
 ) {
     val largest =
-        remember(periods, series) {
+        remember(periods) {
             periods
-                .maxOf { period -> series.maxOf { it.amount(period.turnover) ?: BigInteger.ZERO } }
+                .maxOf { period ->
+                    val turnover = period.turnover
+                    if (turnover == null) period.categories?.totalMinor ?: BigInteger.ZERO
+                    else ChartSeries.entries.maxOf { it.amount(turnover) ?: BigInteger.ZERO }
+                }
                 .max(BigInteger.ONE)
                 .toBigDecimal()
         }
@@ -233,18 +273,46 @@ private fun ChartPlot(
                         Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    series.forEach { item ->
-                        val fraction =
-                            item
-                                .amount(period.turnover)
-                                ?.toBigDecimal()
-                                ?.divide(largest, MathContext.DECIMAL32)
-                                ?.toFloat() ?: 0f
-                        Box(
-                            Modifier.weight(1f, fill = series.size > 1)
-                                .size(width = 20.dp, height = 144.dp * fraction)
-                                .background(item.color(), shape = MaterialTheme.shapes.extraSmall)
-                        )
+                    if (tab == ChartTab.GENERAL) {
+                        ChartSeries.entries.forEach { item ->
+                            val fraction =
+                                item.amount(checkNotNull(period.turnover)).fractionOf(largest)
+                            Box(
+                                Modifier.weight(1f)
+                                    .size(width = 20.dp, height = 144.dp * fraction)
+                                    .background(
+                                        item.color(),
+                                        shape = MaterialTheme.shapes.extraSmall,
+                                    )
+                            )
+                        }
+                    } else {
+                        val height = 144.dp * period.categories?.totalMinor.fractionOf(largest)
+                        Column(
+                            Modifier.width(20.dp)
+                                .height(height)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                        ) {
+                            period.categories
+                                ?.categories
+                                .orEmpty()
+                                .asReversed()
+                                .filter { it.fraction > 0f }
+                                .forEach { part ->
+                                    Box(
+                                        Modifier.fillMaxWidth()
+                                            .weight(part.fraction)
+                                            .background(
+                                                Color(
+                                                    categories
+                                                        .getValue(part.categoryId)
+                                                        .colorArgb
+                                                        .toInt()
+                                                )
+                                            )
+                                    )
+                                }
+                        }
                     }
                 }
                 HorizontalDivider()
@@ -268,6 +336,9 @@ private fun ChartPlot(
         }
     }
 }
+
+private fun BigInteger?.fractionOf(largest: BigDecimal): Float =
+    this?.toBigDecimal()?.divide(largest, MathContext.DECIMAL32)?.toFloat() ?: 0f
 
 @Composable
 private fun ChartSeries.color(): Color =

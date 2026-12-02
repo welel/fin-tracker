@@ -125,6 +125,9 @@
     <string name="chart_profit">Profit</string>
     <string name="chart_loss">Loss</string>
     <string name="chart_report_currency">Report currency (%1$s)</string>
+    <string name="chart_without_tags">Without tags</string>
+    <string name="category_details_expanded">Expanded</string>
+    <string name="category_details_collapsed">Collapsed</string>
     <string name="previous_period">Previous period</string>
     <string name="next_period">Next period</string>
     <string name="period_dialog_title">Select Period</string>

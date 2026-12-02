@@ -20,6 +20,18 @@ internal data class ExchangeRates(val rub: String, val eur: String, val usdt: St
             Currency.USDT -> usdtRate
         }
 
+    // Scale each USD value by the same product of rates to compare and sum without rounding.
+    private val proportionalFactors =
+        Currency.entries.associateWith { source ->
+            Currency.entries
+                .filter { it != source }
+                .fold(BigDecimal.ONE) { factor, currency -> factor * this[currency] }
+        }
+
+    fun proportionalWeight(money: Money): BigDecimal =
+        BigDecimal.valueOf(money.amountMinor, money.currency.minorDigits) *
+            proportionalFactors.getValue(money.currency)
+
     fun convertMinor(amount: BigInteger, from: Currency, to: Currency): BigInteger =
         BigDecimal(amount, from.minorDigits)
             .multiply(this[to])
