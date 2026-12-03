@@ -257,6 +257,7 @@ class AccountDeletionRepositoryTest {
     @Test
     fun failedClosingTransferLeavesBalancesDefaultAndExistingJournalIntact() = runBlocking {
         withLedger { database, repository ->
+            repository.setDefaultDisplayAccount(MAIN_ACCOUNT_ID)
             val preview =
                 checkNotNull(
                     repository.previewAccountDeletion(MAIN_ACCOUNT_ID, keepHistory = false)
@@ -281,12 +282,17 @@ class AccountDeletionRepositoryTest {
                 repository.accounts.first().associate { it.id to it.balanceMinor },
             )
             assertEquals(MAIN_ACCOUNT_ID, repository.getSetup()?.defaultAccountId)
+            assertEquals(
+                MAIN_ACCOUNT_ID,
+                repository.displayPreferences.first().defaultDisplayAccountId,
+            )
             assertOriginalHistory(repository)
             assertEquals(originalTransfer, repository.transfers.first().single().transfer)
 
             sqlite.execSQL("DROP TRIGGER block_closing_transfer")
             assertTrue(repository.deleteAccount(preview, recipientId = B_ID))
             assertRemainingBalance(repository, 6_000L)
+            assertNull(repository.displayPreferences.first().defaultDisplayAccountId)
         }
     }
 

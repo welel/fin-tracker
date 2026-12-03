@@ -105,6 +105,7 @@ internal class TrackerRepository(
     val transactions = dao.observeTransactions()
     val periodPreferences = dao.observePeriodPreferences().distinctUntilChanged()
     val minorExpenseGrouping = dao.observeMinorExpenseGrouping().distinctUntilChanged()
+    val displayPreferences = dao.observeDisplayPreferences().distinctUntilChanged()
     val homeLedger = dao.observeHomeLedger()
     val balanceHistory = dao.observeBalanceHistory()
     val transfers = dao.observeTransfers()
@@ -258,6 +259,17 @@ internal class TrackerRepository(
         }
     }
 
+    suspend fun setDefaultDisplayAccount(id: String?) {
+        database.withTransaction {
+            require(id == null || dao.getAccount(id)?.let { !it.archived && !it.deleted } == true)
+            dao.setDefaultDisplayAccount(id)
+        }
+    }
+
+    suspend fun setFocusOnIncome(enabled: Boolean) = dao.setFocusOnIncome(enabled)
+
+    suspend fun setCompactTransactions(enabled: Boolean) = dao.setCompactTransactions(enabled)
+
     suspend fun setAccountArchived(id: String, archived: Boolean): Boolean =
         database.withTransaction {
             val account = checkNotNull(dao.getAccount(id))
@@ -266,6 +278,7 @@ internal class TrackerRepository(
             if (archived) {
                 if (dao.countActiveAccounts() <= 1) return@withTransaction false
                 if (dao.getSetup()?.defaultAccountId == id) dao.setDefaultAccount(null)
+                dao.clearDefaultDisplayAccount(id)
             }
             dao.setAccountArchived(id, archived)
             true
@@ -349,6 +362,7 @@ internal class TrackerRepository(
                 dao.deleteAccountAdjustments(account.id)
             }
             if (dao.getSetup()?.defaultAccountId == account.id) dao.setDefaultAccount(null)
+            dao.clearDefaultDisplayAccount(account.id)
             for (change in preview.balanceChanges) {
                 if (change.account.id != recipientId) {
                     dao.updateBalance(change.account.id, change.balanceMinor.longValueExact())

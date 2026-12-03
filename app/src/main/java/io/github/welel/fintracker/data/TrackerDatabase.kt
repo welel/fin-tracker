@@ -52,6 +52,15 @@ internal data class SetupEntity(
     @ColumnInfo(defaultValue = "0") val groupMinorExpenses: Boolean = false,
     @ColumnInfo(defaultValue = "5") val minorExpenseThreshold: Int = 5,
     @ColumnInfo(defaultValue = "'DEFAULT'") val appTheme: AppTheme = AppTheme.DEFAULT,
+    val defaultDisplayAccountId: String? = null,
+    @ColumnInfo(defaultValue = "0") val focusOnIncome: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val compactTransactions: Boolean = false,
+)
+
+internal data class DisplayPreferences(
+    val defaultDisplayAccountId: String?,
+    val focusOnIncome: Boolean,
+    val compactTransactions: Boolean,
 )
 
 internal data class AdditionalFields(val showTags: Boolean, val showComment: Boolean)
@@ -246,6 +255,25 @@ internal data class HomeLedger(
 @Dao
 internal interface TrackerDao {
     @Query("SELECT * FROM setup WHERE id = 1") suspend fun getSetup(): SetupEntity?
+
+    @Query(
+        "SELECT defaultDisplayAccountId, focusOnIncome, compactTransactions FROM setup WHERE id = 1"
+    )
+    fun observeDisplayPreferences(): Flow<DisplayPreferences>
+
+    @Query("UPDATE setup SET defaultDisplayAccountId = :id WHERE id = 1")
+    suspend fun setDefaultDisplayAccount(id: String?)
+
+    @Query(
+        "UPDATE setup SET defaultDisplayAccountId = NULL WHERE id = 1 AND defaultDisplayAccountId = :id"
+    )
+    suspend fun clearDefaultDisplayAccount(id: String)
+
+    @Query("UPDATE setup SET focusOnIncome = :enabled WHERE id = 1")
+    suspend fun setFocusOnIncome(enabled: Boolean)
+
+    @Query("UPDATE setup SET compactTransactions = :enabled WHERE id = 1")
+    suspend fun setCompactTransactions(enabled: Boolean)
 
     @Query("SELECT appTheme FROM setup WHERE id = 1") fun observeAppTheme(): Flow<AppTheme?>
 
@@ -546,7 +574,7 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 18,
+    version = 19,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -578,8 +606,22 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_15_16,
                     MIGRATION_16_17,
                     MIGRATION_17_18,
+                    MIGRATION_18_19,
                 )
                 .build()
+
+        internal val MIGRATION_18_19 =
+            object : Migration(18, 19) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE setup ADD COLUMN defaultDisplayAccountId TEXT")
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN focusOnIncome INTEGER NOT NULL DEFAULT 0"
+                    )
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN compactTransactions INTEGER NOT NULL DEFAULT 0"
+                    )
+                }
+            }
 
         internal val MIGRATION_17_18 =
             object : Migration(17, 18) {

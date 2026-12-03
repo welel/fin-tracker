@@ -89,6 +89,7 @@ internal fun TransactionsScreen(
     onToggleSearch: () -> Unit,
     onFilters: (() -> Unit)?,
     transactions: List<TaggedTransaction>?,
+    compact: Boolean,
     sort: TransactionSort,
     canSortByAmount: Boolean,
     onSortSelected: (TransactionSort) -> Unit,
@@ -179,6 +180,7 @@ internal fun TransactionsScreen(
                     rowAccount.name,
                     category,
                     Currency.valueOf(rowAccount.currencyCode),
+                    compact,
                 ) {
                     onDetails(transaction.id)
                 }
@@ -268,7 +270,11 @@ internal fun TransactionsScreen(
                             Text(
                                 bookingDateLabel(day),
                                 modifier =
-                                    Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp)
+                                    Modifier.padding(
+                                            start = 8.dp,
+                                            top = if (compact) 10.dp else 16.dp,
+                                            bottom = if (compact) 4.dp else 6.dp,
+                                        )
                                         .semantics { heading() },
                                 style = MaterialTheme.typography.titleSmall,
                             )
@@ -341,17 +347,19 @@ private fun TransactionRow(
     accountName: String,
     category: CategoryEntity,
     currency: Currency,
+    compact: Boolean,
     onClick: () -> Unit,
 ) {
     val transaction = entry.transaction
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = if (compact) 2.dp else 4.dp),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier =
+                Modifier.padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -363,14 +371,16 @@ private fun TransactionRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                if (entry.tags.isNotEmpty()) TransactionTagLabels(entry.tags)
-                if (transaction.comment.isNotBlank()) {
-                    Text(
-                        transaction.comment,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                if (!compact) {
+                    if (entry.tags.isNotEmpty()) TransactionTagLabels(entry.tags)
+                    if (transaction.comment.isNotBlank()) {
+                        Text(
+                            transaction.comment,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             }
             Column(horizontalAlignment = Alignment.End) {

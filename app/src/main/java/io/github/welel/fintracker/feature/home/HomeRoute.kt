@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.StateFlow
 internal fun HomeRoute(
     repository: TrackerRepository,
     periodPreferences: PeriodPreferences,
+    initialAccountId: String?,
+    focusOnIncome: Boolean,
     minorExpenseGrouping: MinorExpenseGrouping,
     exchangeRates: StateFlow<ExchangeRateState>,
     onRefreshExchangeRates: () -> Unit,
@@ -64,9 +66,21 @@ internal fun HomeRoute(
     }
 
     val accounts = remember(home) { home.map { it.account }.filterNot { it.deleted } }
-    var accountId by rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedAccount = accounts.firstOrNull { it.id == accountId }
-    LaunchedEffect(accountId, selectedAccount) { if (selectedAccount == null) accountId = null }
+    var accountId by rememberSaveable { mutableStateOf(initialAccountId) }
+    var selectedFromArchive by rememberSaveable { mutableStateOf(false) }
+    val requestedAccountId = accountId
+    val selectedAccount =
+        accounts.firstOrNull {
+            it.id == requestedAccountId && (!it.archived || selectedFromArchive)
+        }
+    LaunchedEffect(requestedAccountId, selectedAccount?.archived) {
+        if (selectedAccount == null && accountId == requestedAccountId) {
+            accountId = null
+            selectedFromArchive = false
+        } else if (selectedAccount?.archived == false) {
+            selectedFromArchive = false
+        }
+    }
     val defaultAccountId = home.firstOrNull()?.defaultAccountId
     val initialFormAccount =
         if (selectedAccount?.archived == true) null
@@ -91,9 +105,8 @@ internal fun HomeRoute(
     val today = currentDate(clock, zone)
     val locale = LocalConfiguration.current.locales[0]
     val ratesTimestamp = snapshot?.takeIf { nativeBalance == null }?.let { rateTimestamp(it, zone) }
-    var selectedKind by rememberSaveable { mutableStateOf<PeriodKind?>(null) }
-    val kind = selectedKind ?: periodPreferences.defaultPeriod
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var kind by rememberSaveable { mutableStateOf(periodPreferences.defaultPeriod) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(if (focusOnIncome) 1 else 0) }
     var anchorDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
     var customEndDay by rememberSaveable { mutableLongStateOf(anchorDay) }
     var showCustomPeriod by rememberSaveable { mutableStateOf(false) }
@@ -136,7 +149,10 @@ internal fun HomeRoute(
         ratesTimestamp = ratesTimestamp,
         ratesStale = rateState.isStale,
         currency = displayCurrency,
-        onAccountSelected = { accountId = it },
+        onAccountSelected = { id ->
+            selectedFromArchive = accounts.any { it.id == id && it.archived }
+            accountId = id
+        },
         onEditBalance = onEditBalance,
         summary = summary,
         categories = categoriesById,
@@ -147,8 +163,7 @@ internal fun HomeRoute(
         onMenu = onMenu,
         onTabSelected = { selectedTab = it },
         onPeriodSelected = { selection ->
-            if (selection == PeriodKind.CUSTOM) showCustomPeriod = true
-            else selectedKind = selection
+            if (selection == PeriodKind.CUSTOM) showCustomPeriod = true else kind = selection
         },
         onShiftPeriod = { direction ->
             val adjacent = kind.adjacent(range, direction, locale, periodPreferences)
@@ -167,7 +182,7 @@ internal fun HomeRoute(
             onApply = {
                 anchorDay = it.start.toEpochDay()
                 customEndDay = it.endInclusive.toEpochDay()
-                selectedKind = PeriodKind.CUSTOM
+                kind = PeriodKind.CUSTOM
                 showCustomPeriod = false
             },
         )
