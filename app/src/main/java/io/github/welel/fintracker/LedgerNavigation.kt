@@ -3,6 +3,7 @@ package io.github.welel.fintracker
 import android.net.Uri
 import android.view.WindowInsets as AndroidWindowInsets
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -105,6 +107,7 @@ import io.github.welel.fintracker.feature.settings.DefaultAccountViewModel
 import io.github.welel.fintracker.feature.settings.ExclusionScopePreference
 import io.github.welel.fintracker.feature.settings.ExclusionScopeViewModel
 import io.github.welel.fintracker.feature.settings.FirstDayOfWeekSetting
+import io.github.welel.fintracker.feature.settings.LauncherIcons
 import io.github.welel.fintracker.feature.settings.MinorExpenseGroupingPreference
 import io.github.welel.fintracker.feature.settings.MinorExpenseGroupingViewModel
 import io.github.welel.fintracker.feature.settings.MoneyDisplayPreferences
@@ -172,7 +175,20 @@ internal fun LedgerNavigation(
 ) {
     val currentTheme = rememberUpdatedState(theme)
     val appearanceModel: AppearanceViewModel =
-        viewModel(factory = viewModelFactory { initializer { AppearanceViewModel(repository) } })
+        viewModel(
+            factory =
+                viewModelFactory {
+                    initializer {
+                        val application = checkNotNull(this[APPLICATION_KEY])
+                        AppearanceViewModel(repository, LauncherIcons(application))
+                    }
+                }
+        )
+    val activity = LocalActivity.current
+    LaunchedEffect(appearanceModel, activity) {
+        appearanceModel.icon.first { it.appMustClose }
+        activity?.finishAndRemoveTask()
+    }
     val defaultAccountModel: DefaultAccountViewModel =
         viewModel(
             factory = viewModelFactory { initializer { DefaultAccountViewModel(repository) } }

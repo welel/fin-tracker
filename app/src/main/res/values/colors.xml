@@ -1,4 +1,7 @@
 <resources>
     <color name="screen_background">#F5F8F5</color>
     <color name="icon_background">#164D3B</color>
+    <color name="growth_icon_background">#392451</color>
+    <color name="savings_icon_background">#193D68</color>
+    <color name="ledger_icon_background">#843F30</color>
 </resources>

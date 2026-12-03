@@ -47,7 +47,7 @@ private const val WELCOME_DESTINATION = "welcome"
 private const val CURRENCY_DESTINATION = "currency"
 private const val BALANCE_DESTINATION = "balance"
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -89,6 +89,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+// Alternate launcher aliases need a target that stays enabled when MainActivity is disabled.
+class AlternateIconActivity : MainActivity()
 
 @Composable
 private fun TrackerApp(
