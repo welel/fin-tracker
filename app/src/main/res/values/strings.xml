@@ -97,6 +97,12 @@
     <string name="appearance_theme_dark">Dark theme</string>
     <string name="appearance_app_icon">App icon</string>
     <string name="appearance_default_icon">Default</string>
+    <string name="appearance_growth_icon">Growth</string>
+    <string name="appearance_savings_icon">Savings</string>
+    <string name="appearance_ledger_icon">Ledger</string>
+    <string name="appearance_confirm_icon">The app will close to update its icon. Open it again from your launcher.</string>
+    <string name="appearance_change_icon">Change icon</string>
+    <string name="appearance_icon_save_failed">Could not change the app icon. Try again.</string>
     <string name="appearance_save_failed">Could not save the theme. Try again.</string>
     <string name="personalization_title">Personalization</string>
     <string name="default_account_title">Default account</string>

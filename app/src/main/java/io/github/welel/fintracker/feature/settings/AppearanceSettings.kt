@@ -30,16 +30,58 @@ import androidx.lifecycle.viewModelScope
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.domain.AppTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-internal class AppearanceViewModel(private val repository: TrackerRepository) : ViewModel() {
+internal data class LauncherIconPreference(
+    val selected: LauncherIcon,
+    val saveState: PreferenceSaveState = PreferenceSaveState.IDLE,
+    val appMustClose: Boolean = false,
+)
+
+internal class AppearanceViewModel(
+    private val repository: TrackerRepository,
+    private val icons: LauncherIcons,
+) : ViewModel() {
     private val mutableSaveState = MutableStateFlow(PreferenceSaveState.IDLE)
     val saveState = mutableSaveState.asStateFlow()
+    private val mutableIcon = MutableStateFlow(LauncherIconPreference(icons.selected()))
+    val icon = mutableIcon.asStateFlow()
+
+    fun selectIcon(icon: LauncherIcon) {
+        val previous = mutableIcon.value
+        if (
+            previous.selected == icon ||
+                previous.saveState == PreferenceSaveState.SAVING ||
+                previous.appMustClose ||
+                mutableSaveState.value == PreferenceSaveState.SAVING
+        )
+            return
+        mutableIcon.value = previous.copy(saveState = PreferenceSaveState.SAVING)
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { icons.select(icon) }
+                mutableIcon.value = LauncherIconPreference(icon, appMustClose = true)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: RuntimeException) {
+                Log.e("AppearanceViewModel", "Could not change app icon", error)
+                mutableIcon.value = previous.copy(saveState = PreferenceSaveState.FAILED)
+            }
+        }
+    }
 
     fun selectTheme(theme: AppTheme) {
-        if (mutableSaveState.value == PreferenceSaveState.SAVING) return
+        if (
+            mutableSaveState.value == PreferenceSaveState.SAVING ||
+                mutableIcon.value.saveState == PreferenceSaveState.SAVING ||
+                mutableIcon.value.appMustClose
+        )
+            return
         mutableSaveState.value = PreferenceSaveState.SAVING
         viewModelScope.launch {
             try {
@@ -56,7 +98,12 @@ internal class AppearanceViewModel(private val repository: TrackerRepository) : 
 @Composable
 internal fun AppearanceSettings(theme: AppTheme, model: AppearanceViewModel, onBack: () -> Unit) {
     val saveState by model.saveState.collectAsStateWithLifecycle()
+    val icon by model.icon.collectAsStateWithLifecycle()
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val canChangeAppearance =
+        saveState != PreferenceSaveState.SAVING &&
+            icon.saveState != PreferenceSaveState.SAVING &&
+            !icon.appMustClose
     SettingsScreen(R.string.appearance_title, onBack) {
         ListItem(
             headlineContent = { Text(stringResource(R.string.appearance_language)) },
@@ -66,10 +113,7 @@ internal fun AppearanceSettings(theme: AppTheme, model: AppearanceViewModel, onB
             ListItem(
                 headlineContent = { Text(stringResource(R.string.appearance_theme)) },
                 supportingContent = { Text(stringResource(theme.label)) },
-                modifier =
-                    Modifier.clickable(enabled = saveState != PreferenceSaveState.SAVING) {
-                        expanded = true
-                    },
+                modifier = Modifier.clickable(enabled = canChangeAppearance) { expanded = true },
             )
             DropdownMenu(
                 expanded = expanded,
@@ -94,9 +138,10 @@ internal fun AppearanceSettings(theme: AppTheme, model: AppearanceViewModel, onB
                 }
             }
         }
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.appearance_app_icon)) },
-            supportingContent = { Text(stringResource(R.string.appearance_default_icon)) },
+        AppIconSetting(
+            preference = icon,
+            enabled = canChangeAppearance,
+            onConfirm = model::selectIcon,
         )
         if (saveState == PreferenceSaveState.FAILED) {
             Text(
