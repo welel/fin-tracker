@@ -59,6 +59,7 @@ import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.feature.LocalMoneyDisplay
 import io.github.welel.fintracker.feature.moneyLabel
+import io.github.welel.fintracker.feature.trackerTopAppBarColors
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -103,6 +104,7 @@ internal fun AccountsRoute(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = trackerTopAppBarColors(),
                 title = {
                     Text(
                         stringResource(

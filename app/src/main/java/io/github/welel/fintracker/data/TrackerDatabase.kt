@@ -21,6 +21,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.welel.fintracker.data.rates.ExchangeRateDao
 import io.github.welel.fintracker.data.rates.ExchangeRateEntity
+import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.DecimalSeparator
 import io.github.welel.fintracker.domain.MinorExpenseGrouping
 import io.github.welel.fintracker.domain.Money
@@ -50,6 +51,7 @@ internal data class SetupEntity(
     val firstDayOfWeek: DayOfWeek? = null,
     @ColumnInfo(defaultValue = "0") val groupMinorExpenses: Boolean = false,
     @ColumnInfo(defaultValue = "5") val minorExpenseThreshold: Int = 5,
+    @ColumnInfo(defaultValue = "'DEFAULT'") val appTheme: AppTheme = AppTheme.DEFAULT,
 )
 
 internal data class AdditionalFields(val showTags: Boolean, val showComment: Boolean)
@@ -244,6 +246,11 @@ internal data class HomeLedger(
 @Dao
 internal interface TrackerDao {
     @Query("SELECT * FROM setup WHERE id = 1") suspend fun getSetup(): SetupEntity?
+
+    @Query("SELECT appTheme FROM setup WHERE id = 1") fun observeAppTheme(): Flow<AppTheme?>
+
+    @Query("UPDATE setup SET appTheme = :theme WHERE id = 1")
+    suspend fun setAppTheme(theme: AppTheme)
 
     @Query("SELECT defaultPeriod, customMonthStartDay, firstDayOfWeek FROM setup WHERE id = 1")
     fun observePeriodPreferences(): Flow<PeriodPreferences?>
@@ -539,7 +546,7 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 17,
+    version = 18,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -570,8 +577,18 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_14_15,
                     MIGRATION_15_16,
                     MIGRATION_16_17,
+                    MIGRATION_17_18,
                 )
                 .build()
+
+        internal val MIGRATION_17_18 =
+            object : Migration(17, 18) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE setup ADD COLUMN appTheme TEXT NOT NULL DEFAULT 'DEFAULT'"
+                    )
+                }
+            }
 
         internal val MIGRATION_16_17 =
             object : Migration(16, 17) {

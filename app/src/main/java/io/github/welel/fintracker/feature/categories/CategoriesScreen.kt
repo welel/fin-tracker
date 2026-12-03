@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.CategoryEntity
+import io.github.welel.fintracker.feature.contrastingContentColor
 
 @Composable
 internal fun TransactionTypeTabs(selectedIndex: Int, onSelect: (Int) -> Unit) {
@@ -113,8 +115,10 @@ internal fun CategoryItem(
     ) {
         Surface(
             color = if (selected) color else color.copy(alpha = 0.16f),
-            contentColor = if (selected) Color(0xFF17211B) else color,
-            shape = CircleShape,
+            contentColor =
+                if (selected) color.contrastingContentColor()
+                else MaterialTheme.colorScheme.onSurface,
+            shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
         ) {
             Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
                 Icon(painterResource(icon), contentDescription = null)

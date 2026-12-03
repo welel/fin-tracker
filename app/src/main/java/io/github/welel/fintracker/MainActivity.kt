@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,16 +17,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,7 +32,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.MoneyDisplay
+import io.github.welel.fintracker.feature.DarkTrackerColors
+import io.github.welel.fintracker.feature.LightTrackerColors
 import io.github.welel.fintracker.feature.LocalMoneyDisplay
 import io.github.welel.fintracker.feature.setup.BalanceScreen
 import io.github.welel.fintracker.feature.setup.CurrencyScreen
@@ -48,39 +50,39 @@ private const val BALANCE_DESTINATION = "balance"
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle =
-                SystemBarStyle.light(
-                    android.graphics.Color.TRANSPARENT,
-                    android.graphics.Color.TRANSPARENT,
-                ),
-            navigationBarStyle =
-                SystemBarStyle.light(
-                    android.graphics.Color.TRANSPARENT,
-                    android.graphics.Color.TRANSPARENT,
-                ),
-        )
         setContent {
-            val colorScheme =
-                lightColorScheme(
-                    primary = Color(0xFF164D3B),
-                    onPrimary = Color.White,
-                    secondaryContainer = Color(0xFFDCEEE4),
-                    onSecondaryContainer = Color(0xFF163C2E),
-                    background = colorResource(R.color.screen_background),
-                    onBackground = Color(0xFF202923),
-                    surface = colorResource(R.color.screen_background),
-                    onSurface = Color(0xFF202923),
-                    surfaceContainerLow = Color(0xFFFFFFFF),
-                    surfaceContainer = Color(0xFFEAF2EC),
-                )
+            val model: TrackerViewModel = viewModel()
+            val launchState by model.launchState.collectAsStateWithLifecycle()
+            val setup = (launchState as? LaunchState.Ready)?.setup
+            val theme =
+                if (setup == null) AppTheme.DEFAULT
+                else {
+                    val preference = remember(model) { model.repository.observeAppTheme() }
+                    val selected by
+                        preference.collectAsStateWithLifecycle(initialValue = setup.appTheme)
+                    selected ?: setup.appTheme
+                }
+            val dark =
+                when (theme) {
+                    AppTheme.DEFAULT -> isSystemInDarkTheme()
+                    AppTheme.LIGHT -> false
+                    AppTheme.DARK -> true
+                }
+            SideEffect {
+                val transparent = android.graphics.Color.TRANSPARENT
+                val style =
+                    if (dark) SystemBarStyle.dark(transparent)
+                    else SystemBarStyle.light(transparent, transparent)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            val colorScheme = if (dark) DarkTrackerColors else LightTrackerColors
             MaterialTheme(colorScheme = colorScheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     val updates: UpdateViewModel = viewModel()
-                    TrackerApp(updates)
+                    TrackerApp(updates, model, launchState, theme)
                     if (!BuildConfig.DEBUG) UpdatePrompt(updates)
                 }
             }
@@ -89,8 +91,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun TrackerApp(updates: UpdateViewModel, model: TrackerViewModel = viewModel()) {
-    val launchState by model.launchState.collectAsStateWithLifecycle()
+private fun TrackerApp(
+    updates: UpdateViewModel,
+    model: TrackerViewModel,
+    launchState: LaunchState,
+    theme: AppTheme,
+) {
     when (val state = launchState) {
         LaunchState.Loading -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -124,6 +130,7 @@ private fun TrackerApp(updates: UpdateViewModel, model: TrackerViewModel = viewM
                     model::refreshExchangeRates,
                     model::markTransactionHintShown,
                     updates,
+                    theme,
                 )
             }
         }

@@ -57,6 +57,7 @@ import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
 import io.github.welel.fintracker.feature.categories.categoryIcon
 import io.github.welel.fintracker.feature.home.PeriodControls
 import io.github.welel.fintracker.feature.moneyLabel
+import io.github.welel.fintracker.feature.trackerTopAppBarColors
 import java.math.BigInteger
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -113,6 +114,7 @@ internal fun TransactionsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = trackerTopAppBarColors(),
                 expandedHeight = 96.dp,
                 title = {
                     Column {
@@ -406,6 +408,7 @@ internal fun TransactionDetailsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = trackerTopAppBarColors(),
                 title = {
                     Text(
                         stringResource(R.string.transaction_details_title),

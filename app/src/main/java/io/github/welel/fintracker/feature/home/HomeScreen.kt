@@ -167,6 +167,8 @@ internal fun HomeScreen(
                     }
                     FloatingActionButton(
                         onClick = onAddTransaction,
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         modifier =
                             Modifier.align(Alignment.End).padding(end = 12.dp, bottom = 12.dp),
                     ) {
@@ -210,7 +212,7 @@ private fun HomeBalance(
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
@@ -230,7 +232,7 @@ private fun HomeBalance(
                     selectedAccount,
                     accounts,
                     onAccountSelected,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
