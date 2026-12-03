@@ -1,6 +1,7 @@
 package io.github.welel.fintracker.data
 
 import androidx.room.withTransaction
+import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.DecimalSeparator
@@ -183,6 +184,10 @@ internal class TrackerRepository(
     fun observeTransfer(id: String) = dao.observeTransfer(id)
 
     suspend fun getTransfer(id: String) = dao.getTransfer(id)
+
+    fun observeAppTheme() = dao.observeAppTheme()
+
+    suspend fun setAppTheme(theme: AppTheme) = dao.setAppTheme(theme)
 
     fun observeMoneyDisplay() = dao.observeMoneyDisplay()
 

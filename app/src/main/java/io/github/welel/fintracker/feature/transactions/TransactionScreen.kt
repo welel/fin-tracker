@@ -59,6 +59,8 @@ import io.github.welel.fintracker.feature.AmountField
 import io.github.welel.fintracker.feature.accounts.AccountMenuItems
 import io.github.welel.fintracker.feature.categories.CategoryItem
 import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
+import io.github.welel.fintracker.feature.trackerActionButtonColors
+import io.github.welel.fintracker.feature.trackerTopAppBarColors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -117,6 +119,7 @@ internal fun TransactionScreen(
         modifier = Modifier.fillMaxSize().imePadding(),
         topBar = {
             TopAppBar(
+                colors = trackerTopAppBarColors(),
                 title = { Text(stringResource(mode.title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack, enabled = active) {
@@ -138,7 +141,12 @@ internal fun TransactionScreen(
                     if (state.error == TransactionError.SAVE_FAILED) {
                         TransactionErrorText(R.string.transaction_save_failed)
                     }
-                    Button(onClick = onSave, enabled = active, modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = onSave,
+                        enabled = active,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = trackerActionButtonColors(),
+                    ) {
                         Text(stringResource(if (state.isSaving) R.string.saving else mode.submit))
                     }
                 }
@@ -294,7 +302,12 @@ internal fun TransactionScreen(
         AlertDialog(
             onDismissRequest = onKeepEditing,
             title = { Text(stringResource(R.string.transaction_changed)) },
-            text = { Text(stringResource(R.string.transaction_exit_prompt)) },
+            text = {
+                Text(
+                    stringResource(R.string.transaction_exit_prompt),
+                    Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
             dismissButton = {
                 TextButton(onClick = onKeepEditing) { Text(stringResource(R.string.no)) }
             },

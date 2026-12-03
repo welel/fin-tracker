@@ -3,12 +3,15 @@ package io.github.welel.fintracker
 import android.net.Uri
 import android.view.WindowInsets as AndroidWindowInsets
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -33,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -68,6 +72,7 @@ import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransferHistoryEntry
 import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
+import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.feature.accounts.AccountDeletionDialog
 import io.github.welel.fintracker.feature.accounts.AccountDeletionViewModel
@@ -91,6 +96,8 @@ import io.github.welel.fintracker.feature.home.HomeRoute
 import io.github.welel.fintracker.feature.settings.AdditionalFieldsPreference
 import io.github.welel.fintracker.feature.settings.AdditionalFieldsViewModel
 import io.github.welel.fintracker.feature.settings.AppVersionPreference
+import io.github.welel.fintracker.feature.settings.AppearanceSettings
+import io.github.welel.fintracker.feature.settings.AppearanceViewModel
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityPreference
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityViewModel
 import io.github.welel.fintracker.feature.settings.DefaultAccountPreference
@@ -106,6 +113,7 @@ import io.github.welel.fintracker.feature.settings.PeriodSettingsViewModel
 import io.github.welel.fintracker.feature.settings.PersonalizationPeriodSettings
 import io.github.welel.fintracker.feature.settings.SettingsLink
 import io.github.welel.fintracker.feature.settings.SettingsScreen
+import io.github.welel.fintracker.feature.trackerTopAppBarColors
 import io.github.welel.fintracker.feature.transactions.TransactionAmountSide
 import io.github.welel.fintracker.feature.transactions.TransactionFormMode
 import io.github.welel.fintracker.feature.transactions.TransactionScreen
@@ -128,6 +136,7 @@ private enum class LedgerDestination(val title: Int, val icon: Int) {
 }
 
 private const val PERSONALIZATION = "personalization"
+private const val APPEARANCE = "appearance"
 private const val ADVANCED_CUSTOMIZATION = "advanced-customization"
 private const val TRANSFER_FORM = "transfer-form"
 private const val TRANSFER_ID = "transferId"
@@ -159,7 +168,11 @@ internal fun LedgerNavigation(
     onRefreshExchangeRates: () -> Unit,
     onTransactionHintShown: () -> Unit,
     updates: UpdateViewModel,
+    theme: AppTheme,
 ) {
+    val currentTheme = rememberUpdatedState(theme)
+    val appearanceModel: AppearanceViewModel =
+        viewModel(factory = viewModelFactory { initializer { AppearanceViewModel(repository) } })
     val defaultAccountModel: DefaultAccountViewModel =
         viewModel(
             factory = viewModelFactory { initializer { DefaultAccountViewModel(repository) } }
@@ -566,24 +579,45 @@ internal fun LedgerNavigation(
             composable(LedgerDestination.SETTINGS.name) {
                 val updateState by updates.state.collectAsStateWithLifecycle()
                 LedgerPage(LedgerDestination.SETTINGS, openMenu) { padding ->
-                    Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
-                        SettingsLink(R.string.personalization_title) {
-                            navController.navigate(PERSONALIZATION) { launchSingleTop = true }
-                        }
-                        SettingsLink(R.string.advanced_customization_title) {
-                            navController.navigate(ADVANCED_CUSTOMIZATION) {
-                                launchSingleTop = true
+                    BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+                        Column(
+                            modifier =
+                                Modifier.verticalScroll(rememberScrollState())
+                                    .heightIn(min = maxHeight),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column {
+                                SettingsLink(R.string.personalization_title) {
+                                    navController.navigate(PERSONALIZATION) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                                SettingsLink(R.string.appearance_title) {
+                                    navController.navigate(APPEARANCE) { launchSingleTop = true }
+                                }
+                                SettingsLink(R.string.advanced_customization_title) {
+                                    navController.navigate(ADVANCED_CUSTOMIZATION) {
+                                        launchSingleTop = true
+                                    }
+                                }
                             }
+                            AppVersionPreference(
+                                versionName = updates.installedPackage.versionName.orEmpty(),
+                                versionCode = updates.installedPackage.longVersionCode,
+                                state = updateState,
+                                onCheck = updates::checkManually.takeUnless { BuildConfig.DEBUG },
+                                onUpdate = updates::download,
+                            )
                         }
-                        AppVersionPreference(
-                            versionName = updates.installedPackage.versionName.orEmpty(),
-                            versionCode = updates.installedPackage.longVersionCode,
-                            state = updateState,
-                            onCheck = updates::checkManually.takeUnless { BuildConfig.DEBUG },
-                            onUpdate = updates::download,
-                        )
                     }
                 }
+            }
+            composable(APPEARANCE) {
+                AppearanceSettings(
+                    theme = currentTheme.value,
+                    model = appearanceModel,
+                    onBack = { navController.popBackStack() },
+                )
             }
             composable(ADVANCED_CUSTOMIZATION) {
                 val moneyDisplayModel: MoneyDisplayViewModel =
@@ -941,6 +975,7 @@ private fun LedgerPage(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = trackerTopAppBarColors(),
                 title = {
                     Text(
                         text = stringResource(destination.title),

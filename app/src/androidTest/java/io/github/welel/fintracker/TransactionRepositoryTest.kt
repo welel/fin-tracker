@@ -18,6 +18,7 @@ import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.data.TransferEntity
+import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.MinorExpenseGrouping
 import io.github.welel.fintracker.domain.MoneyDisplay
@@ -293,6 +294,7 @@ class TransactionRepositoryTest {
                 assertEquals("RUB", setup.currencyCode)
                 assertFalse(setup.transactionHintSeen)
                 assertFalse(setup.hasRecordedTransactions)
+                assertEquals(AppTheme.DEFAULT, setup.appTheme)
                 val account = repository.accounts.first().single()
                 assertEquals("Main", account.name)
                 assertEquals(1_000L, account.openingBalanceMinor)
@@ -300,10 +302,12 @@ class TransactionRepositoryTest {
                 assertEquals("expense-health", repository.categories.first().single().id)
                 assertTrue(repository.transactions.first().isEmpty())
                 repository.addExpense()
+                repository.setAppTheme(AppTheme.DARK)
             }
             openMigratedDatabase(name).useDatabase {
                 val repository = TrackerRepository(it, clock)
                 assertTrue(checkNotNull(repository.getSetup()).hasRecordedTransactions)
+                assertEquals(AppTheme.DARK, repository.observeAppTheme().first())
                 assertEquals(1_025L, repository.transactions.first().single().amountMinor)
                 assertEquals(-25L, repository.accounts.first().single().balanceMinor)
             }
@@ -905,6 +909,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_14_15,
                 TrackerDatabase.MIGRATION_15_16,
                 TrackerDatabase.MIGRATION_16_17,
+                TrackerDatabase.MIGRATION_17_18,
             )
             .build()
 

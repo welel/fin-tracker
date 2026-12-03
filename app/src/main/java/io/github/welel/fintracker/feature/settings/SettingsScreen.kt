@@ -43,6 +43,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.update.UpdateRelease
+import io.github.welel.fintracker.feature.trackerTopAppBarColors
 import io.github.welel.fintracker.feature.update.UpdateState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -209,6 +210,7 @@ internal fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = trackerTopAppBarColors(),
                 title = { Text(stringResource(title), Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
