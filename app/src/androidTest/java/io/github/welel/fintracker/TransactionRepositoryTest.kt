@@ -295,6 +295,9 @@ class TransactionRepositoryTest {
                 assertFalse(setup.transactionHintSeen)
                 assertFalse(setup.hasRecordedTransactions)
                 assertEquals(AppTheme.DEFAULT, setup.appTheme)
+                assertNull(setup.defaultDisplayAccountId)
+                assertFalse(setup.focusOnIncome)
+                assertFalse(setup.compactTransactions)
                 val account = repository.accounts.first().single()
                 assertEquals("Main", account.name)
                 assertEquals(1_000L, account.openingBalanceMinor)
@@ -910,6 +913,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_15_16,
                 TrackerDatabase.MIGRATION_16_17,
                 TrackerDatabase.MIGRATION_17_18,
+                TrackerDatabase.MIGRATION_18_19,
             )
             .build()
 

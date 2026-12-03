@@ -66,6 +66,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.CategoryEntity
+import io.github.welel.fintracker.data.DisplayPreferences
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.SetupEntity
@@ -97,6 +98,7 @@ import io.github.welel.fintracker.feature.charts.ChartsRoute
 import io.github.welel.fintracker.feature.home.HomeRoute
 import io.github.welel.fintracker.feature.settings.AdditionalFieldsPreference
 import io.github.welel.fintracker.feature.settings.AdditionalFieldsViewModel
+import io.github.welel.fintracker.feature.settings.AdvancedDisplayPreferences
 import io.github.welel.fintracker.feature.settings.AppVersionPreference
 import io.github.welel.fintracker.feature.settings.AppearanceSettings
 import io.github.welel.fintracker.feature.settings.AppearanceViewModel
@@ -104,6 +106,8 @@ import io.github.welel.fintracker.feature.settings.BalanceVisibilityPreference
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityViewModel
 import io.github.welel.fintracker.feature.settings.DefaultAccountPreference
 import io.github.welel.fintracker.feature.settings.DefaultAccountViewModel
+import io.github.welel.fintracker.feature.settings.DefaultDisplayAccountPreference
+import io.github.welel.fintracker.feature.settings.DisplayPreferencesViewModel
 import io.github.welel.fintracker.feature.settings.ExclusionScopePreference
 import io.github.welel.fintracker.feature.settings.ExclusionScopeViewModel
 import io.github.welel.fintracker.feature.settings.FirstDayOfWeekSetting
@@ -205,6 +209,15 @@ internal fun LedgerNavigation(
         repository.periodPreferences.collectAsStateWithLifecycle(initialValue = null)
     val minorExpenseGrouping by
         repository.minorExpenseGrouping.collectAsStateWithLifecycle(initialValue = null)
+    val displayPreferences =
+        repository.displayPreferences.collectAsStateWithLifecycle(
+            initialValue =
+                DisplayPreferences(
+                    setup.defaultDisplayAccountId,
+                    setup.focusOnIncome,
+                    setup.compactTransactions,
+                )
+        )
     val currency = Currency.valueOf(setup.currencyCode)
     val navController = rememberNavController()
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -267,6 +280,8 @@ internal fun LedgerNavigation(
                     repository = repository,
                     periodPreferences = preferences,
                     minorExpenseGrouping = grouping,
+                    initialAccountId = setup.defaultDisplayAccountId,
+                    focusOnIncome = setup.focusOnIncome,
                     exchangeRates = exchangeRates,
                     onRefreshExchangeRates = onRefreshExchangeRates,
                     onMenu = openMenu,
@@ -291,6 +306,7 @@ internal fun LedgerNavigation(
             transactionsDestination(
                 repository = repository,
                 periodPreferences = periodPreferences,
+                displayPreferences = displayPreferences,
                 currency = currency,
                 exchangeRates = exchangeRates,
                 onRefreshExchangeRates = onRefreshExchangeRates,
@@ -636,6 +652,13 @@ internal fun LedgerNavigation(
                 )
             }
             composable(ADVANCED_CUSTOMIZATION) {
+                val displayModel: DisplayPreferencesViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory {
+                                initializer { DisplayPreferencesViewModel(repository) }
+                            }
+                    )
                 val moneyDisplayModel: MoneyDisplayViewModel =
                     viewModel(
                         factory =
@@ -648,9 +671,17 @@ internal fun LedgerNavigation(
                     periodPreferences.value?.let { FirstDayOfWeekSetting(it, periodSettingsModel) }
                     MoneyDisplayPreferences(moneyDisplayModel)
                     BalanceVisibilityPreference(balanceVisibilityModel)
+                    AdvancedDisplayPreferences(displayPreferences.value, displayModel)
                 }
             }
             composable(PERSONALIZATION) {
+                val displayModel: DisplayPreferencesViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory {
+                                initializer { DisplayPreferencesViewModel(repository) }
+                            }
+                    )
                 val groupingModel: MinorExpenseGroupingViewModel =
                     viewModel(
                         factory =
@@ -677,6 +708,7 @@ internal fun LedgerNavigation(
                     SettingsLink(R.string.transaction_title) {
                         navController.navigate(ADD_TRANSACTION_SETTINGS) { launchSingleTop = true }
                     }
+                    DefaultDisplayAccountPreference(displayPreferences.value, displayModel)
                     periodPreferences.value?.let {
                         PersonalizationPeriodSettings(it, periodSettingsModel)
                     }

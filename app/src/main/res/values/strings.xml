@@ -105,6 +105,10 @@
     <string name="appearance_icon_save_failed">Could not change the app icon. Try again.</string>
     <string name="appearance_save_failed">Could not save the theme. Try again.</string>
     <string name="personalization_title">Personalization</string>
+    <string name="display_by_default">Display by default</string>
+    <string name="focus_on_income">Focus on Income</string>
+    <string name="compact_transactions">Compact transaction list</string>
+    <string name="display_preference_save_failed">Couldn’t save the display setting. Try again.</string>
     <string name="default_account_title">Default account</string>
     <string name="default_account_save_failed">Couldn’t save the default account. Try again.</string>
     <string name="open_menu">Open menu</string>

@@ -27,6 +27,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import io.github.welel.fintracker.R
+import io.github.welel.fintracker.data.DisplayPreferences
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TrackerRepository
@@ -76,6 +77,7 @@ internal fun transactionDetailsRoute(id: String): String = "$DETAILS/${Uri.encod
 internal fun NavGraphBuilder.transactionsDestination(
     repository: TrackerRepository,
     periodPreferences: State<PeriodPreferences?>,
+    displayPreferences: State<DisplayPreferences>,
     currency: Currency,
     exchangeRates: StateFlow<ExchangeRateState>,
     onRefreshExchangeRates: () -> Unit,
@@ -111,6 +113,7 @@ internal fun NavGraphBuilder.transactionsDestination(
         TransactionsRoute(
             repository = repository,
             periodPreferences = preferences,
+            compact = displayPreferences.value.compactTransactions,
             currency = currency,
             exchangeRates = exchangeRates,
             onRefreshExchangeRates = onRefreshExchangeRates,
@@ -170,6 +173,7 @@ internal fun NavGraphBuilder.transactionsDestination(
 private fun TransactionsRoute(
     repository: TrackerRepository,
     periodPreferences: PeriodPreferences,
+    compact: Boolean,
     currency: Currency,
     exchangeRates: StateFlow<ExchangeRateState>,
     onRefreshExchangeRates: () -> Unit,
@@ -356,6 +360,7 @@ private fun TransactionsRoute(
             if (checkingScope || categories == null || tags == null) null
             else ({ showFilters = true }),
         transactions = sortedTransactions,
+        compact = compact,
         sort = effectiveSort,
         canSortByAmount = canSortByAmount,
         onSortSelected = {

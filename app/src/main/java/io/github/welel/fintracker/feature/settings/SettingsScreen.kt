@@ -41,6 +41,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import io.github.welel.fintracker.R
+import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.update.UpdateRelease
 import io.github.welel.fintracker.feature.trackerTopAppBarColors
@@ -282,44 +283,66 @@ internal fun AppVersionPreference(
 
 @Composable
 internal fun DefaultAccountPreference(model: DefaultAccountViewModel) {
-    val allAccounts by model.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
-    val accounts = allAccounts.filterNot { it.archived }
+    val accounts by model.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
     val defaultId by model.defaultId.collectAsStateWithLifecycle(initialValue = null)
     val saveState by model.saveState.collectAsStateWithLifecycle()
-    val unselected = stringResource(R.string.transaction_account_unselected)
+    AccountPreference(
+        title = R.string.default_account_title,
+        emptyChoice = R.string.transaction_account_unselected,
+        saveError = R.string.default_account_save_failed,
+        accounts = accounts,
+        selectedId = defaultId,
+        saveState = saveState,
+        onSelect = model::select,
+    )
+}
+
+@Composable
+internal fun AccountPreference(
+    @StringRes title: Int,
+    @StringRes emptyChoice: Int,
+    @StringRes saveError: Int,
+    accounts: List<AccountEntity>,
+    selectedId: String?,
+    saveState: PreferenceSaveState,
+    onSelect: (String?) -> Unit,
+) {
+    val activeAccounts = accounts.filterNot { it.archived || it.deleted }
+    val unselected = stringResource(emptyChoice)
     var expanded by remember { mutableStateOf(false) }
-    val onSelect: (String?) -> Unit = { id ->
+    val select: (String?) -> Unit = { id ->
         expanded = false
-        model.select(id)
+        onSelect(id)
     }
 
     Column {
         Box(Modifier.fillMaxWidth()) {
             ListItem(
-                headlineContent = { Text(stringResource(R.string.default_account_title)) },
+                headlineContent = { Text(stringResource(title)) },
                 supportingContent = {
-                    Text(accounts.firstOrNull { it.id == defaultId }?.name ?: unselected)
+                    Text(activeAccounts.firstOrNull { it.id == selectedId }?.name ?: unselected)
                 },
                 modifier =
                     Modifier.clickable(
-                        enabled = accounts.isNotEmpty() && saveState != PreferenceSaveState.SAVING
+                        enabled =
+                            activeAccounts.isNotEmpty() && saveState != PreferenceSaveState.SAVING
                     ) {
                         expanded = true
                     },
             )
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                DropdownMenuItem(text = { Text(unselected) }, onClick = { onSelect(null) })
-                accounts.forEach { account ->
+                DropdownMenuItem(text = { Text(unselected) }, onClick = { select(null) })
+                activeAccounts.forEach { account ->
                     DropdownMenuItem(
                         text = { Text(account.name) },
-                        onClick = { onSelect(account.id) },
+                        onClick = { select(account.id) },
                     )
                 }
             }
         }
         if (saveState == PreferenceSaveState.FAILED) {
             Text(
-                stringResource(R.string.default_account_save_failed),
+                stringResource(saveError),
                 modifier = Modifier.padding(horizontal = 16.dp),
                 color = MaterialTheme.colorScheme.error,
             )
