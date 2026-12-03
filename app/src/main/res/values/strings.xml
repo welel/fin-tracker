@@ -112,6 +112,10 @@
     <string name="default_account_title">Default account</string>
     <string name="default_account_save_failed">Couldn’t save the default account. Try again.</string>
     <string name="open_menu">Open menu</string>
+    <string name="share_app">Share with friends</string>
+    <string name="share_app_message">Try Fin Tracker: %1$s</string>
+    <string name="share_app_unavailable">Sharing is unavailable on this device.</string>
+    <string name="app_share_url" translatable="false">https://github.com/welel/fin-tracker/releases/latest</string>
     <string name="total">Total</string>
     <string name="expenses">Expenses</string>
     <string name="income">Income</string>
