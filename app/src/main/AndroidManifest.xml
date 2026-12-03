@@ -24,12 +24,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".AlternateIconActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
         <activity-alias
             android:name=".GrowthLauncher"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_growth"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".AlternateIconActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -40,7 +44,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_savings"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".AlternateIconActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -51,7 +55,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_ledger"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".AlternateIconActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -23,6 +23,7 @@ import io.github.welel.fintracker.feature.settings.LauncherIcon
 import io.github.welel.fintracker.feature.settings.LauncherIcons
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,6 +107,14 @@ class LauncherIconTest {
             listOf(component),
             activities.map { ComponentName(it.activityInfo.packageName, it.activityInfo.name) },
         )
+        activities.single().activityInfo.targetActivity?.let { target ->
+            val info =
+                context.packageManager.getActivityInfo(
+                    ComponentName(context.packageName, target),
+                    PackageManager.ComponentInfoFlags.of(0L),
+                )
+            assertTrue(info.enabled)
+        }
         return component
     }
 
