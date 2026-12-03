@@ -6,6 +6,7 @@ import android.content.Intent
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
@@ -25,6 +26,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.feature.settings.ExtraSettings
+import io.github.welel.fintracker.feature.settings.ExtraSettingsLink
+import io.github.welel.fintracker.feature.settings.SettingsScreen
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -54,7 +58,9 @@ class LedgerDrawerTest {
                 val openMenu = compose.onNode(hasContentDescription("Open menu"))
                 compose.waitUntil(10_000) { openMenu.isDisplayed() }
                 openMenu.performClick()
-                assertDrawerOrder(destinations + "Share with friends")
+                assertOrder(destinations + "Share with friends")
+                listOf("Rate the app", "Contact the support team", "Regular Payments", "Reminders")
+                    .forEach { compose.onNodeWithText(it).assertDoesNotExist() }
                 for (destination in destinations.drop(1)) {
                     if (destination != "Accounts") openMenu.performClick()
                     compose.onNode(hasClickAction() and hasText(destination)).performClick()
@@ -62,6 +68,7 @@ class LedgerDrawerTest {
                     compose.waitUntil(10_000) { heading.isDisplayed() }
                 }
 
+                compose.onNodeWithText("Extra").assertDoesNotExist()
                 val appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
                 compose.onNodeWithText(appVersion).performScrollTo().assertIsDisplayed()
                 openMenu.performClick()
@@ -80,41 +87,50 @@ class LedgerDrawerTest {
     }
 
     @Test
-    fun shareRequiresUrlAndSendsTextThroughChooserEvenIfNoActivityCanOpenIt() {
-        val url = mutableStateOf("")
+    fun externalDrawerRowsRequireTheirOwnRequisitesAndSendExpectedIntents() {
+        val shareUrl = mutableStateOf("")
+        val rateUrl = mutableStateOf("")
+        val supportEmail = mutableStateOf("")
         val link = "https://example.test/fin-tracker"
-        var attemptedIntent: Intent? = null
+        val store = "https://example.test/store/fin-tracker"
+        val email = "support+fin-tracker@example.test"
+        val attemptedIntents = mutableListOf<Intent>()
+        var externalClicks = 0
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                val receiver =
-                    object : ContextWrapper(activity) {
-                        override fun startActivity(intent: Intent) {
-                            attemptedIntent = intent
-                            throw ActivityNotFoundException()
-                        }
-                    }
-                activity.setContent {
-                    CompositionLocalProvider(LocalContext provides receiver) {
-                        MaterialTheme {
-                            LedgerDrawerContent(
-                                current = "HOME",
-                                onNavigate = {},
-                                onShare = {},
-                                shareUrl = url.value,
-                            )
-                        }
-                    }
-                }
+            scenario.showWithUnavailableExternalHandler(attemptedIntents) {
+                LedgerDrawerContent(
+                    current = "HOME",
+                    onNavigate = {},
+                    onExternalAction = { externalClicks++ },
+                    shareUrl = shareUrl.value,
+                    rateUrl = rateUrl.value,
+                    supportEmail = supportEmail.value,
+                )
             }
-            compose.waitForIdle()
-            assertDrawerOrder(destinations)
-            compose.onNodeWithText("Share with friends").assertDoesNotExist()
+            assertOrder(destinations)
+            listOf("Share with friends", "Rate the app", "Contact the support team").forEach {
+                compose.onNodeWithText(it).assertDoesNotExist()
+            }
 
-            compose.runOnIdle { url.value = link }
-            assertDrawerOrder(destinations + "Share with friends")
-            compose.onNodeWithText("Share with friends").performClick().assertIsDisplayed()
+            compose.runOnIdle { rateUrl.value = store }
+            assertOrder(destinations + "Rate the app")
+            compose.onNodeWithText("Share with friends").assertDoesNotExist()
+            compose.onNodeWithText("Contact the support team").assertDoesNotExist()
+
             compose.runOnIdle {
-                val chooser = checkNotNull(attemptedIntent)
+                shareUrl.value = link
+                supportEmail.value = email
+            }
+            val externalRows =
+                listOf("Share with friends", "Rate the app", "Contact the support team")
+            assertOrder(destinations + externalRows)
+            externalRows.forEach { label ->
+                compose.onNodeWithText(label).performScrollTo().performClick().assertIsDisplayed()
+            }
+            compose.runOnIdle {
+                assertEquals(3, externalClicks)
+                assertEquals(3, attemptedIntents.size)
+                val (chooser, rate, contact) = attemptedIntents
                 assertEquals(Intent.ACTION_CHOOSER, chooser.action)
                 val send =
                     checkNotNull(
@@ -123,11 +139,76 @@ class LedgerDrawerTest {
                 assertEquals(Intent.ACTION_SEND, send.action)
                 assertEquals("text/plain", send.type)
                 assertEquals("Try Fin Tracker: $link", send.getStringExtra(Intent.EXTRA_TEXT))
+                assertEquals(Intent.ACTION_VIEW, rate.action)
+                assertEquals(store, rate.dataString)
+                assertEquals(Intent.ACTION_SENDTO, contact.action)
+                assertEquals("mailto", contact.data?.scheme)
+                assertEquals(email, contact.data?.schemeSpecificPart)
             }
         }
     }
 
-    private fun assertDrawerOrder(labels: List<String>) {
+    @Test
+    fun privacyPolicyRequiresUrlAndUnavailableHandlerKeepsExtraOpen() {
+        val privacyPolicyUrl = mutableStateOf("")
+        val extraOpen = mutableStateOf(false)
+        val policy = "https://example.test/fin-tracker/privacy"
+        val attemptedIntents = mutableListOf<Intent>()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.showWithUnavailableExternalHandler(attemptedIntents) {
+                if (extraOpen.value) {
+                    ExtraSettings(
+                        onBack = { extraOpen.value = false },
+                        privacyPolicyUrl = privacyPolicyUrl.value,
+                    )
+                } else {
+                    SettingsScreen(R.string.settings_title, onBack = {}) {
+                        ExtraSettingsLink(
+                            onClick = { extraOpen.value = true },
+                            privacyPolicyUrl = privacyPolicyUrl.value,
+                        )
+                    }
+                }
+            }
+            compose.onNodeWithText("Extra").assertDoesNotExist()
+            compose.runOnIdle { privacyPolicyUrl.value = policy }
+            compose.onNode(hasClickAction() and hasText("Extra")).performClick()
+            val heading = compose.onNode(isHeading() and hasText("Extra"))
+            heading.assertIsDisplayed()
+            compose.onNodeWithText("Privacy policy").performClick().assertIsDisplayed()
+            compose.runOnIdle {
+                val view = attemptedIntents.single()
+                assertEquals(Intent.ACTION_VIEW, view.action)
+                assertEquals(policy, view.dataString)
+            }
+            heading.assertIsDisplayed()
+            compose.onNode(hasContentDescription("Back")).performClick()
+            compose.onNode(isHeading() and hasText("Settings")).assertIsDisplayed()
+        }
+    }
+
+    private fun ActivityScenario<MainActivity>.showWithUnavailableExternalHandler(
+        attemptedIntents: MutableList<Intent>,
+        content: @Composable () -> Unit,
+    ) {
+        onActivity { activity ->
+            val receiver =
+                object : ContextWrapper(activity) {
+                    override fun startActivity(intent: Intent) {
+                        attemptedIntents += intent
+                        throw ActivityNotFoundException()
+                    }
+                }
+            activity.setContent {
+                CompositionLocalProvider(LocalContext provides receiver) {
+                    MaterialTheme(content = content)
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun assertOrder(labels: List<String>) {
         val rows =
             labels.map { label ->
                 compose.onNode(hasClickAction() and hasText(label)).fetchSemanticsNode()
@@ -137,8 +218,6 @@ class LedgerDrawerTest {
                 first.positionInRoot.y < second.positionInRoot.y
             }
         )
-        listOf("Rate the app", "Contact the support team", "Regular Payments", "Reminders")
-            .forEach { compose.onNodeWithText(it).assertDoesNotExist() }
     }
 
     private fun pressBack() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)

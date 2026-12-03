@@ -1,5 +1,7 @@
 package io.github.welel.fintracker.feature.settings
 
+import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -29,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -46,6 +49,7 @@ import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.update.UpdateRelease
 import io.github.welel.fintracker.feature.trackerTopAppBarColors
 import io.github.welel.fintracker.feature.update.UpdateState
+import io.github.welel.fintracker.launchExternalActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -232,6 +236,33 @@ internal fun SettingsLink(@StringRes title: Int, onClick: () -> Unit) {
         trailingContent = { Icon(painterResource(R.drawable.symbol_forward), null) },
         modifier = Modifier.clickable(onClick = onClick),
     )
+}
+
+@Composable
+internal fun ExtraSettingsLink(
+    privacyPolicyUrl: String = stringResource(R.string.app_privacy_policy_url),
+    onClick: () -> Unit,
+) {
+    if (privacyPolicyUrl.isNotBlank()) {
+        SettingsLink(R.string.extra_settings_title, onClick)
+    }
+}
+
+@Composable
+internal fun ExtraSettings(
+    privacyPolicyUrl: String = stringResource(R.string.app_privacy_policy_url),
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    SettingsScreen(R.string.extra_settings_title, onBack) {
+        if (privacyPolicyUrl.isNotBlank()) {
+            SettingsLink(R.string.privacy_policy) {
+                context.launchExternalActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(privacyPolicyUrl.trim()))
+                )
+            }
+        }
+    }
 }
 
 @Composable
