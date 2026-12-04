@@ -69,6 +69,10 @@ class LedgerDrawerTest {
                 }
 
                 compose.onNodeWithText("Extra").assertDoesNotExist()
+                compose.onNodeWithText("Data").performScrollTo().performClick()
+                compose.onNode(isHeading() and hasText("Data")).assertIsDisplayed()
+                compose.onNodeWithText("Import").assertIsDisplayed()
+                pressBack()
                 val appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
                 compose.onNodeWithText(appVersion).performScrollTo().assertIsDisplayed()
                 openMenu.performClick()
