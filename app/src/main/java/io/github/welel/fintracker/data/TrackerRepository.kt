@@ -1,6 +1,7 @@
 package io.github.welel.fintracker.data
 
 import androidx.room.withTransaction
+import io.github.welel.fintracker.data.imports.ImportedLedger
 import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
@@ -100,16 +101,49 @@ internal class TrackerRepository(
 ) {
     private val dao = database.trackerDao()
 
+    fun observeSetup() = dao.observeSetup().distinctUntilChanged()
+
+    suspend fun replaceLedger(ledger: ImportedLedger) {
+        database.withTransaction {
+            val setup = checkNotNull(dao.getSetup())
+            val activeAccountIds =
+                ledger.accounts.filterNot { it.deleted || it.archived }.map { it.id }.toSet()
+            dao.deleteAllTransactions()
+            dao.deleteAllTransfers()
+            dao.deleteAllBalanceAdjustments()
+            dao.deleteAllTags()
+            dao.deleteAllCategories()
+            dao.deleteAllAccounts()
+            dao.insertAccounts(ledger.accounts)
+            dao.insertCategories(ledger.categories)
+            dao.insertTransactions(ledger.transactions)
+            dao.insertTransfers(ledger.transfers)
+            dao.insertTags(ledger.tags)
+            dao.insertTransactionTags(ledger.transactionTags)
+            dao.updateSetup(
+                setup.copy(
+                    currencyCode = ledger.baseCurrency.name,
+                    hasRecordedTransactions = ledger.transactions.isNotEmpty(),
+                    defaultAccountId = setup.defaultAccountId?.takeIf { it in activeAccountIds },
+                    defaultDisplayAccountId =
+                        setup.defaultDisplayAccountId?.takeIf { it in activeAccountIds },
+                )
+            )
+        }
+    }
+
     val accounts = dao.observeAccounts()
     val deletedAccounts = dao.observeDeletedAccounts()
     val categories = dao.observeCategories()
     val tags = dao.observeTags()
     val additionalFields = dao.observeAdditionalFields()
     val additionalBalanceCurrencies =
-        dao.observeAdditionalBalanceCurrencies().map { stored ->
-            val codes = stored.split(',')
-            Currency.entries.filter { it.name in codes }
-        }
+        observeSetup()
+            .map { setup ->
+                val codes = setup?.additionalBalanceCurrencies.orEmpty().split(',')
+                Currency.entries.filter { it.name in codes && it.name != setup?.currencyCode }
+            }
+            .distinctUntilChanged()
     val transactions = dao.observeTransactions()
     val periodPreferences = dao.observePeriodPreferences().distinctUntilChanged()
     val minorExpenseGrouping = dao.observeMinorExpenseGrouping().distinctUntilChanged()
@@ -782,7 +816,7 @@ private fun validateOperation(operation: Money?, accountCurrency: Currency) {
     )
 }
 
-private fun balanceEffect(type: String, amountMinor: Long): Long =
+internal fun balanceEffect(type: String, amountMinor: Long): Long =
     if (type == EXPENSE) -amountMinor else amountMinor
 
 private data class StarterCategory(val key: String, val name: String, val colorArgb: Long)

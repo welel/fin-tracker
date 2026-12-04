@@ -210,6 +210,7 @@ internal fun BalanceVisibilityPreference(model: BalanceVisibilityViewModel) {
 internal fun SettingsScreen(
     @StringRes title: Int,
     onBack: () -> Unit,
+    backEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     Scaffold(
@@ -218,7 +219,7 @@ internal fun SettingsScreen(
                 colors = trackerTopAppBarColors(),
                 title = { Text(stringResource(title), Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, enabled = backEnabled) {
                         Icon(painterResource(R.drawable.symbol_back), stringResource(R.string.back))
                     }
                 },

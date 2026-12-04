@@ -257,6 +257,30 @@ internal data class HomeLedger(
 internal interface TrackerDao {
     @Query("SELECT * FROM setup WHERE id = 1") suspend fun getSetup(): SetupEntity?
 
+    @Query("SELECT * FROM setup WHERE id = 1") fun observeSetup(): Flow<SetupEntity?>
+
+    @Update suspend fun updateSetup(setup: SetupEntity)
+
+    @Query("DELETE FROM transactions") suspend fun deleteAllTransactions()
+
+    @Query("DELETE FROM transfers") suspend fun deleteAllTransfers()
+
+    @Query("DELETE FROM balance_adjustments") suspend fun deleteAllBalanceAdjustments()
+
+    @Query("DELETE FROM tags") suspend fun deleteAllTags()
+
+    @Query("DELETE FROM categories") suspend fun deleteAllCategories()
+
+    @Query("DELETE FROM accounts") suspend fun deleteAllAccounts()
+
+    @Insert suspend fun insertAccounts(accounts: List<AccountEntity>)
+
+    @Insert suspend fun insertTransactions(transactions: List<TransactionEntity>)
+
+    @Insert suspend fun insertTransfers(transfers: List<TransferEntity>)
+
+    @Insert suspend fun insertTags(tags: List<TagEntity>)
+
     @Query(
         "SELECT defaultDisplayAccountId, focusOnIncome, compactTransactions FROM setup WHERE id = 1"
     )
@@ -352,9 +376,6 @@ internal interface TrackerDao {
 
     @Query("UPDATE setup SET excludeFromAllStatistics = :exclude WHERE id = 1")
     suspend fun setExcludeFromAllStatistics(exclude: Boolean)
-
-    @Query("SELECT additionalBalanceCurrencies FROM setup WHERE id = 1")
-    fun observeAdditionalBalanceCurrencies(): Flow<String>
 
     @Query("UPDATE setup SET additionalBalanceCurrencies = :codes WHERE id = 1")
     suspend fun setAdditionalBalanceCurrencies(codes: String)

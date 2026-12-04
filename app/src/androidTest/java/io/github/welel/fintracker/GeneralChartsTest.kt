@@ -9,16 +9,19 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.welel.fintracker.data.AccountDetails
+import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransferEntity
+import io.github.welel.fintracker.data.imports.ImportedLedger
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
@@ -130,6 +133,39 @@ class GeneralChartsTest {
             assertCard("Profit", "200 RUB")
         }
     }
+
+    @Test
+    fun defaultReportCurrencyFollowsImportedBaseAndExplicitReportCurrencyStaysSelected() {
+        seedLedger()
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var repository: TrackerRepository
+            scenario.onActivity {
+                repository = ViewModelProvider(it)[TrackerViewModel::class.java].repository
+            }
+            openCharts()
+            waitFor(hasContentDescription("Report currency (RUB)"))
+
+            runBlocking { repository.replaceLedger(ledgerIn(Currency.USD)) }
+            click("Report currency (USD)", description = true)
+            click("EUR")
+
+            runBlocking { repository.replaceLedger(ledgerIn(Currency.USDT)) }
+            compose.waitForIdle()
+            compose.onNode(hasContentDescription("Report currency (EUR)")).assertExists()
+        }
+    }
+
+    private fun ledgerIn(currency: Currency): ImportedLedger =
+        ImportedLedger(
+            baseCurrency = currency,
+            accounts = listOf(AccountEntity("imported", "Imported", currency.name, 0)),
+            categories = emptyList(),
+            transactions = emptyList(),
+            transfers = emptyList(),
+            tags = emptyList(),
+            transactionTags = emptyList(),
+        )
 
     private fun seedLedger() = runBlocking {
         TrackerDatabase.open(context).useDatabase { database ->

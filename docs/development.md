@@ -19,6 +19,7 @@
 | Публичные котировки и оценка | `data/rates` для источника и кэша, `domain/ExchangeRates.kt` для пересчёта. Основные точки входа — `HomeRoute.kt`, `AccountsScreen.kt`, `BalanceCurrencySheets.kt` и `TransactionsDestination.kt`. [Тестовые котировки](../README.md#фиксированные-курсы-для-ручной-проверки) |
 | Деньги, даты, фильтры | `domain`. Начни с `Money.kt` для сумм и `DateRange.kt` для границ периодов Home, Transactions и Charts. Фильтры истории описаны в `TransactionSelections.kt`, фильтр Home — в `CategorySummary.kt`. |
 | Запись данных, запрос, миграция | `data/TrackerRepository.kt` задаёт границы операций. `data/TrackerDatabase.kt` содержит Room, DAO и миграции. Снимки схем лежат в `app/schemas`. |
+| Импорт MoneyManager | Диалог и состояние импорта находятся в `feature/settings/DataSettings.kt`. Чтение и проверка `.mmbackup` находятся в `data/imports`, замена учётных данных выполняется в `TrackerRepository.replaceLedger`. |
 | UI-строка или существующая проверка | `app/src/main/res/values/strings.xml`, `app/src/test` для JVM, `app/src/androidTest` для Compose и Room на Android. |
 
 При изменении границ ответственности обнови соответствующую строку карты в том же PR.

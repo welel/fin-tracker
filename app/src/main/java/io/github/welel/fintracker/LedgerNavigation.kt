@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -101,6 +102,7 @@ import io.github.welel.fintracker.feature.settings.AppearanceSettings
 import io.github.welel.fintracker.feature.settings.AppearanceViewModel
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityPreference
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityViewModel
+import io.github.welel.fintracker.feature.settings.DataSettings
 import io.github.welel.fintracker.feature.settings.DefaultAccountPreference
 import io.github.welel.fintracker.feature.settings.DefaultAccountViewModel
 import io.github.welel.fintracker.feature.settings.DefaultDisplayAccountPreference
@@ -110,6 +112,7 @@ import io.github.welel.fintracker.feature.settings.ExclusionScopeViewModel
 import io.github.welel.fintracker.feature.settings.ExtraSettings
 import io.github.welel.fintracker.feature.settings.ExtraSettingsLink
 import io.github.welel.fintracker.feature.settings.FirstDayOfWeekSetting
+import io.github.welel.fintracker.feature.settings.ImportViewModel
 import io.github.welel.fintracker.feature.settings.LauncherIcons
 import io.github.welel.fintracker.feature.settings.MinorExpenseGroupingPreference
 import io.github.welel.fintracker.feature.settings.MinorExpenseGroupingViewModel
@@ -136,6 +139,7 @@ import kotlinx.coroutines.launch
 private const val PERSONALIZATION = "personalization"
 private const val APPEARANCE = "appearance"
 private const val EXTRA_SETTINGS = "extra-settings"
+private const val DATA_SETTINGS = "data-settings"
 private const val ADVANCED_CUSTOMIZATION = "advanced-customization"
 private const val TRANSFER_FORM = "transfer-form"
 private const val TRANSFER_ID = "transferId"
@@ -210,7 +214,9 @@ internal fun LedgerNavigation(
                     setup.compactTransactions,
                 )
         )
-    val currency = Currency.valueOf(setup.currencyCode)
+    val observedSetup by
+        remember(repository) { repository.observeSetup() }.collectAsStateWithLifecycle(setup)
+    val baseCurrency = { Currency.valueOf((observedSetup ?: setup).currencyCode) }
     val navController = rememberNavController()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
@@ -244,6 +250,7 @@ internal fun LedgerNavigation(
     ) {
         NavHost(navController, startDestination = LedgerDestination.HOME.name) {
             composable(LedgerDestination.HOME.name) {
+                val currentSetup = observedSetup ?: setup
                 val preferences = periodPreferences.value
                 val grouping = minorExpenseGrouping
                 if (preferences == null || grouping == null) {
@@ -263,12 +270,12 @@ internal fun LedgerNavigation(
                     repository = repository,
                     periodPreferences = preferences,
                     minorExpenseGrouping = grouping,
-                    initialAccountId = setup.defaultDisplayAccountId,
-                    focusOnIncome = setup.focusOnIncome,
+                    initialAccountId = currentSetup.defaultDisplayAccountId,
+                    focusOnIncome = currentSetup.focusOnIncome,
                     exchangeRates = exchangeRates,
                     onRefreshExchangeRates = onRefreshExchangeRates,
                     onMenu = openMenu,
-                    currency = currency,
+                    currency = baseCurrency(),
                     onEditBalance = balanceModel::open,
                     onAddTransaction = { type, accountId ->
                         navController.navigate(
@@ -290,7 +297,7 @@ internal fun LedgerNavigation(
                 repository = repository,
                 periodPreferences = periodPreferences,
                 displayPreferences = displayPreferences,
-                currency = currency,
+                baseCurrency = baseCurrency,
                 exchangeRates = exchangeRates,
                 onRefreshExchangeRates = onRefreshExchangeRates,
                 onDetails = { id ->
@@ -322,7 +329,7 @@ internal fun LedgerNavigation(
                     )
                 AccountsRoute(
                     repository = repository,
-                    currency = currency,
+                    currency = baseCurrency(),
                     exchangeRates = exchangeRates,
                     onRefreshExchangeRates = onRefreshExchangeRates,
                     onMenu = openMenu,
@@ -371,6 +378,7 @@ internal fun LedgerNavigation(
                         },
                     ),
             ) { formEntry ->
+                val currency = baseCurrency()
                 val id = formEntry.arguments?.getString(TRANSFER_ID)
                 val editing = formEntry.arguments?.getBoolean(EDIT_TRANSFER) == true
                 val loaded by
@@ -455,9 +463,7 @@ internal fun LedgerNavigation(
                                     AccountFormViewModel(
                                         repository,
                                         createSavedStateHandle(),
-                                        Currency.valueOf(
-                                            source?.currencyCode ?: setup.currencyCode
-                                        ),
+                                        source?.currency ?: baseCurrency(),
                                         source,
                                     )
                                 }
@@ -572,11 +578,13 @@ internal fun LedgerNavigation(
                 }
             }
             composable(LedgerDestination.CHARTS.name) {
-                var reportCurrency by rememberSaveable { mutableStateOf(currency) }
+                val currency = baseCurrency()
+                var selectedReportCurrency by rememberSaveable { mutableStateOf<Currency?>(null) }
+                val reportCurrency = selectedReportCurrency ?: currency
                 LedgerPage(
                     LedgerDestination.CHARTS,
                     openMenu,
-                    actions = { ChartCurrencyMenu(reportCurrency) { reportCurrency = it } },
+                    actions = { ChartCurrencyMenu(reportCurrency) { selectedReportCurrency = it } },
                 ) { padding ->
                     val preferences = periodPreferences.value
                     if (preferences == null) LedgerLoading()
@@ -616,6 +624,9 @@ internal fun LedgerNavigation(
                                         launchSingleTop = true
                                     }
                                 }
+                                SettingsLink(R.string.data_settings_title) {
+                                    navController.navigate(DATA_SETTINGS) { launchSingleTop = true }
+                                }
                                 ExtraSettingsLink {
                                     navController.navigate(EXTRA_SETTINGS) {
                                         launchSingleTop = true
@@ -632,6 +643,22 @@ internal fun LedgerNavigation(
                         }
                     }
                 }
+            }
+            composable(DATA_SETTINGS) {
+                val model: ImportViewModel =
+                    viewModel(
+                        factory =
+                            viewModelFactory {
+                                initializer {
+                                    ImportViewModel(
+                                        checkNotNull(this[APPLICATION_KEY]),
+                                        repository,
+                                        createSavedStateHandle(),
+                                    )
+                                }
+                            }
+                    )
+                DataSettings(model, onBack = { navController.popBackStack() })
             }
             composable(APPEARANCE) {
                 AppearanceSettings(
@@ -782,7 +809,7 @@ internal fun LedgerNavigation(
                     )
                 TransactionRoute(
                     model,
-                    setup,
+                    observedSetup ?: setup,
                     repository,
                     onTransactionHintShown,
                     exchangeRates,
