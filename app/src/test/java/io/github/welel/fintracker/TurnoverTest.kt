@@ -36,9 +36,9 @@ class TurnoverTest {
         val rates = ExchangeRates(rub = "3", eur = "1", usdt = "1")
         val report = summarizeTurnover(rubles(1, 1, 1), rubles(2), Currency.USDT, rates)
 
-        assertEquals(10_000.toBigInteger(), report.income)
-        assertEquals(6_667.toBigInteger(), report.expenses)
-        assertEquals(3_333.toBigInteger(), report.profit)
+        assertEquals(1_000_000.toBigInteger(), report.income)
+        assertEquals(666_667.toBigInteger(), report.expenses)
+        assertEquals(333_333.toBigInteger(), report.profit)
         assertEquals(BigInteger.ZERO, report.loss)
     }
 

@@ -25,9 +25,9 @@ class OpeningBalanceTest {
     }
 
     @Test
-    fun usdtPreservesSixDecimalPlaces() {
-        assertEquals(12_000_001L, parseOpeningBalance("12.000001", Currency.USDT))
-        assertNull(parseOpeningBalance("12.0000001", Currency.USDT))
+    fun usdtPreservesEightDecimalPlaces() {
+        assertEquals(1_200_000_001L, parseOpeningBalance("12.00000001", Currency.USDT))
+        assertNull(parseOpeningBalance("12.000000001", Currency.USDT))
     }
 
     @Test

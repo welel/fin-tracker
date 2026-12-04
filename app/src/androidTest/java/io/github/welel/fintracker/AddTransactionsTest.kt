@@ -222,14 +222,47 @@ class AddTransactionsTest {
         assertNoTransactions()
     }
 
-    private fun withMainAccount(block: () -> Unit) {
+    @Test
+    fun usdtRejectsNineDecimalPlacesAndSavesAnEightPlaceCalculatorResult() =
+        withMainAccount(Currency.USDT, 1_000_000_000L) {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitForText("10 USDT")
+                openForm()
+                dismissHint()
+                compose.onNodeWithText("Health").performScrollTo().performClick()
+
+                amount().performScrollTo().performTextReplacement("0.003906251")
+                clickAdd()
+                compose.onNodeWithText("Invalid amount entered").assertIsDisplayed()
+
+                openCalculator()
+                pressCalculatorKeys("1", "÷", "2", "5", "6", "=")
+                useCalculatorResult()
+                amount().assertTextContains("0.00390625")
+                clickAdd()
+                waitForText("10 USDT")
+            }
+
+            runBlocking {
+                TrackerDatabase.open(context).useDatabase {
+                    val transaction = TrackerRepository(it).transactions.first().single()
+                    assertEquals(390_625L, transaction.amountMinor)
+                }
+            }
+        }
+
+    private fun withMainAccount(
+        currency: Currency = Currency.RUB,
+        balanceMinor: Long = 1_000L,
+        block: () -> Unit,
+    ) {
         runBlocking {
             TrackerDatabase.open(context).useDatabase {
                 val repository = TrackerRepository(it)
                 check(repository.getSetup() == null) {
                     "Run transaction UI tests on an uninitialized test installation."
                 }
-                repository.initialize(Currency.RUB, 1_000L)
+                repository.initialize(currency, balanceMinor)
             }
         }
         try {

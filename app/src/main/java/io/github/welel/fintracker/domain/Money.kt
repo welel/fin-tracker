@@ -11,7 +11,7 @@ internal enum class Currency(val minorDigits: Int) {
     RUB(2),
     EUR(2),
     USD(2),
-    USDT(6);
+    USDT(8);
 
     companion object {
         fun forLocale(locale: Locale): Currency {

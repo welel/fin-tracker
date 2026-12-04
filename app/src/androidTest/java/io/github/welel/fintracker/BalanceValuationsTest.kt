@@ -87,7 +87,7 @@ class BalanceValuationsTest {
                 waitFor(hasText("Rates as of ", substring = true))
                 waitFor(hasText("1 EUR"))
                 waitFor(hasText("1.11 USD"))
-                waitFor(hasText("1.122222 USDT"))
+                waitFor(hasText("1.12222222 USDT"))
                 waitFor(hasText("90 RUB"))
                 button("Currency selection").performClick()
                 text("United States Dollar").performClick()

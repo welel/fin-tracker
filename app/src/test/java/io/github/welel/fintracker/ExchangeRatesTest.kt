@@ -22,10 +22,10 @@ class ExchangeRatesTest {
         )
         assertEquals(
             9_000.toBigInteger(),
-            rates.totalMinor(sequenceOf(Money(1_010_000, Currency.USDT)), Currency.RUB),
+            rates.totalMinor(sequenceOf(Money(101_000_000, Currency.USDT)), Currency.RUB),
         )
         assertEquals(
-            1_010_000.toBigInteger(),
+            101_000_000.toBigInteger(),
             rates.totalMinor(sequenceOf(Money(100, Currency.USD)), Currency.USDT),
         )
     }
@@ -45,7 +45,7 @@ class ExchangeRatesTest {
     @Test
     fun transferQuotesRoundAtTheDestinationScaleAndExcludeZeroOrOverflow() {
         assertEquals(
-            "1.839434",
+            "1.83943444",
             rates.quotedTransferAmount(16_391.toBigInteger(), Currency.RUB, Currency.USDT),
         )
         assertEquals(
@@ -57,14 +57,16 @@ class ExchangeRatesTest {
         assertNull(
             rates.quotedTransferAmount(Long.MAX_VALUE.toBigInteger(), Currency.USD, Currency.USDT)
         )
-        assertNull(parseTransferAmount("1.1234567", Currency.USDT))
+        assertEquals(112_345_678L, parseTransferAmount("1,12345678", Currency.USDT))
+        assertNull(parseTransferAmount("1.123456789", Currency.USDT))
+        assertNull(parseTransferAmount("1.123456780", Currency.USDT))
         assertNull(parseTransferAmount("1.001", Currency.USD))
     }
 
     @Test
     fun closingDebtMagnitudeSupportsTheEntireSignedBalanceRange() {
         val magnitude = editableTransferMagnitude(Long.MIN_VALUE.toBigInteger(), Currency.USDT)
-        assertEquals("9223372036854.775808", magnitude)
+        assertEquals("92233720368.54775808", magnitude)
         assertEquals(Long.MIN_VALUE, parseTransferAmount(magnitude, Currency.USDT, debt = true))
         assertNull(parseTransferAmount(magnitude, Currency.USDT))
         assertNull(parseTransferAmount("-1", Currency.USDT, debt = true))
