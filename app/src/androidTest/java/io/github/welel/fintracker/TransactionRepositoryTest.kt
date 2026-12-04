@@ -306,6 +306,7 @@ class TransactionRepositoryTest {
                         amountMinor = 2_000L,
                         bookingEpochDay = bookingDate.minusWeeks(1).toEpochDay(),
                         comment = "Edited",
+                        baseAmount = Money(2_000L, Currency.RUB),
                     ),
                     edited,
                 )
