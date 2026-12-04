@@ -115,6 +115,14 @@
     <string name="share_app">Share with friends</string>
     <string name="share_app_message">Try Fin Tracker: %1$s</string>
     <string name="share_app_unavailable">Sharing is unavailable on this device.</string>
+    <string name="rate_app">Rate the app</string>
+    <string name="contact_support">Contact the support team</string>
+    <string name="extra_settings_title">Extra</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="external_action_unavailable">No app can open this action.</string>
+    <string name="app_rate_url" translatable="false"></string>
+    <string name="app_support_email" translatable="false"></string>
+    <string name="app_privacy_policy_url" translatable="false"></string>
     <string name="app_share_url" translatable="false">https://github.com/welel/fin-tracker/releases/latest</string>
     <string name="total">Total</string>
     <string name="expenses">Expenses</string>

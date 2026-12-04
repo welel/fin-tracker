@@ -107,6 +107,8 @@ import io.github.welel.fintracker.feature.settings.DefaultDisplayAccountPreferen
 import io.github.welel.fintracker.feature.settings.DisplayPreferencesViewModel
 import io.github.welel.fintracker.feature.settings.ExclusionScopePreference
 import io.github.welel.fintracker.feature.settings.ExclusionScopeViewModel
+import io.github.welel.fintracker.feature.settings.ExtraSettings
+import io.github.welel.fintracker.feature.settings.ExtraSettingsLink
 import io.github.welel.fintracker.feature.settings.FirstDayOfWeekSetting
 import io.github.welel.fintracker.feature.settings.LauncherIcons
 import io.github.welel.fintracker.feature.settings.MinorExpenseGroupingPreference
@@ -133,6 +135,7 @@ import kotlinx.coroutines.launch
 
 private const val PERSONALIZATION = "personalization"
 private const val APPEARANCE = "appearance"
+private const val EXTRA_SETTINGS = "extra-settings"
 private const val ADVANCED_CUSTOMIZATION = "advanced-customization"
 private const val TRANSFER_FORM = "transfer-form"
 private const val TRANSFER_ID = "transferId"
@@ -234,7 +237,7 @@ internal fun LedgerNavigation(
                             }
                         }
                     },
-                    onShare = { coroutineScope.launch { drawer.close() } },
+                    onExternalAction = { coroutineScope.launch { drawer.close() } },
                 )
             }
         },
@@ -612,6 +615,11 @@ internal fun LedgerNavigation(
                                         launchSingleTop = true
                                     }
                                 }
+                                ExtraSettingsLink {
+                                    navController.navigate(EXTRA_SETTINGS) {
+                                        launchSingleTop = true
+                                    }
+                                }
                             }
                             AppVersionPreference(
                                 versionName = updates.installedPackage.versionName.orEmpty(),
@@ -631,6 +639,7 @@ internal fun LedgerNavigation(
                     onBack = { navController.popBackStack() },
                 )
             }
+            composable(EXTRA_SETTINGS) { ExtraSettings { navController.popBackStack() } }
             composable(ADVANCED_CUSTOMIZATION) {
                 val displayModel: DisplayPreferencesViewModel =
                     viewModel(

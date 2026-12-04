@@ -1,8 +1,9 @@
 package io.github.welel.fintracker
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.widget.Toast
+import android.net.Uri
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -30,8 +31,10 @@ internal enum class LedgerDestination(val title: Int, val icon: Int) {
 internal fun LedgerDrawerContent(
     current: String,
     onNavigate: (LedgerDestination) -> Unit,
-    onShare: () -> Unit,
+    onExternalAction: () -> Unit,
     shareUrl: String = stringResource(R.string.app_share_url),
+    rateUrl: String = stringResource(R.string.app_rate_url),
+    supportEmail: String = stringResource(R.string.app_support_email),
 ) {
     Column(Modifier.verticalScroll(rememberScrollState())) {
         Text(
@@ -48,30 +51,48 @@ internal fun LedgerDrawerContent(
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
+        val context = LocalContext.current
         if (shareUrl.isNotBlank()) {
-            val context = LocalContext.current
             val message = stringResource(R.string.share_app_message, shareUrl)
-            NavigationDrawerItem(
-                label = { Text(stringResource(R.string.share_app)) },
-                icon = {
-                    Icon(painterResource(R.drawable.symbol_share), contentDescription = null)
-                },
-                selected = false,
-                onClick = {
-                    onShare()
-                    val send =
-                        Intent(Intent.ACTION_SEND)
-                            .setType("text/plain")
-                            .putExtra(Intent.EXTRA_TEXT, message)
-                    try {
-                        context.startActivity(Intent.createChooser(send, null))
-                    } catch (_: ActivityNotFoundException) {
-                        Toast.makeText(context, R.string.share_app_unavailable, Toast.LENGTH_SHORT)
-                            .show()
-                    }
-                },
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
+            DrawerAction(R.string.share_app, R.drawable.symbol_share) {
+                onExternalAction()
+                val send =
+                    Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, message)
+                context.launchExternalActivity(
+                    Intent.createChooser(send, null),
+                    R.string.share_app_unavailable,
+                )
+            }
+        }
+        if (rateUrl.isNotBlank()) {
+            DrawerAction(R.string.rate_app, R.drawable.symbol_star) {
+                onExternalAction()
+                context.launchExternalActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(rateUrl.trim()))
+                )
+            }
+        }
+        if (supportEmail.isNotBlank()) {
+            DrawerAction(R.string.contact_support, R.drawable.symbol_mail) {
+                onExternalAction()
+                val address = Uri.encode(supportEmail.trim(), "@")
+                context.launchExternalActivity(
+                    Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$address"))
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun DrawerAction(@StringRes title: Int, @DrawableRes icon: Int, onClick: () -> Unit) {
+    NavigationDrawerItem(
+        label = { Text(stringResource(title)) },
+        icon = { Icon(painterResource(icon), contentDescription = null) },
+        selected = false,
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = 12.dp),
+    )
 }
