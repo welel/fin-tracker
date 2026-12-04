@@ -584,6 +584,7 @@ internal fun LedgerNavigation(
                         ChartsRoute(
                             repository = repository,
                             currency = reportCurrency,
+                            baseCurrency = currency,
                             periodPreferences = preferences,
                             exchangeRates = exchangeRates,
                             onRefreshExchangeRates = onRefreshExchangeRates,

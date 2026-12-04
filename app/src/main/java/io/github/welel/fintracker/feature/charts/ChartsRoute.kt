@@ -18,10 +18,10 @@ import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
+import io.github.welel.fintracker.data.reportAmount
 import io.github.welel.fintracker.data.summaryEntries
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
-import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.PeriodPreferences
 import io.github.welel.fintracker.domain.SummaryEntry
@@ -41,6 +41,7 @@ private const val VISIBLE_PERIODS = 5
 internal fun ChartsRoute(
     repository: TrackerRepository,
     currency: Currency,
+    baseCurrency: Currency,
     periodPreferences: PeriodPreferences,
     exchangeRates: StateFlow<ExchangeRateState>,
     onRefreshExchangeRates: () -> Unit,
@@ -52,6 +53,7 @@ internal fun ChartsRoute(
     val ledger by repository.homeLedger.collectAsStateWithLifecycle(initialValue = null)
     val rateState by exchangeRates.collectAsStateWithLifecycle()
     val rates = rateState.snapshot?.rates
+    val savedAmountCurrency = baseCurrency.takeIf { it == currency }
     val locale = LocalConfiguration.current.locales[0]
     val today = currentDate(clock, zone)
     var selectedDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
@@ -82,7 +84,10 @@ internal fun ChartsRoute(
         } else null
     val periods =
         if (type == null) {
-            val entries = remember(ledger) { ledger?.summaryEntries() }
+            val entries =
+                remember(ledger, savedAmountCurrency) {
+                    ledger?.summaryEntries(baseCurrency = savedAmountCurrency)
+                }
             remember(entries, ranges, currency, rates) {
                 entries?.let {
                     ranges.map { range ->
@@ -114,7 +119,7 @@ internal fun ChartsRoute(
             val accountCurrencies =
                 remember(ledger) { ledger?.associate { it.account.id to it.account.currency } }
             val entries =
-                remember(transactions, accountCurrencies, categories) {
+                remember(transactions, accountCurrencies, categories, savedAmountCurrency) {
                     if (transactions == null || accountCurrencies == null || categories == null)
                         return@remember null
                     transactions.map { (transaction, tags) ->
@@ -125,7 +130,7 @@ internal fun ChartsRoute(
                             transaction.accountId,
                             transaction.type,
                             transaction.categoryId,
-                            Money(transaction.amountMinor, accountCurrency),
+                            transaction.reportAmount(accountCurrency, savedAmountCurrency),
                             LocalDate.ofEpochDay(transaction.bookingEpochDay),
                             tags.map { it.name }.toSet(),
                         )

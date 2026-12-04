@@ -63,7 +63,15 @@ internal fun List<AccountEntity>.totalBalanceMinor(
     return rates?.totalMinor(amounts, currency, roundToWhole) ?: amounts.totalMinorIn(currency)
 }
 
-internal fun List<HomeLedger>.summaryEntries(accountId: String? = null): List<SummaryEntry> =
+internal fun TransactionEntity.reportAmount(
+    accountCurrency: Currency,
+    baseCurrency: Currency?,
+): Money = baseAmount?.takeIf { it.currency == baseCurrency } ?: Money(amountMinor, accountCurrency)
+
+internal fun List<HomeLedger>.summaryEntries(
+    accountId: String? = null,
+    baseCurrency: Currency? = null,
+): List<SummaryEntry> =
     filter {
             if (accountId != null) it.account.id == accountId
             else !it.excludeFromAllStatistics || !it.account.excludeFromTotal
@@ -74,7 +82,7 @@ internal fun List<HomeLedger>.summaryEntries(accountId: String? = null): List<Su
                     it.accountId,
                     it.type,
                     it.categoryId,
-                    Money(it.amountMinor, ledger.account.currency),
+                    it.reportAmount(ledger.account.currency, baseCurrency),
                     LocalDate.ofEpochDay(it.bookingEpochDay),
                 )
             }
@@ -610,6 +618,7 @@ internal class TrackerRepository(
                     clock.millis(),
                     comment,
                     operation,
+                    captureBaseAmount(amountMinor, account.currency, operation),
                 )
             )
             insertTransactionTags(id, tagIds)
@@ -642,6 +651,16 @@ internal class TrackerRepository(
                 else requireNotNull(dao.getAccount(accountId)).also { check(!it.deleted) }
             require(expectedCurrency == null || targetAccount.currency == expectedCurrency)
             validateOperation(operation, targetAccount.currency)
+            val baseAmount =
+                if (
+                    amountMinor == original.amountMinor &&
+                        targetAccount.currency == originalAccount.currency &&
+                        operation == original.operation
+                ) {
+                    original.baseAmount
+                } else {
+                    captureBaseAmount(amountMinor, targetAccount.currency, operation)
+                }
             val oldEffect = balanceEffect(original.type, original.amountMinor)
             val newEffect = balanceEffect(type, amountMinor)
             if (originalAccount.id == accountId) {
@@ -668,6 +687,7 @@ internal class TrackerRepository(
                     bookingEpochDay = bookingDate.toEpochDay(),
                     comment = updatedComment,
                     operation = operation,
+                    baseAmount = baseAmount,
                 )
             )
             if (tagIds != null) {
@@ -675,6 +695,21 @@ internal class TrackerRepository(
                 insertTransactionTags(id, tagIds)
             }
         }
+    }
+
+    private suspend fun captureBaseAmount(
+        amountMinor: Long,
+        accountCurrency: Currency,
+        operation: Money?,
+    ): Money? {
+        val baseCurrency = Currency.valueOf(checkNotNull(dao.getSetup()).currencyCode)
+        if (accountCurrency == baseCurrency) return Money(amountMinor, baseCurrency)
+        if (operation?.currency == baseCurrency) return operation
+        val rates = database.exchangeRateDao().latest()?.toSnapshot()?.rates ?: return null
+        val converted =
+            rates.convertMinor(amountMinor.toBigInteger(), accountCurrency, baseCurrency)
+        return if (converted > Long.MAX_VALUE.toBigInteger()) null
+        else Money(converted.longValueExact(), baseCurrency)
     }
 
     private suspend fun insertTransactionTags(id: String, tagIds: Set<String>) {

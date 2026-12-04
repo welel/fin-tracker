@@ -116,7 +116,10 @@ internal fun HomeRoute(
         else kind.rangeContaining(anchor, locale, periodPreferences)
     val filter =
         TransactionFilter(selectedAccount?.id, if (selectedTab == 0) EXPENSE else INCOME, range)
-    val entries = remember(home, selectedAccount?.id) { home.summaryEntries(selectedAccount?.id) }
+    val entries =
+        remember(home, selectedAccount?.id, currency) {
+            home.summaryEntries(selectedAccount?.id, currency.takeIf { selectedAccount == null })
+        }
     val rates = snapshot?.rates
     val groupingThreshold =
         minorExpenseGrouping.threshold.takeIf {

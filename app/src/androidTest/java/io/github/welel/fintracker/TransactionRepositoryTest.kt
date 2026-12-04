@@ -18,9 +18,11 @@ import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.data.TransferEntity
+import io.github.welel.fintracker.data.rates.ExchangeRateEntity
 import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.MinorExpenseGrouping
+import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.MoneyDisplay
 import io.github.welel.fintracker.domain.PeriodPreferences
 import java.time.Clock
@@ -44,6 +46,52 @@ class TransactionRepositoryTest {
     private val bookingDate = LocalDate.of(2026, 11, 24)
     private val createdAt = Instant.parse("2026-11-26T09:30:00Z")
     private val clock = Clock.fixed(createdAt, ZoneOffset.UTC)
+
+    @Test
+    fun snapshotsIncomeWhenMoneyChangesAndKeepsItWhenOnlyDetailsChange() = runBlocking {
+        Room.inMemoryDatabaseBuilder(context, TrackerDatabase::class.java).build().useDatabase {
+            val repository = TrackerRepository(it, clock)
+            repository.initialize(Currency.RUB, 0L)
+            it.trackerDao().insertAccount(AccountEntity("usd", "Dollars", "USD", 0L))
+            val id = "income"
+            val category = "income-paycheck"
+            repository.addTransaction(id, INCOME, "usd", category, 10_000L, bookingDate, "")
+            assertNull(repository.getTransaction(id)?.baseAmount)
+
+            it.exchangeRateDao().save(ExchangeRateEntity("80", "0.9", "1.01", clock.millis()))
+            repository.updateTransaction(id, INCOME, "usd", category, 10_000L, bookingDate, "Note")
+            assertNull(repository.getTransaction(id)?.baseAmount)
+
+            repository.updateTransaction(id, INCOME, "usd", category, 12_500L, bookingDate, "Note")
+            assertEquals(Money(1_000_000L, Currency.RUB), repository.getTransaction(id)?.baseAmount)
+
+            it.exchangeRateDao().save(ExchangeRateEntity("90", "0.9", "1.01", clock.millis()))
+            repository.updateTransaction(
+                id,
+                INCOME,
+                "usd",
+                category,
+                12_500L,
+                bookingDate.minusDays(1),
+                "Edited",
+            )
+            assertEquals(Money(1_000_000L, Currency.RUB), repository.getTransaction(id)?.baseAmount)
+            assertEquals(12_500L, repository.getAccount("usd")?.balanceMinor)
+
+            repository.updateTransaction(
+                id,
+                INCOME,
+                MAIN_ACCOUNT_ID,
+                category,
+                12_500L,
+                bookingDate,
+                null,
+            )
+            assertEquals(Money(12_500L, Currency.RUB), repository.getTransaction(id)?.baseAmount)
+            assertEquals(0L, repository.getAccount("usd")?.balanceMinor)
+            assertEquals(12_500L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+        }
+    }
 
     @Test
     fun concurrentArchiveRequestsLeaveOneActiveAccountAndAValidDefault() = runBlocking {
@@ -914,6 +962,7 @@ class TransactionRepositoryTest {
                 TrackerDatabase.MIGRATION_16_17,
                 TrackerDatabase.MIGRATION_17_18,
                 TrackerDatabase.MIGRATION_18_19,
+                TrackerDatabase.MIGRATION_19_20,
             )
             .build()
 
