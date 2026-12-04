@@ -33,10 +33,10 @@ import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
+import io.github.welel.fintracker.data.reportAmount
 import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
-import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.PeriodPreferences
 import io.github.welel.fintracker.domain.TransactionFilter
@@ -302,11 +302,12 @@ private fun TransactionsRoute(
                 roundToWhole = roundToWhole,
             )
     val movements =
-        remember(transactions, accountsById) {
+        remember(transactions, accountsById, selectedAccount?.id, currency) {
+            val baseCurrency = currency.takeIf { selectedAccount == null }
             transactions?.map { row ->
                 val transaction = row.transaction
                 val owner = accountsById[transaction.accountId] ?: return@remember null
-                Money(transaction.amountMinor, owner.currency)
+                transaction.reportAmount(owner.currency, baseCurrency)
             }
         }
     val total =

@@ -201,6 +201,7 @@ internal data class TransactionEntity(
     val createdAtEpochMillis: Long,
     val comment: String,
     @Embedded(prefix = "operation_") val operation: Money? = null,
+    @Embedded(prefix = "base_") val baseAmount: Money? = null,
 )
 
 @Entity(tableName = "tags")
@@ -574,7 +575,7 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 19,
+    version = 20,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -607,8 +608,17 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_16_17,
                     MIGRATION_17_18,
                     MIGRATION_18_19,
+                    MIGRATION_19_20,
                 )
                 .build()
+
+        internal val MIGRATION_19_20 =
+            object : Migration(19, 20) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE transactions ADD COLUMN base_amountMinor INTEGER")
+                    db.execSQL("ALTER TABLE transactions ADD COLUMN base_currency TEXT")
+                }
+            }
 
         internal val MIGRATION_18_19 =
             object : Migration(18, 19) {
