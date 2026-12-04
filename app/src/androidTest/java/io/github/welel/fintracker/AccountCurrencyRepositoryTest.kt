@@ -14,6 +14,8 @@ import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.parseOpeningBalance
+import io.github.welel.fintracker.domain.parseTransferAmount
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -83,6 +85,96 @@ class AccountCurrencyRepositoryTest {
         setAccountBalance(adjustedId, 500L)
         setAccountBalance(adjustedId, 0L)
         assertCurrencyLocked(adjustedId)
+    }
+
+    @Test
+    fun eightPlaceUsdtAmountsSurviveReopeningAFreshLedger() = runBlocking {
+        val databaseName = "usdt-precision-test.db"
+        val currency = Currency.USDT
+        val reserveId = "reserve"
+        val transferAmount = checkNotNull(parseTransferAmount("0.00000007", currency))
+        val transfer =
+            TransferEntity(
+                "transfer",
+                MAIN_ACCOUNT_ID,
+                reserveId,
+                transferAmount,
+                transferAmount,
+                date.toEpochDay(),
+                "",
+            )
+        context.deleteDatabase(databaseName)
+        try {
+            Room.databaseBuilder(context, TrackerDatabase::class.java, databaseName)
+                .build()
+                .useDatabase {
+                    val repository = TrackerRepository(it, clock, ZoneOffset.UTC)
+                    repository.initialize(
+                        currency,
+                        checkNotNull(parseOpeningBalance("1.00000009", currency)),
+                    )
+                    repository.saveAccount(
+                        reserveId,
+                        isNew = true,
+                        details(
+                            "Reserve",
+                            currency,
+                            checkNotNull(parseOpeningBalance("-0.00000001", currency)),
+                        ),
+                    )
+                    repository.setAccountBalance(
+                        MAIN_ACCOUNT_ID,
+                        checkNotNull(parseOpeningBalance("1.00000012", currency)),
+                    )
+                    repository.addTransaction(
+                        "expense",
+                        EXPENSE,
+                        MAIN_ACCOUNT_ID,
+                        "expense-health",
+                        2L,
+                        date,
+                        "",
+                    )
+                    repository.addTransaction(
+                        "income",
+                        INCOME,
+                        MAIN_ACCOUNT_ID,
+                        "income-paycheck",
+                        3L,
+                        date,
+                        "",
+                    )
+                    assertTrue(repository.saveTransfer(transfer))
+                    repository.setShowBalanceAdjustments(true)
+                }
+
+            Room.databaseBuilder(context, TrackerDatabase::class.java, databaseName)
+                .build()
+                .useDatabase {
+                    val repository = TrackerRepository(it, clock, ZoneOffset.UTC)
+                    val accounts = repository.accounts.first().associateBy { it.id }
+                    val main = accounts.getValue(MAIN_ACCOUNT_ID)
+                    val reserve = accounts.getValue(reserveId)
+                    assertEquals(currency.name, main.currencyCode)
+                    assertEquals(currency.name, reserve.currencyCode)
+                    assertEquals(100_000_009L, main.openingBalanceMinor)
+                    assertEquals(-1L, reserve.openingBalanceMinor)
+                    assertEquals(100_000_006L, main.balanceMinor)
+                    assertEquals(6L, reserve.balanceMinor)
+                    val adjustment = repository.balanceHistory.first().single { !it.isInitial }
+                    assertEquals("USDT", adjustment.currencyCode)
+                    assertEquals(3L, adjustment.amountMinor)
+                    assertEquals(
+                        mapOf(EXPENSE to 2L, INCOME to 3L),
+                        repository.transactions.first().associate { it.type to it.amountMinor },
+                    )
+                    val savedTransfer = checkNotNull(repository.getTransfer("transfer"))
+                    assertEquals(7L, savedTransfer.fromAmountMinor)
+                    assertEquals(7L, savedTransfer.toAmountMinor)
+                }
+        } finally {
+            context.deleteDatabase(databaseName)
+        }
     }
 
     private suspend fun TrackerRepository.assertCurrencyLocked(

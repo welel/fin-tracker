@@ -96,7 +96,7 @@ class MoneyDisplayTest {
                 waitFor(hasText("Tether savings") and hasText("0 USDT"))
                 click("Transfer history")
                 waitFor(hasText("125.67 RUB", substring = true))
-                waitFor(hasText("0.000001 USDT", substring = true))
+                waitFor(hasText("0.00000001 USDT", substring = true))
                 back()
 
                 openAdvancedCustomization()
@@ -114,10 +114,10 @@ class MoneyDisplayTest {
                 openSection("Accounts")
                 waitFor(hasText("Main") and hasText("1\u202f221,60 RUB"))
                 waitFor(hasText("Reserve") and hasText("-0,50 RUB"))
-                waitFor(hasText("Tether savings") and hasText("0,000001 USDT"))
+                waitFor(hasText("Tether savings") and hasText("0,00000001 USDT"))
                 click("Transfer history")
                 waitFor(hasText("125,67 RUB", substring = true))
-                waitFor(hasText("0,000001 USDT", substring = true))
+                waitFor(hasText("0,00000001 USDT", substring = true))
             }
 
             ActivityScenario.launch(MainActivity::class.java).use {

@@ -44,7 +44,7 @@ class MoneyTest {
             ),
         )
         assertEquals(
-            "0,000001",
+            "0,00000001",
             formatMinorAmount(BigInteger.ONE, Currency.USDT, DecimalSeparator.COMMA, Locale.US),
         )
     }
@@ -79,9 +79,9 @@ class MoneyTest {
 
     @Test
     fun parsesSignedBalancesAtTheCurrencyScale() {
-        assertEquals(-1L, parseOpeningBalance("-0,000001", Currency.USDT))
-        assertEquals(1L, parseOpeningBalance("+0.000001", Currency.USDT))
-        assertNull(parseOpeningBalance("0.0000001", Currency.USDT))
+        assertEquals(-1L, parseOpeningBalance("-0,00000001", Currency.USDT))
+        assertEquals(1L, parseOpeningBalance("+0.00000001", Currency.USDT))
+        assertNull(parseOpeningBalance("0.000000001", Currency.USDT))
         for (currency in listOf(Currency.RUB, Currency.EUR, Currency.USD)) {
             assertEquals(-125L, parseOpeningBalance("-1.25", currency))
             assertNull(parseOpeningBalance("1.251", currency))
