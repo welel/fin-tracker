@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.BalanceAdjustmentEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.TagEntity
 import io.github.welel.fintracker.data.TransactionEntity
@@ -30,6 +31,7 @@ internal data class ImportedLedger(
     val accounts: List<AccountEntity>,
     val categories: List<CategoryEntity>,
     val transactions: List<TransactionEntity>,
+    val balanceAdjustments: List<BalanceAdjustmentEntity>,
     val transfers: List<TransferEntity>,
     val tags: List<TagEntity>,
     val transactionTags: List<TransactionTagEntity>,

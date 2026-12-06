@@ -118,6 +118,7 @@ internal class TrackerRepository(
             dao.insertCategories(ledger.categories)
             dao.insertTransactions(ledger.transactions)
             dao.insertTransfers(ledger.transfers)
+            dao.insertBalanceAdjustments(ledger.balanceAdjustments)
             dao.insertTags(ledger.tags)
             dao.insertTransactionTags(ledger.transactionTags)
             dao.updateSetup(

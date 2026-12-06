@@ -388,6 +388,8 @@ internal interface TrackerDao {
 
     @Insert suspend fun insertBalanceAdjustment(adjustment: BalanceAdjustmentEntity)
 
+    @Insert suspend fun insertBalanceAdjustments(adjustments: List<BalanceAdjustmentEntity>)
+
     @Query(
         """
         SELECT accountId, accountName, currencyCode, amountMinor, bookingEpochDay, isInitial,

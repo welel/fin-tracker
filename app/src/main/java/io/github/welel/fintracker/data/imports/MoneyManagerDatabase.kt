@@ -3,6 +3,7 @@ package io.github.welel.fintracker.data.imports
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.BalanceAdjustmentEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.DEFAULT_ACCOUNT_COLOR
 import io.github.welel.fintracker.data.DEFAULT_ACCOUNT_ICON
@@ -61,19 +62,19 @@ internal class MoneyManagerDatabase(
         val accounts = readAccounts().indexById { it.id }
         val categories = readCategories().indexById { it.id }.toMutableMap()
         val uncategorized = mutableMapOf<String, CategoryEntity>()
+        val balanceAdjustments = mutableListOf<BalanceAdjustmentEntity>()
         val transactions =
-            readTransactions(links, accounts, baseCurrency) { id, type ->
-                    links.targets("Transaction", id, "Category").mapNotNull(categories::get).let {
-                        candidates ->
-                        require(candidates.size <= 1)
-                        val category =
-                            candidates.singleOrNull()
-                                ?: uncategorized.getOrPut(type) {
-                                    addUncategorized(categories, type, uncategorizedName)
-                                }
-                        require(category.type == type)
-                        category.id
-                    }
+            readTransactions(links, accounts, baseCurrency, balanceAdjustments) { categoryIds, type
+                    ->
+                    val candidates = categoryIds.mapNotNull(categories::get)
+                    require(candidates.size <= 1)
+                    val category =
+                        candidates.singleOrNull()
+                            ?: uncategorized.getOrPut(type) {
+                                addUncategorized(categories, type, uncategorizedName)
+                            }
+                    require(category.type == type)
+                    category.id
                 }
                 .indexById { it.id }
         val transfers = readTransfers(links, accounts).indexById { it.id }
@@ -90,9 +91,16 @@ internal class MoneyManagerDatabase(
             }
         return ImportedLedger(
             baseCurrency = baseCurrency,
-            accounts = reconcileBalances(accounts.values, transactions.values, transfers.values),
+            accounts =
+                reconcileBalances(
+                    accounts.values,
+                    transactions.values,
+                    transfers.values,
+                    balanceAdjustments,
+                ),
             categories = categories.values.toList(),
             transactions = transactions.values.toList(),
+            balanceAdjustments = balanceAdjustments,
             transfers = transfers.values.toList(),
             tags = tags.values.toList(),
             transactionTags = transactionTags,
@@ -169,38 +177,54 @@ internal class MoneyManagerDatabase(
         links: Map<LinkKey, List<String>>,
         accounts: Map<String, AccountEntity>,
         baseCurrency: Currency,
-        categoryId: (String, String) -> String,
+        balanceAdjustments: MutableList<BalanceAdjustmentEntity>,
+        categoryId: (List<String>, String) -> String,
     ): List<TransactionEntity> =
         rows(
-            """
+                """
             SELECT uid, type, created, date, comment, amountInDefaultCurrency,
                 amountInRealCurrency, realCurrencyCode, amountInAccountCurrency, accountCurrencyCode
             FROM "transaction" WHERE isRemoved = 0 ORDER BY uid
             """
-        ) {
-            val id = id()
-            val account =
-                requireNotNull(accounts[links.targets("Transaction", id, "Account").singleOrNull()])
-            val accountCurrency = Currency.valueOf(account.currencyCode)
-            val accountMoney = moneyOrNull("amountInAccountCurrency", "accountCurrencyCode")
-            val realMoney = moneyOrNull("amountInRealCurrency", "realCurrencyCode")
-            val posted = requireNotNull(accountMoney ?: realMoney)
-            require(posted.currency == accountCurrency)
-            val type = transactionType()
-            TransactionEntity(
-                id = id,
-                type = type,
-                accountId = account.id,
-                categoryId = categoryId(id, type),
-                amountMinor = posted.amountMinor,
-                bookingEpochDay = epochDay(),
-                createdAtEpochMillis = Instant.parse(text("created")).toEpochMilli(),
-                comment = optionalText("comment").orEmpty(),
-                operation = realMoney?.takeIf { it.currency != accountCurrency },
-                baseAmount =
-                    optionalAmount("amountInDefaultCurrency")?.let { Money(it, baseCurrency) },
-            )
-        }
+            ) {
+                val id = id()
+                val account =
+                    requireNotNull(
+                        accounts[links.targets("Transaction", id, "Account").singleOrNull()]
+                    )
+                val accountCurrency = Currency.valueOf(account.currencyCode)
+                val accountMoney = moneyOrNull("amountInAccountCurrency", "accountCurrencyCode")
+                val realMoney = moneyOrNull("amountInRealCurrency", "realCurrencyCode")
+                val posted = requireNotNull(accountMoney ?: realMoney)
+                require(posted.currency == accountCurrency)
+                val type = transactionType()
+                val bookingEpochDay = epochDay()
+                val categoryIds = links.targets("Transaction", id, "Category")
+                if (categoryIds.isEmpty()) {
+                    balanceAdjustments.add(
+                        BalanceAdjustmentEntity(
+                            account.id,
+                            balanceEffect(type, posted.amountMinor),
+                            bookingEpochDay,
+                        )
+                    )
+                    return@rows null
+                }
+                TransactionEntity(
+                    id = id,
+                    type = type,
+                    accountId = account.id,
+                    categoryId = categoryId(categoryIds, type),
+                    amountMinor = posted.amountMinor,
+                    bookingEpochDay = bookingEpochDay,
+                    createdAtEpochMillis = Instant.parse(text("created")).toEpochMilli(),
+                    comment = optionalText("comment").orEmpty(),
+                    operation = realMoney?.takeIf { it.currency != accountCurrency },
+                    baseAmount =
+                        optionalAmount("amountInDefaultCurrency")?.let { Money(it, baseCurrency) },
+                )
+            }
+            .filterNotNull()
 
     private fun readTransfers(
         links: Map<LinkKey, List<String>>,
@@ -242,6 +266,7 @@ internal class MoneyManagerDatabase(
         accounts: Collection<AccountEntity>,
         transactions: Collection<TransactionEntity>,
         transfers: Collection<TransferEntity>,
+        balanceAdjustments: List<BalanceAdjustmentEntity>,
     ): List<AccountEntity> {
         val balances = mutableMapOf<String, BigInteger>()
         fun post(accountId: String, amountMinor: Long) {
@@ -254,6 +279,9 @@ internal class MoneyManagerDatabase(
         for (transfer in transfers) {
             post(transfer.fromAccountId, -transfer.fromAmountMinor)
             post(transfer.toAccountId, transfer.toAmountMinor)
+        }
+        for (adjustment in balanceAdjustments) {
+            post(adjustment.accountId, adjustment.amountMinor)
         }
         val stored =
             rows(
