@@ -87,10 +87,24 @@ class MoneyManagerImportTest {
                 assertEquals(listOf(Currency.EUR), repository.additionalBalanceCurrencies.first())
                 assertNull(dao.getAccount("main"))
                 assertNull(dao.getTransfer("old-transfer"))
+                val adjustments = repository.balanceHistory.first()
+                assertEquals(2, adjustments.size)
+                val (decrease, increase) = adjustments
+                assertEquals("rub", decrease.accountId)
+                assertEquals("RUB", decrease.currencyCode)
+                assertEquals(-44L, decrease.amountMinor)
+                assertEquals(LocalDate.parse("2026-12-05").toEpochDay(), decrease.bookingEpochDay)
+                assertFalse(decrease.isInitial)
+                assertEquals("savings", increase.accountId)
+                assertEquals("USDT", increase.currencyCode)
+                assertEquals(123456789L, increase.amountMinor)
+                assertEquals(LocalDate.parse("2026-12-04").toEpochDay(), increase.bookingEpochDay)
+                assertFalse(increase.isInitial)
+                repository.setShowBalanceAdjustments(false)
                 assertTrue(repository.balanceHistory.first().isEmpty())
                 val accounts = repository.accounts.first()
                 assertEquals(listOf("rub", "wallet", "savings"), accounts.map { it.id })
-                assertEquals(listOf(-1197L, -74L, 150000001L), accounts.map { it.balanceMinor })
+                assertEquals(listOf(-1241L, -74L, 273456790L), accounts.map { it.balanceMinor })
                 assertEquals(0xFF123456L, accounts.first().colorArgb)
                 assertEquals("bills", accounts.first().iconKey)
                 assertTrue(accounts.first().excludeFromTotal)
@@ -101,6 +115,11 @@ class MoneyManagerImportTest {
 
                 val transactions = repository.transactions.first().associateBy { it.id }
                 assertEquals(setOf("spend", "earn", "history"), transactions.keys)
+                val homeTransactions = repository.homeLedger.first().flatMap { it.transactions }
+                assertEquals(
+                    setOf("spend", "earn", "history"),
+                    homeTransactions.map { it.id }.toSet(),
+                )
                 val spend = transactions.getValue("spend")
                 val earn = transactions.getValue("earn")
                 assertEquals("rub", spend.accountId)
@@ -188,10 +207,13 @@ class MoneyManagerImportTest {
             val repository = TrackerRepository(database)
             repository.initialize(Currency.USD, 4321)
             repository.createTag("Keep me")
+            repository.setShowBalanceAdjustments(true)
+            database.trackerDao().insertBalanceAdjustment(BalanceAdjustmentEntity("main", 50, 1))
             val oldSetup = repository.getSetup()
             val oldAccounts = repository.accounts.first()
             val oldCategories = repository.categories.first()
             val oldTags = repository.tags.first()
+            val oldBalanceHistory = repository.balanceHistory.first()
             database.openHelper.writableDatabase.execSQL(
                 "CREATE TRIGGER reject_import BEFORE UPDATE OF currencyCode ON setup " +
                     "BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END"
@@ -205,6 +227,7 @@ class MoneyManagerImportTest {
             assertEquals(oldAccounts, repository.accounts.first())
             assertEquals(oldCategories, repository.categories.first())
             assertEquals(oldTags, repository.tags.first())
+            assertEquals(oldBalanceHistory, repository.balanceHistory.first())
             assertTrue(repository.transactions.first().isEmpty())
             assertTrue(repository.transfers.first().isEmpty())
         }
@@ -280,7 +303,7 @@ private val fixtureSql =
         ('old-usd', 'Closed account', 'other', 4279383126, 'USD', 0, 0, 1, 8, '', 0),
         ('unreferenced', 'Unused account', 'other', 4279383126, 'USD', 0, 0, 1, 9, '', 0);
     CREATE TABLE account_balance (uid TEXT PRIMARY KEY, value INTEGER);
-    INSERT INTO account_balance VALUES ('rub', -1197), ('wallet', -74), ('savings', 150000001);
+    INSERT INTO account_balance VALUES ('rub', -1241), ('wallet', -74), ('savings', 273456790);
 
     CREATE TABLE category (
         uid TEXT PRIMARY KEY, title TEXT, type TEXT, icon TEXT, color INTEGER,
@@ -303,6 +326,10 @@ private val fixtureSql =
          '2026-12-01', '', 0),
         ('history', '2026-12-03T12:00:00.000Z', 'Income', 9100, 100, 'USD', NULL, NULL,
          '2026-12-03', '', 0),
+        ('increase', '2026-12-04T12:00:00Z', 'Income', 10000, 123456789, 'ct:USDT', 122, 'USD',
+         '2026-12-04', '', 0),
+        ('decrease', '2026-12-05T12:00:00Z', 'Expense', 44, 44, 'RUB', NULL, NULL,
+         '2026-12-05', '', 0),
         ('removed-transaction', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1);
 
     CREATE TABLE transfer (
@@ -328,7 +355,12 @@ private val fixtureSql =
         ('Transaction', 'spend', 'Tag', 'removed-tag', 0),
         ('Transaction', 'spend', 'Photo', 'synthetic.jpg', 0),
         ('Transaction', 'earn', 'Account', 'savings', 0),
+        ('Transaction', 'earn', 'Category', 'missing-category', 0),
         ('Transaction', 'earn', 'Tag', 'unused', 1),
+        ('Transaction', 'increase', 'Account', 'savings', 0),
+        ('Transaction', 'increase', 'Tag', 'food', 0),
+        ('Transaction', 'decrease', 'Account', 'rub', 0),
+        ('Transaction', 'decrease', 'Category', 'groceries', 1),
         ('Transaction', 'history', 'Account', 'old-usd', 0),
         ('Transaction', 'history', 'Category', 'salary', 0),
         ('Transaction', 'removed-transaction', 'Tag', 'food', 0),
