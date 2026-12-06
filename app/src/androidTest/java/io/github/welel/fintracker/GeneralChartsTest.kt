@@ -162,6 +162,7 @@ class GeneralChartsTest {
             accounts = listOf(AccountEntity("imported", "Imported", currency.name, 0)),
             categories = emptyList(),
             transactions = emptyList(),
+            balanceAdjustments = emptyList(),
             transfers = emptyList(),
             tags = emptyList(),
             transactionTags = emptyList(),
