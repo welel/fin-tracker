@@ -147,7 +147,13 @@ internal fun HomeRoute(
         hasRecordedTransactions = home.any { it.hasRecordedTransactions },
         selectedTab = selectedTab,
         kind = kind,
-        rangeLabel = range.displayLabel(today.year),
+        rangeLabel =
+            when {
+                kind == PeriodKind.MONTH && range.start.dayOfMonth == 1 ->
+                    range.start.format(monthYearFormat)
+                kind == PeriodKind.YEAR -> range.start.year.toString()
+                else -> range.displayLabel(today.year)
+            },
         onMenu = onMenu,
         onTabSelected = { selectedTab = it },
         onPeriodSelected = { selection ->
