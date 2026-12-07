@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.AccountFolderEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.TagEntity
 import io.github.welel.fintracker.data.TaggedTransaction
@@ -76,6 +77,7 @@ internal fun TransactionsScreen(
     listState: LazyListState,
     account: AccountEntity?,
     accounts: List<AccountEntity>?,
+    folders: List<AccountFolderEntity>,
     accountsById: Map<String, AccountEntity>,
     displayCurrency: Currency,
     balance: BigInteger?,
@@ -128,6 +130,7 @@ internal fun TransactionsScreen(
                                 LedgerAccountSelector(
                                     account,
                                     accounts,
+                                    folders,
                                     onAccountSelected,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )

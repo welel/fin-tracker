@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.AccountFolderEntity
 import io.github.welel.fintracker.data.BalanceAdjustmentEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.TagEntity
@@ -35,6 +36,7 @@ internal data class ImportedLedger(
     val transfers: List<TransferEntity>,
     val tags: List<TagEntity>,
     val transactionTags: List<TransactionTagEntity>,
+    val accountFolders: List<AccountFolderEntity> = emptyList(),
 )
 
 internal enum class BackupReadFailure {
@@ -48,10 +50,14 @@ internal class BackupReadException(val reason: BackupReadFailure, cause: Throwab
 internal class MoneyManagerBackupReader(context: Context) {
     private val cacheDir = context.applicationContext.cacheDir
 
-    suspend fun read(open: () -> InputStream, uncategorizedName: String): ImportedLedger =
+    suspend fun read(
+        open: () -> InputStream,
+        uncategorizedName: String,
+        archiveName: String,
+    ): ImportedLedger =
         withContext(Dispatchers.IO) {
             try {
-                readBackup(open, uncategorizedName, coroutineContext)
+                readBackup(open, uncategorizedName, archiveName, coroutineContext)
             } catch (error: Exception) {
                 when (error) {
                     is IOException,
@@ -70,6 +76,7 @@ internal class MoneyManagerBackupReader(context: Context) {
     private fun readBackup(
         open: () -> InputStream,
         uncategorizedName: String,
+        archiveName: String,
         context: CoroutineContext,
     ): ImportedLedger {
         val directory =
@@ -97,7 +104,7 @@ internal class MoneyManagerBackupReader(context: Context) {
             extractDatabase(archive, databaseFile, context)
             val flags = SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
             return SQLiteDatabase.openDatabase(databaseFile.path, null, flags).use { database ->
-                MoneyManagerDatabase(database, context).read(uncategorizedName)
+                MoneyManagerDatabase(database, context).read(uncategorizedName, archiveName)
             }
         } finally {
             directory.deleteRecursively()

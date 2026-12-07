@@ -2,7 +2,6 @@ package io.github.welel.fintracker.feature.accounts
 
 import android.database.sqlite.SQLiteException
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -39,10 +39,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -50,6 +48,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.AccountFolderEntity
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
@@ -80,7 +79,10 @@ internal fun AccountsRoute(
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onRefreshExchangeRates() }
     val rateState by exchangeRates.collectAsStateWithLifecycle()
-    val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
+    val accounts by repository.allAccounts.collectAsStateWithLifecycle(initialValue = null)
+    val folders by repository.accountFolders.collectAsStateWithLifecycle(initialValue = null)
+    val showDeleted by
+        repository.observeShowDeletedFolder().collectAsStateWithLifecycle(initialValue = false)
     val additionalCurrencies by
         repository.additionalBalanceCurrencies.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
@@ -91,10 +93,36 @@ internal fun AccountsRoute(
     var draftOrder by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
-    var archiveError by remember { mutableStateOf(false) }
-    var updatingArchive by remember { mutableStateOf(false) }
+    var folderError by remember { mutableStateOf(false) }
+    var savingFolder by remember { mutableStateOf(false) }
+    var folderAction by rememberSaveable { mutableStateOf<FolderAction?>(null) }
+    var folderTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    val openFolderAction = { action: FolderAction, id: String? ->
+        folderTargetId = id
+        folderAction = action
+    }
+    val changeFolder: (suspend () -> Unit) -> Unit = { write ->
+        if (!savingFolder) {
+            savingFolder = true
+            folderError = false
+            scope.launch {
+                try {
+                    write()
+                    folderAction = null
+                } catch (_: SQLiteException) {
+                    folderError = true
+                } catch (_: IllegalStateException) {
+                    folderError = true
+                } finally {
+                    savingFolder = false
+                }
+            }
+        }
+    }
     val order = draftOrder
-    val current = accounts
+    val (current, deleted) =
+        remember(accounts) { accounts?.partition { !it.deleted } ?: (null to emptyList()) }
+    val currentFolders = folders
     val cancelReorder = {
         draftOrder = null
         saveError = false
@@ -128,6 +156,12 @@ internal fun AccountsRoute(
                 },
                 actions = {
                     if (order == null) {
+                        TextButton(
+                            onClick = { openFolderAction(FolderAction.CREATE, null) },
+                            enabled = currentFolders != null,
+                        ) {
+                            Text(stringResource(R.string.account_folder_new))
+                        }
                         IconButton(onClick = onAdd, enabled = current != null) {
                             Icon(
                                 painterResource(R.drawable.symbol_add),
@@ -161,15 +195,16 @@ internal fun AccountsRoute(
             )
         }
     ) { padding ->
-        if (current == null) {
+        if (current == null || currentFolders == null) {
             loading()
         } else {
             val byId = current.associateBy { it.id }
-            val active = current.filterNot { it.archived }
-            val ordered = order?.mapNotNull(byId::get) ?: active
+            val ordered = order?.mapNotNull(byId::get) ?: current
             AccountsScreen(
                 accounts = current,
-                active = ordered,
+                orderedAccounts = ordered,
+                folders = currentFolders,
+                deleted = deleted.takeIf { showDeleted },
                 currency = currency,
                 rates = rateState.snapshot?.rates,
                 canOpenBalanceCurrencies = additionalCurrencies != null,
@@ -183,36 +218,50 @@ internal fun AccountsRoute(
                 reorganizing = order != null,
                 saving = saving,
                 saveError = saveError,
-                archiveError = archiveError,
+                folderError = folderError,
                 onEdit = onEdit,
                 onDelete = onDelete,
                 onTransferHistory = onTransferHistory,
                 onNewTransfer = onNewTransfer,
-                onReorganize = { draftOrder = ArrayList(active.map { it.id }) },
-                onArchiveChange = { account ->
-                    if (!updatingArchive) {
-                        updatingArchive = true
-                        archiveError = false
-                        scope.launch {
-                            try {
-                                val updated =
-                                    repository.setAccountArchived(account.id, !account.archived)
-                                archiveError = !updated
-                            } catch (_: SQLiteException) {
-                                archiveError = true
-                            } catch (_: IllegalStateException) {
-                                archiveError = true
-                            } finally {
-                                updatingArchive = false
-                            }
-                        }
-                    }
-                },
+                onReorganize = { draftOrder = ArrayList(current.map { it.id }) },
+                onMoveToFolder = { openFolderAction(FolderAction.MOVE, it) },
+                onRenameFolder = { openFolderAction(FolderAction.RENAME, it) },
+                onDeleteFolder = { openFolderAction(FolderAction.DELETE, it) },
+                onRestore = { id -> changeFolder { check(repository.restoreAccount(id)) } },
                 onMove = { from, to ->
                     draftOrder = ArrayList(ordered.map { it.id }).apply { add(to, removeAt(from)) }
                 },
             )
         }
+    }
+    val action = folderAction
+    if (action != null && currentFolders != null && current != null) {
+        val folder = currentFolders.firstOrNull { it.id == folderTargetId }
+        val account = current.firstOrNull { it.id == folderTargetId }
+        AccountFolderDialog(
+            action = action,
+            folder = folder,
+            account = account,
+            folders = currentFolders,
+            saving = savingFolder,
+            failed = folderError,
+            onDismiss = {
+                if (!savingFolder) {
+                    folderAction = null
+                    folderError = false
+                }
+            },
+            onSaveName = { name ->
+                changeFolder {
+                    if (folder == null) repository.createAccountFolder(name)
+                    else repository.renameAccountFolder(folder.id, name)
+                }
+            },
+            onDelete = { id -> changeFolder { repository.deleteAccountFolder(id) } },
+            onMove = { id, folderId ->
+                changeFolder { repository.moveAccountToFolder(id, folderId) }
+            },
+        )
     }
     val selected = additionalCurrencies
     val draft = currencyDraft
@@ -262,7 +311,9 @@ internal fun AccountsRoute(
 @Composable
 private fun AccountsScreen(
     accounts: List<AccountEntity>,
-    active: List<AccountEntity>,
+    orderedAccounts: List<AccountEntity>,
+    folders: List<AccountFolderEntity>,
+    deleted: List<AccountEntity>?,
     currency: Currency,
     rates: ExchangeRates?,
     canOpenBalanceCurrencies: Boolean,
@@ -271,18 +322,31 @@ private fun AccountsScreen(
     reorganizing: Boolean,
     saving: Boolean,
     saveError: Boolean,
-    archiveError: Boolean,
+    folderError: Boolean,
     onEdit: (String) -> Unit,
     onDelete: (String) -> Unit,
     onTransferHistory: () -> Unit,
     onNewTransfer: () -> Unit,
     onReorganize: () -> Unit,
-    onArchiveChange: (AccountEntity) -> Unit,
+    onMoveToFolder: (String) -> Unit,
+    onRenameFolder: (String) -> Unit,
+    onDeleteFolder: (String) -> Unit,
+    onRestore: (String) -> Unit,
     onMove: (Int, Int) -> Unit,
 ) {
     val roundToWhole = !LocalMoneyDisplay.current.dontRound
-    val archived = accounts.filter { it.archived }
-    var archiveExpanded by rememberSaveable { mutableStateOf(false) }
+    val byFolder = accounts.groupBy { it.folderId }
+    var expandedFolders by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var deletedExpanded by rememberSaveable { mutableStateOf(false) }
+    val accountRow: @Composable (AccountEntity) -> Unit = { account ->
+        AccountRow(
+            account = account,
+            onEdit = { onEdit(account.id) },
+            onReorganize = onReorganize,
+            onMoveToFolder = if (folders.isNotEmpty()) ({ onMoveToFolder(account.id) }) else null,
+            onDelete = if (accounts.size > 1) ({ onDelete(account.id) }) else null,
+        )
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(20.dp),
@@ -348,7 +412,7 @@ private fun AccountsScreen(
                         }
                         TextButton(
                             onClick = onNewTransfer,
-                            enabled = active.transferSourceAccounts().isNotEmpty(),
+                            enabled = accounts.transferSourceAccounts().isNotEmpty(),
                         ) {
                             Text(stringResource(R.string.transfer_new))
                         }
@@ -361,65 +425,79 @@ private fun AccountsScreen(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                if (archiveError && !reorganizing) {
+                if (folderError && !reorganizing) {
                     Text(
-                        stringResource(R.string.account_archive_failed),
+                        stringResource(R.string.account_folder_failed),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
         }
-        itemsIndexed(active, key = { _, account -> account.id }) { index, account ->
-            AccountRow(
-                account = account,
-                onEdit = { onEdit(account.id) },
-                onReorganize = onReorganize,
-                onArchiveChange = if (active.size > 1) ({ onArchiveChange(account) }) else null,
-                onDelete = if (active.size > 1) ({ onDelete(account.id) }) else null,
-                reorganizing = reorganizing,
-            ) {
-                MoveAccountButton(account.name, up = true, enabled = !saving && index > 0) {
-                    onMove(index, index - 1)
-                }
-                MoveAccountButton(
-                    account.name,
-                    up = false,
-                    enabled = !saving && index < active.lastIndex,
-                ) {
-                    onMove(index, index + 1)
+        if (reorganizing) {
+            itemsIndexed(orderedAccounts, key = { _, account -> "account:${account.id}" }) {
+                index,
+                account ->
+                AccountRow(account = account, reorganizing = true) {
+                    MoveAccountButton(account.name, up = true, enabled = !saving && index > 0) {
+                        onMove(index, index - 1)
+                    }
+                    MoveAccountButton(
+                        account.name,
+                        up = false,
+                        enabled = !saving && index < orderedAccounts.lastIndex,
+                    ) {
+                        onMove(index, index + 1)
+                    }
                 }
             }
-        }
-        if (!reorganizing && archived.isNotEmpty()) {
-            item {
-                val description = archiveStateDescription(archiveExpanded)
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .semantics { stateDescription = description }
-                            .clickable(role = Role.Button) { archiveExpanded = !archiveExpanded }
-                            .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.account_archive),
-                        style = MaterialTheme.typography.titleMedium,
+        } else {
+            items(byFolder[null].orEmpty(), key = { "account:${it.id}" }) { accountRow(it) }
+            folders.forEach { folder ->
+                val expanded = folder.id in expandedFolders
+                item(key = "folder:${folder.id}") {
+                    AccountFolderHeader(
+                        name = folder.name,
+                        expanded = expanded,
+                        onToggle = {
+                            expandedFolders =
+                                if (expanded) expandedFolders - folder.id
+                                else expandedFolders + folder.id
+                        },
+                        onRename = { onRenameFolder(folder.id) },
+                        onDelete = { onDeleteFolder(folder.id) },
                     )
-                    ArchiveArrow(archiveExpanded)
+                }
+                if (expanded) {
+                    items(byFolder[folder.id].orEmpty(), key = { "account:${it.id}" }) {
+                        accountRow(it)
+                    }
                 }
             }
-            if (archiveExpanded) {
-                itemsIndexed(archived, key = { _, account -> account.id }) { _, account ->
-                    AccountRow(
-                        account = account,
-                        onEdit = { onEdit(account.id) },
-                        onReorganize = null,
-                        onArchiveChange = { onArchiveChange(account) },
-                        onDelete = { onDelete(account.id) },
-                        reorganizing = false,
-                    ) {}
+            if (deleted != null) {
+                item(key = "deleted-folder") {
+                    AccountFolderHeader(
+                        name = stringResource(R.string.account_deleted_folder),
+                        expanded = deletedExpanded,
+                        onToggle = { deletedExpanded = !deletedExpanded },
+                    )
+                    if (deletedExpanded && deleted.isEmpty()) {
+                        Text(
+                            stringResource(R.string.account_deleted_empty),
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+                if (deletedExpanded) {
+                    items(deleted, key = { "account:${it.id}" }) { account ->
+                        AccountRow(
+                            account = account,
+                            onRestore =
+                                if (account.deletedByUser) {
+                                    { onRestore(account.id) }
+                                } else null,
+                        )
+                    }
                 }
             }
         }
@@ -429,12 +507,13 @@ private fun AccountsScreen(
 @Composable
 private fun AccountRow(
     account: AccountEntity,
-    onEdit: () -> Unit,
-    onReorganize: (() -> Unit)?,
-    onArchiveChange: (() -> Unit)?,
-    onDelete: (() -> Unit)?,
-    reorganizing: Boolean,
-    moveActions: @Composable () -> Unit,
+    onEdit: (() -> Unit)? = null,
+    onReorganize: (() -> Unit)? = null,
+    onMoveToFolder: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    onRestore: (() -> Unit)? = null,
+    reorganizing: Boolean = false,
+    moveActions: @Composable () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Box {
@@ -443,7 +522,7 @@ private fun AccountRow(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             val rowAction =
-                if (reorganizing) Modifier
+                if (onEdit == null) Modifier
                 else
                     Modifier.combinedClickable(
                         onClick = onEdit,
@@ -464,6 +543,11 @@ private fun AccountRow(
                     if (reorganizing) AccountBalance(account)
                 }
                 if (reorganizing) moveActions() else AccountBalance(account)
+                if (onRestore != null) {
+                    TextButton(onClick = onRestore) {
+                        Text(stringResource(R.string.account_restore))
+                    }
+                }
             }
         }
         if (!reorganizing) {
@@ -477,19 +561,12 @@ private fun AccountRow(
                         },
                     )
                 }
-                if (onArchiveChange != null) {
+                if (onMoveToFolder != null) {
                     DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(
-                                    if (account.archived) R.string.account_unarchive
-                                    else R.string.account_move_to_archive
-                                )
-                            )
-                        },
+                        text = { Text(stringResource(R.string.account_folder_move)) },
                         onClick = {
                             menuOpen = false
-                            onArchiveChange()
+                            onMoveToFolder()
                         },
                     )
                 }

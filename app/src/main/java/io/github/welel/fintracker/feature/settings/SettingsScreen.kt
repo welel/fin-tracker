@@ -45,8 +45,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.AccountFolderEntity
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.update.UpdateRelease
+import io.github.welel.fintracker.feature.accounts.AccountMenuItems
 import io.github.welel.fintracker.feature.trackerTopAppBarColors
 import io.github.welel.fintracker.feature.update.UpdateState
 import io.github.welel.fintracker.launchExternalActivity
@@ -63,6 +65,7 @@ internal enum class PreferenceSaveState {
 
 internal class DefaultAccountViewModel(private val repository: TrackerRepository) : ViewModel() {
     val accounts = repository.accounts
+    val folders = repository.accountFolders
     val defaultId = repository.observeDefaultAccountId()
     private val mutableSaveState = MutableStateFlow(PreferenceSaveState.IDLE)
     val saveState = mutableSaveState.asStateFlow()
@@ -316,6 +319,7 @@ internal fun AppVersionPreference(
 @Composable
 internal fun DefaultAccountPreference(model: DefaultAccountViewModel) {
     val accounts by model.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val folders by model.folders.collectAsStateWithLifecycle(initialValue = emptyList())
     val defaultId by model.defaultId.collectAsStateWithLifecycle(initialValue = null)
     val saveState by model.saveState.collectAsStateWithLifecycle()
     AccountPreference(
@@ -323,6 +327,7 @@ internal fun DefaultAccountPreference(model: DefaultAccountViewModel) {
         emptyChoice = R.string.transaction_account_unselected,
         saveError = R.string.default_account_save_failed,
         accounts = accounts,
+        folders = folders,
         selectedId = defaultId,
         saveState = saveState,
         onSelect = model::select,
@@ -335,11 +340,12 @@ internal fun AccountPreference(
     @StringRes emptyChoice: Int,
     @StringRes saveError: Int,
     accounts: List<AccountEntity>,
+    folders: List<AccountFolderEntity>,
     selectedId: String?,
     saveState: PreferenceSaveState,
     onSelect: (String?) -> Unit,
 ) {
-    val activeAccounts = accounts.filterNot { it.archived || it.deleted }
+    val activeAccounts = accounts.filterNot { it.deleted }
     val unselected = stringResource(emptyChoice)
     var expanded by remember { mutableStateOf(false) }
     val select: (String?) -> Unit = { id ->
@@ -364,12 +370,7 @@ internal fun AccountPreference(
             )
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 DropdownMenuItem(text = { Text(unselected) }, onClick = { select(null) })
-                activeAccounts.forEach { account ->
-                    DropdownMenuItem(
-                        text = { Text(account.name) },
-                        onClick = { select(account.id) },
-                    )
-                }
+                AccountMenuItems(activeAccounts, folders, onSelect = select)
             }
         }
         if (saveState == PreferenceSaveState.FAILED) {

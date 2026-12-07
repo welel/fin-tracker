@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -120,10 +121,10 @@ class AccountsTest {
                 select("Select currency")
                 field("Search").performTextReplacement("usdt")
                 option("USDT").performClick()
-                fillField("Opening balance", "0.0000001")
+                fillField("Opening balance", "0.000000001")
                 text("Add").performClick()
-                text("Enter a valid amount with up to 6 decimal places.").assertIsDisplayed()
-                fillField("Opening balance", "0.000001")
+                waitForText("Enter a valid amount with up to 8 decimal places.")
+                fillField("Opening balance", "0.00000001")
                 text("Add").performClick()
                 waitForText("Tether savings")
                 row("Tether savings", "0 USDT").assertIsDisplayed()
@@ -176,9 +177,11 @@ class AccountsTest {
             fillField("Account name", "Savings")
             select("More icons")
             option("Cafe").performClick()
+            compose.waitUntil(10_000L) { !compose.onNode(isDialog()).isDisplayed() }
             option("Cafe").assertIsSelected()
             field("Account name").assertTextContains("Savings")
             select("More colors")
+            compose.waitUntil(10_000L) { option("Purple").isDisplayed() }
             option("Purple").performClick()
             option("Purple").assertIsSelected()
             fillField("Note", ACCOUNT_NOTE)

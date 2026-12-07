@@ -4,7 +4,6 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
@@ -15,7 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
 import androidx.test.core.app.ActivityScenario
@@ -46,7 +45,7 @@ class AccountDeletionTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
-    fun cancelFromTheFormAndFromFinalConfirmationPreservesTheLedger() = withLedger {
+    fun cancelFromTheFormAndListPreservesTheLedger() = withLedger {
         ActivityScenario.launch(MainActivity::class.java).use {
             openAccounts()
             waitFor(accountRow("Main", "-30 RUB")).performClick()
@@ -57,7 +56,7 @@ class AccountDeletionTest {
             waitFor(text("Edit account"))
             description("Back").performClick()
 
-            openFullDeletionTransfer()
+            openDeletion()
             waitFor(dialogAction("Cancel")).performClick()
             waitFor(accountRow("Main", "-30 RUB"))
             waitFor(accountRow("B", "40 RUB"))
@@ -70,62 +69,67 @@ class AccountDeletionTest {
     }
 
     @Test
-    fun fullDeletionShowsCounterpartyReversalAndTransfersTheSignedDebtOnConfirmation() =
-        withLedger {
-            ActivityScenario.launch(MainActivity::class.java).use {
-                openAccounts()
-                openFullDeletionTransfer()
-                waitFor(dialogText("Transfer -30 RUB to B and delete the account?"))
-                waitFor(dialogAction("Transfer")).performClick()
-                waitFor(accountRow("B", "-20 RUB"))
-                text("Main").assertDoesNotExist()
-
-                waitFor(accountRow("B", "-20 RUB")).performTouchInput { longClick() }
-                waitFor(menuAction("Reorganize"))
-                menuAction("Delete").assertDoesNotExist()
-            }
+    fun deletedVisibilityPersistsAndRestoreKeepsBalanceAndReturnsToFolder() = withLedger {
+        withRepository { repository ->
+            repository.createAccountFolder("Reserve")
+            repository.moveAccountToFolder(B_ID, repository.accountFolders.first().single().id)
         }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openAccounts()
+            text("Deleted").assertDoesNotExist()
+            openDeletion()
+            dialogAction("Delete").performClick()
+            waitFor(text("Total"))
+            text("Main").assertDoesNotExist()
+            text("Deleted").assertDoesNotExist()
 
-    @Test
-    fun deletingAnAccountCanTransferDebtToAnotherCurrencyOffline() =
-        withLedger(addDollars = true) {
-            ActivityScenario.launch(MainActivity::class.java).use {
-                openAccounts()
-                openFullDeletionTransfer(recipient = "Dollars")
-                waitFor(dialogText("This transfer moves a debt to the destination account."))
-                val credit = compose.onNode(hasSetTextAction() and hasText("Credit amount"))
-                waitFor(credit).performTextReplacement("0.35")
-                waitFor(dialogText("Dollars: 5 USD → 4.65 USD"))
-                dialogAction("Transfer").performClick()
-                waitFor(accountRow("Dollars", "5 USD"))
-                waitFor(accountRow("B", "10 RUB"))
-            }
+            waitFor(text("Reserve")).performClick()
+            waitFor(accountRow("B", "40 RUB")).performTouchInput { longClick() }
+            waitFor(menuAction("Reorganize"))
+            menuAction("Delete").assertDoesNotExist()
+            InstrumentationRegistry.getInstrumentation()
+                .sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            waitFor(accountRow("B", "40 RUB")).performClick()
+            waitFor(text("Edit account"))
+            text("Delete").assertDoesNotExist()
+            description("Back").performClick()
+
+            waitFor(description("Open menu")).performClick()
+            waitFor(action("Settings")).performClick()
+            waitFor(action("Personalization")).performClick()
+            action("Show Deleted folder").performScrollTo().performClick()
             withRepository { repository ->
-                val closing = repository.transfers.first().single()
-                assertEquals(-3_000L, closing.transfer.fromAmountMinor)
-                assertEquals(-35L, closing.transfer.toAmountMinor)
+                assertTrue(repository.observeShowDeletedFolder().first())
             }
         }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openAccounts()
+            waitFor(text("Deleted")).performClick()
+            waitFor(text("Main"))
+            waitFor(text("-30 RUB"))
+            waitFor(action("Restore")).performClick()
+            waitFor(accountRow("Main", "-30 RUB"))
+            waitFor(text("Reserve")).performClick()
+            waitFor(accountRow("B", "40 RUB"))
+        }
+        withRepository { repository ->
+            assertEquals(null, repository.getSetup()?.defaultAccountId)
+            assertEquals(-3_000L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+            assertEquals(4_000L, repository.getAccount(B_ID)?.balanceMinor)
+            assertEquals(1, repository.transactions.first().size)
+            assertEquals(1, repository.transfers.first().size)
+        }
+    }
 
     private fun openAccounts() {
         waitFor(description("Open menu")).performClick()
         waitFor(action("Accounts")).performClick()
     }
 
-    private fun openFullDeletionTransfer(recipient: String = "B") {
+    private fun openDeletion() {
         waitFor(accountRow("Main", "-30 RUB")).performTouchInput { longClick() }
         waitFor(menuAction("Delete")).performClick()
         waitFor(dialogText("Delete account Main?"))
-        dialogAction("Delete").performClick()
-        waitFor(dialogAction("Delete account along with all transactions")).performClick()
-        waitFor(dialogText("Confirm account deletion"))
-        waitFor(dialogText("B: 40 RUB → 10 RUB"))
-        dialogAction("Continue").performClick()
-        waitFor(dialogText("Transfer funds to another account?"))
-        dialogAction("Transfer").performClick()
-        waitFor(dialogText("Select destination account"))
-        dialogAction(recipient).performClick()
-        waitFor(dialogText("Confirm balance transfer"))
     }
 
     private fun accountRow(name: String, balance: String) =
@@ -155,7 +159,7 @@ class AccountDeletionTest {
         return node
     }
 
-    private fun withLedger(addDollars: Boolean = false, test: () -> Unit) {
+    private fun withLedger(test: () -> Unit) {
         var ownsDatabase = false
         try {
             withRepository { repository ->
@@ -178,21 +182,6 @@ class AccountDeletionTest {
                             false,
                         ),
                 )
-                if (addDollars) {
-                    repository.saveAccount(
-                        "usd",
-                        isNew = true,
-                        AccountDetails(
-                            "Dollars",
-                            500L,
-                            DEFAULT_ACCOUNT_ICON,
-                            DEFAULT_ACCOUNT_COLOR,
-                            "",
-                            false,
-                            Currency.USD,
-                        ),
-                    )
-                }
                 repository.setDefaultAccount(MAIN_ACCOUNT_ID)
                 val today = LocalDate.now()
                 repository.addTransaction(

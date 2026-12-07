@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -27,11 +28,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.AccountFolderEntity
 
 @Composable
 internal fun LedgerAccountSelector(
     selectedAccount: AccountEntity?,
     accounts: List<AccountEntity>,
+    folders: List<AccountFolderEntity>,
     onAccountSelected: (String?) -> Unit,
     modifier: Modifier = Modifier,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
@@ -66,7 +69,7 @@ internal fun LedgerAccountSelector(
                     onAccountSelected(null)
                 },
             )
-            AccountMenuItems(accounts) { id ->
+            AccountMenuItems(accounts, folders) { id ->
                 expanded = false
                 onAccountSelected(id)
             }
@@ -75,41 +78,51 @@ internal fun LedgerAccountSelector(
 }
 
 @Composable
-internal fun AccountMenuItems(accounts: List<AccountEntity>, onSelect: (String) -> Unit) {
-    var archiveExpanded by remember { mutableStateOf(false) }
-    accounts
-        .filterNot { it.archived }
-        .forEach { account ->
-            DropdownMenuItem(text = { Text(account.name) }, onClick = { onSelect(account.id) })
-        }
-    val archived = accounts.filter { it.archived }
-    if (archived.isNotEmpty()) {
-        val description = archiveStateDescription(archiveExpanded)
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.account_archive)) },
-            onClick = { archiveExpanded = !archiveExpanded },
-            trailingIcon = { ArchiveArrow(archiveExpanded) },
-            modifier = Modifier.semantics { stateDescription = description },
-        )
-        if (archiveExpanded) {
-            archived.forEach { account ->
-                DropdownMenuItem(
-                    text = { Text(account.name, Modifier.padding(start = 12.dp)) },
-                    onClick = { onSelect(account.id) },
-                )
+internal fun AccountMenuItems(
+    accounts: List<AccountEntity>,
+    folders: List<AccountFolderEntity>,
+    accountLabel: @Composable (AccountEntity) -> Unit = { Text(it.name) },
+    onSelect: (String) -> Unit,
+) {
+    val byFolder = accounts.filterNot { it.deleted }.groupBy { it.folderId }
+    var expandedFolders by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    byFolder[null].orEmpty().forEach { account ->
+        DropdownMenuItem(text = { accountLabel(account) }, onClick = { onSelect(account.id) })
+    }
+    folders.forEach { folder ->
+        val members = byFolder[folder.id].orEmpty()
+        if (members.isNotEmpty()) {
+            val expanded = folder.id in expandedFolders
+            val description = folderStateDescription(expanded)
+            DropdownMenuItem(
+                text = { Text(folder.name) },
+                onClick = {
+                    expandedFolders =
+                        if (expanded) expandedFolders - folder.id else expandedFolders + folder.id
+                },
+                trailingIcon = { FolderArrow(expanded) },
+                modifier = Modifier.semantics { stateDescription = description },
+            )
+            if (expanded) {
+                members.forEach { account ->
+                    DropdownMenuItem(
+                        text = { Box(Modifier.padding(start = 12.dp)) { accountLabel(account) } },
+                        onClick = { onSelect(account.id) },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-internal fun archiveStateDescription(expanded: Boolean) =
+internal fun folderStateDescription(expanded: Boolean) =
     stringResource(
-        if (expanded) R.string.account_archive_expanded else R.string.account_archive_collapsed
+        if (expanded) R.string.account_folder_expanded else R.string.account_folder_collapsed
     )
 
 @Composable
-internal fun ArchiveArrow(expanded: Boolean) {
+internal fun FolderArrow(expanded: Boolean) {
     Icon(
         painterResource(R.drawable.symbol_forward),
         contentDescription = null,

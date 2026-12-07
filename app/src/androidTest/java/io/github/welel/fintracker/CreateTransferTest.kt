@@ -51,14 +51,42 @@ class CreateTransferTest {
 
     @Test
     fun newTransferIsUnavailableWithOneActiveAccount() =
-        withLedger(reserveArchived = true) {
+        withLedger(reserveDeleted = true) {
             launchLedger().use {
                 openDrawerItem("Accounts")
-                waitFor(text("Archive"))
                 waitFor(text("New transfer")).assertIsNotEnabled()
                 text("Create transfer").assertDoesNotExist()
             }
         }
+
+    @Test
+    fun transferPickerExpandsFolderAndUsesTheAccountInsideIt() = withLedger {
+        withRepository { repository ->
+            repository.createAccountFolder("Savings")
+            repository.moveAccountToFolder(
+                RESERVE_ID,
+                repository.accountFolders.first().single().id,
+            )
+        }
+        launchLedger().use { activity ->
+            openDrawerItem("Accounts")
+            openForm()
+            selectSource()
+            action(TO_ACCOUNT).performScrollTo().performClick()
+            waitFor(accountOption("Savings")).performClick()
+            waitFor(accountOption("Reserve")).performClick()
+            waitFor(text("100 RUB"))
+            field("Transfer amount").performScrollTo().performTextReplacement("25")
+            hideKeyboard(activity)
+            action("Add").performClick()
+            waitFor(text("New transfer"))
+        }
+        withRepository { repository ->
+            val entry = repository.transfers.first().single().transfer
+            assertEquals(RESERVE_ID, entry.toAccountId)
+            assertEquals(2_500L, entry.toAmountMinor)
+        }
+    }
 
     @Test
     fun requiresDistinctAccountsAndAValidAmountAndDiscardsOnlyAfterConfirmation() = withLedger {
@@ -104,7 +132,7 @@ class CreateTransferTest {
     }
 
     @Test
-    fun calculatorTransferChangesBothBalancesAndStaysInHistoryAfterArchive() = withLedger {
+    fun calculatorTransferChangesBothBalancesAndStaysInHistoryAfterDeletion() = withLedger {
         val firstDay = LocalDate.now()
         launchLedger().use { activity ->
             openDrawerItem("Accounts")
@@ -126,9 +154,15 @@ class CreateTransferTest {
             waitFor(text("2,100 RUB"))
             waitFor(accountRow("Main", "1,874 RUB"))
             waitFor(accountRow("Reserve", "226 RUB")).performTouchInput { longClick() }
-            waitFor(compose.onNode(hasText("Move to Archive") and hasAnyAncestor(isPopup())))
+            waitFor(compose.onNode(hasText("Delete") and hasAnyAncestor(isPopup()))).performClick()
+            waitFor(text("Delete account Reserve?"))
+            waitFor(
+                    compose.onNode(
+                        hasClickAction() and hasText("Delete") and hasAnyAncestor(isDialog())
+                    )
+                )
                 .performClick()
-            waitFor(text("Archive"))
+            compose.waitUntil(10_000L) { !accountRow("Reserve", "226 RUB").isDisplayed() }
             waitFor(text("New transfer")).assertIsNotEnabled()
         }
 
@@ -151,7 +185,7 @@ class CreateTransferTest {
                     firstDay.toEpochDay()..LocalDate.now().toEpochDay()
             )
             assertEquals(COMMENT, entry.transfer.comment)
-            assertTrue(checkNotNull(repository.getAccount(RESERVE_ID)).archived)
+            assertTrue(checkNotNull(repository.getAccount(RESERVE_ID)).deleted)
             assertTrue(repository.transactions.first().isEmpty())
         }
     }
@@ -326,7 +360,7 @@ class CreateTransferTest {
     }
 
     private fun withLedger(
-        reserveArchived: Boolean = false,
+        reserveDeleted: Boolean = false,
         extraCurrencies: Boolean = false,
         rateMode: String? = null,
         test: () -> Unit,
@@ -372,7 +406,7 @@ class CreateTransferTest {
                         )
                     }
                 }
-                if (reserveArchived) repository.setAccountArchived(RESERVE_ID, archived = true)
+                if (reserveDeleted) repository.deleteAccount(RESERVE_ID)
             }
             if (rateMode != null) fixture.writeText("mode=$rateMode\nnow=2026-01-15T12:00:00Z\n")
             test()

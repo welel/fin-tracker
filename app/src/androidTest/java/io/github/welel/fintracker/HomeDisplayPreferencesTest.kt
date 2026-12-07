@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isHeading
@@ -177,8 +178,13 @@ class HomeDisplayPreferencesTest {
                 openSection("Accounts")
                 waitFor(hasClickAction() and hasText("B") and hasText("300 RUB"))
                     .performTouchInput { longClick() }
-                option("Move to Archive").performClick()
-                waitFor(hasText("Archive"))
+                option("Delete").performClick()
+                waitFor(hasText("Delete account B?"))
+                waitFor(hasClickAction() and hasText("Delete") and hasAnyAncestor(isDialog()))
+                    .performClick()
+                compose.waitUntil(10_000L) {
+                    !compose.onNodeWithText("Delete account B?").isDisplayed()
+                }
                 pressBack()
                 assertHome("Total", "Income", "Month")
                 openSettings("Personalization")

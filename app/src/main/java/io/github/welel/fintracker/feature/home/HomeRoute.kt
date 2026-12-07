@@ -57,6 +57,7 @@ internal fun HomeRoute(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onRefreshExchangeRates() }
     val rateState by exchangeRates.collectAsStateWithLifecycle()
     val ledger by repository.homeLedger.collectAsStateWithLifecycle(initialValue = null)
+    val folders by repository.accountFolders.collectAsStateWithLifecycle(initialValue = emptyList())
     val categories by repository.categories.collectAsStateWithLifecycle(initialValue = null)
     val home = ledger
     val metadata = categories
@@ -67,27 +68,13 @@ internal fun HomeRoute(
 
     val accounts = remember(home) { home.map { it.account }.filterNot { it.deleted } }
     var accountId by rememberSaveable { mutableStateOf(initialAccountId) }
-    var selectedFromArchive by rememberSaveable { mutableStateOf(false) }
-    val requestedAccountId = accountId
-    val selectedAccount =
-        accounts.firstOrNull {
-            it.id == requestedAccountId && (!it.archived || selectedFromArchive)
-        }
-    LaunchedEffect(requestedAccountId, selectedAccount?.archived) {
-        if (selectedAccount == null && accountId == requestedAccountId) {
-            accountId = null
-            selectedFromArchive = false
-        } else if (selectedAccount?.archived == false) {
-            selectedFromArchive = false
-        }
-    }
+    val selectedAccount = accounts.firstOrNull { it.id == accountId }
+    LaunchedEffect(accountId, selectedAccount?.id) { if (selectedAccount == null) accountId = null }
     val defaultAccountId = home.firstOrNull()?.defaultAccountId
     val initialFormAccount =
-        if (selectedAccount?.archived == true) null
-        else
-            selectedAccount
-                ?: accounts.firstOrNull { it.id == defaultAccountId && !it.archived }
-                ?: accounts.singleOrNull()
+        selectedAccount
+            ?: accounts.firstOrNull { it.id == defaultAccountId }
+            ?: accounts.singleOrNull()
     val displayCurrency = selectedAccount?.currency ?: currency
     val nativeBalance =
         selectedAccount?.balanceMinor?.toBigInteger() ?: accounts.totalBalanceMinor(displayCurrency)
@@ -148,14 +135,12 @@ internal fun HomeRoute(
     HomeScreen(
         selectedAccount = selectedAccount,
         accounts = accounts,
+        folders = folders,
         balanceMinor = balanceMinor,
         ratesTimestamp = ratesTimestamp,
         ratesStale = rateState.isStale,
         currency = displayCurrency,
-        onAccountSelected = { id ->
-            selectedFromArchive = accounts.any { it.id == id && it.archived }
-            accountId = id
-        },
+        onAccountSelected = { accountId = it },
         onEditBalance = onEditBalance,
         summary = summary,
         categories = categoriesById,

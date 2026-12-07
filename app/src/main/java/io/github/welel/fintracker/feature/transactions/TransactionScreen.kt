@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.AccountFolderEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
@@ -75,6 +76,7 @@ internal fun TransactionScreen(
     accountCurrency: Currency,
     rates: ExchangeRates?,
     accounts: List<AccountEntity>,
+    folders: List<AccountFolderEntity>,
     categories: List<CategoryEntity>,
     today: LocalDate,
     hintVisible: Boolean,
@@ -227,6 +229,7 @@ internal fun TransactionScreen(
                 }
                 TransactionAccount(
                     accounts,
+                    folders,
                     state,
                     active,
                     onAccount,
@@ -364,6 +367,7 @@ private fun TransactionHint(onDismiss: () -> Unit) {
 @Composable
 private fun TransactionAccount(
     accounts: List<AccountEntity>,
+    folders: List<AccountFolderEntity>,
     state: TransactionUiState,
     enabled: Boolean,
     onAccount: (String?) -> Unit,
@@ -390,7 +394,7 @@ private fun TransactionAccount(
                         expanded = false
                     },
                 )
-                AccountMenuItems(accounts) { id ->
+                AccountMenuItems(accounts, folders) { id ->
                     onAccount(id)
                     expanded = false
                 }
