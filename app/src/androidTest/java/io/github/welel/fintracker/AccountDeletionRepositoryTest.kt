@@ -188,8 +188,8 @@ class AccountDeletionRepositoryTest {
     }
 
     @Test
-    fun openingUnsupportedOldSchemaDoesNotDestroyOriginalFile() = runBlocking {
-        val name = "prior-account-schema-test.db"
+    fun openingUnsupportedNewerSchemaDoesNotDestroyOriginalFile() = runBlocking {
+        val name = "future-account-schema-test.db"
         context.deleteDatabase(name)
         val path = context.getDatabasePath(name)
         try {
@@ -197,16 +197,16 @@ class AccountDeletionRepositoryTest {
             SQLiteDatabase.openOrCreateDatabase(path, null).use { db ->
                 db.execSQL("CREATE TABLE old_data (id INTEGER PRIMARY KEY)")
                 db.execSQL("INSERT INTO old_data VALUES (42)")
-                db.version = 20
+                db.version = 22
             }
-            Room.databaseBuilder(context, TrackerDatabase::class.java, name).build().useDatabase {
+            TrackerDatabase.open(context, name).useDatabase {
                 assertTrue(
                     runCatching { TrackerRepository(it).getSetup() }.exceptionOrNull()
                         is IllegalStateException
                 )
             }
             SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-                assertEquals(20, db.version)
+                assertEquals(22, db.version)
                 db.rawQuery("SELECT id FROM old_data", null).use { rows ->
                     assertTrue(rows.moveToFirst())
                     assertEquals(42, rows.getInt(0))
