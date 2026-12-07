@@ -135,7 +135,7 @@ internal class MoneyManagerDatabase(
         rows(
                 """
                 SELECT uid, title, icon, color, currencyCode, ignoreInBalance, isRemoved, comment,
-                    position, isArchived FROM account
+                    position, isArchived, isActive FROM account
                 WHERE isRemoved = 0 OR uid IN (
                     SELECT link.otherUid FROM sync_link AS link
                     JOIN "transaction" AS source ON source.uid = link.entityUid
@@ -151,7 +151,7 @@ internal class MoneyManagerDatabase(
                 """
             ) {
                 long("position")
-                val deleted = flag("isRemoved")
+                val deleted = flag("isRemoved") || !flag("isActive")
                 AccountEntity(
                     id = id(),
                     name = text("title"),
