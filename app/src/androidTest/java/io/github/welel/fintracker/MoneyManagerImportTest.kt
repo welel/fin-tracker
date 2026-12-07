@@ -330,7 +330,7 @@ class MoneyManagerImportTest {
             .read(
                 open = { file.inputStream() },
                 uncategorizedName = "Uncategorized",
-                archiveName = context.getString(R.string.import_archive_folder),
+                archiveName = context.getString(R.string.archive_folder_name),
             )
 }
 

@@ -71,7 +71,7 @@ internal class ImportViewModel(
                                 ?: throw IOException("Backup is unavailable")
                         },
                         uncategorizedName = application.getString(R.string.import_uncategorized),
-                        archiveName = application.getString(R.string.import_archive_folder),
+                        archiveName = application.getString(R.string.archive_folder_name),
                     )
             repository.replaceLedger(ledger)
         },

@@ -101,7 +101,7 @@
     <string name="import_backup_unsupported">This version of the MoneyManager backup or its data is unsupported.</string>
     <string name="import_write_failed">Couldn’t import the backup. Your current data was kept.</string>
     <string name="import_uncategorized">Uncategorized</string>
-    <string name="import_archive_folder">Archive</string>
+    <string name="archive_folder_name">Archive</string>
     <string name="appearance_title">Appearance</string>
     <string name="appearance_language">Language</string>
     <string name="appearance_english">English</string>

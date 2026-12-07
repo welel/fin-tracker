@@ -27,6 +27,7 @@ android {
         buildConfig = true
     }
     lint { error += "HardcodedText" }
+    sourceSets.getByName("androidTest").assets.directories.add("schemas")
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
