@@ -1,6 +1,5 @@
 package io.github.welel.fintracker.feature.accounts
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,15 +7,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -33,12 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.AccountFolderEntity
 import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.transferSourceAccounts
@@ -69,6 +65,7 @@ internal fun TransferFormScreen(
     currency: Currency,
     rates: ExchangeRates?,
     accounts: List<AccountEntity>,
+    folders: List<AccountFolderEntity>,
     originalForEdit: TransferEntity?,
     onChange: ((TransferDraft) -> TransferDraft) -> Unit,
     onAccount: (TransferSide, AccountEntity) -> Unit,
@@ -85,23 +82,15 @@ internal fun TransferFormScreen(
     var choosingSide by rememberSaveable { mutableStateOf<TransferSide?>(null) }
     var choosingDate by rememberSaveable { mutableStateOf(false) }
     val draft = state.draft
-    val sourceChoices =
-        if (originalForEdit == null) accounts.transferSourceAccounts()
-        else accounts.filterNot { it.archived }
+    val sourceChoices = if (originalForEdit == null) accounts.transferSourceAccounts() else accounts
     val source = accounts.firstOrNull { it.id == draft.fromAccountId }
-    val recipients = accounts.filter { !it.archived && it.id != source?.id }
+    val recipients = accounts.filter { it.id != source?.id }
     val recipient = accounts.firstOrNull { it.id == draft.toAccountId }
     val fromCurrency = draft.fromCurrency ?: currency
     val toCurrency = draft.toCurrency ?: fromCurrency
-    val validSource =
-        source != null &&
-            source.currency == draft.fromCurrency &&
-            (!source.archived || source.id == originalForEdit?.fromAccountId)
+    val validSource = source != null && source.currency == draft.fromCurrency
     val validRecipient =
-        recipient != null &&
-            recipient.id != source?.id &&
-            recipient.currency == draft.toCurrency &&
-            (!recipient.archived || recipient.id == originalForEdit?.toAccountId)
+        recipient != null && recipient.id != source?.id && recipient.currency == draft.toCurrency
     val credit = if (draft.isCrossCurrency) draft.credit(rates) else ""
     val validAmounts =
         parseTransferAmount(draft.amount, fromCurrency) != null &&
@@ -242,6 +231,7 @@ internal fun TransferFormScreen(
         TransferAccountDialog(
             side = side,
             choices = if (side == TransferSide.SOURCE) sourceChoices else recipients,
+            folders = folders,
             onCancel = { choosingSide = null },
             onSelect = { account ->
                 onAccount(side, account)
@@ -335,6 +325,7 @@ private fun TransferAccountField(
 private fun TransferAccountDialog(
     side: TransferSide,
     choices: List<AccountEntity>,
+    folders: List<AccountFolderEntity>,
     onCancel: () -> Unit,
     onSelect: (AccountEntity) -> Unit,
 ) {
@@ -342,14 +333,21 @@ private fun TransferAccountDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(side.label)) },
         text = {
-            LazyColumn {
-                items(choices, key = { it.id }) { account ->
-                    ListItem(
-                        headlineContent = { Text(account.name) },
-                        supportingContent = { Text(account.transferBalanceText()) },
-                        modifier = Modifier.clickable(role = Role.Button) { onSelect(account) },
-                    )
-                }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                AccountMenuItems(
+                    choices,
+                    folders,
+                    accountLabel = { account ->
+                        Column {
+                            Text(account.name)
+                            Text(
+                                account.transferBalanceText(),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    },
+                    onSelect = { id -> onSelect(choices.first { it.id == id }) },
+                )
             }
         },
         confirmButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },

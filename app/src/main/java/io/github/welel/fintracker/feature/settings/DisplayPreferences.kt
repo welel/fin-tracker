@@ -28,10 +28,14 @@ import kotlinx.coroutines.launch
 internal class DisplayPreferencesViewModel(private val repository: TrackerRepository) :
     ViewModel() {
     val accounts = repository.accounts
+    val folders = repository.accountFolders
+    val showDeletedFolder = repository.observeShowDeletedFolder()
     private val mutableSaveState = MutableStateFlow(PreferenceSaveState.IDLE)
     val saveState = mutableSaveState.asStateFlow()
 
     fun setDefaultDisplayAccount(id: String?) = save { repository.setDefaultDisplayAccount(id) }
+
+    fun setShowDeletedFolder(show: Boolean) = save { repository.setShowDeletedFolder(show) }
 
     fun setFocusOnIncome(enabled: Boolean) = save { repository.setFocusOnIncome(enabled) }
 
@@ -62,16 +66,37 @@ internal fun DefaultDisplayAccountPreference(
     model: DisplayPreferencesViewModel,
 ) {
     val accounts by model.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val folders by model.folders.collectAsStateWithLifecycle(initialValue = emptyList())
     val saveState by model.saveState.collectAsStateWithLifecycle()
     AccountPreference(
         title = R.string.display_by_default,
         emptyChoice = R.string.total,
         saveError = R.string.display_preference_save_failed,
         accounts = accounts,
+        folders = folders,
         selectedId = preferences.defaultDisplayAccountId,
         saveState = saveState,
         onSelect = model::setDefaultDisplayAccount,
     )
+}
+
+@Composable
+internal fun DeletedFolderPreference(model: DisplayPreferencesViewModel) {
+    val showDeleted by model.showDeletedFolder.collectAsStateWithLifecycle(initialValue = null)
+    val saveState by model.saveState.collectAsStateWithLifecycle()
+    DisplaySwitch(
+        R.string.show_deleted_folder,
+        showDeleted == true,
+        showDeleted != null && saveState != PreferenceSaveState.SAVING,
+        model::setShowDeletedFolder,
+    )
+    if (saveState == PreferenceSaveState.FAILED) {
+        Text(
+            stringResource(R.string.display_preference_save_failed),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
 }
 
 @Composable

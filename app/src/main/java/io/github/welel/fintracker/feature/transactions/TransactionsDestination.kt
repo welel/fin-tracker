@@ -212,6 +212,7 @@ private fun TransactionsRoute(
         else kind.rangeContaining(anchor, locale, periodPreferences)
     val queryRange = range.takeUnless { allTime }
     val accounts = repository.accounts.collectAsStateWithLifecycle(initialValue = null).value
+    val folders by repository.accountFolders.collectAsStateWithLifecycle(initialValue = emptyList())
     val requestedAccountId = accountId
     val selectedAccount = accounts?.firstOrNull { it.id == requestedAccountId }
     val selectedId = if (accounts == null) requestedAccountId else selectedAccount?.id
@@ -342,6 +343,7 @@ private fun TransactionsRoute(
         balance = balance,
         total = total,
         accounts = accounts,
+        folders = folders,
         accountsById = accountsById,
         categories = categoriesById,
         categoryFilters = selections.categoryIds.mapNotNull { categoriesById[it] },

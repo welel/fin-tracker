@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.AccountFolderEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.domain.CategorySummary
 import io.github.welel.fintracker.domain.Currency
@@ -63,6 +64,7 @@ private data class SummaryItem(
 internal fun HomeScreen(
     selectedAccount: AccountEntity?,
     accounts: List<AccountEntity>,
+    folders: List<AccountFolderEntity>,
     balanceMinor: BigInteger?,
     currency: Currency,
     ratesTimestamp: String?,
@@ -112,6 +114,7 @@ internal fun HomeScreen(
         HomeBalance(
             selectedAccount,
             accounts,
+            folders,
             balanceMinor,
             currency,
             ratesTimestamp,
@@ -200,6 +203,7 @@ internal fun HomeScreen(
 private fun HomeBalance(
     selectedAccount: AccountEntity?,
     accounts: List<AccountEntity>,
+    folders: List<AccountFolderEntity>,
     balanceMinor: BigInteger?,
     currency: Currency,
     ratesTimestamp: String?,
@@ -231,6 +235,7 @@ private fun HomeBalance(
                 LedgerAccountSelector(
                     selectedAccount,
                     accounts,
+                    folders,
                     onAccountSelected,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )

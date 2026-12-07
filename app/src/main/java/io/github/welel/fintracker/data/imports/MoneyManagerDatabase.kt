@@ -3,6 +3,7 @@ package io.github.welel.fintracker.data.imports
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.AccountFolderEntity
 import io.github.welel.fintracker.data.BalanceAdjustmentEntity
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.DEFAULT_ACCOUNT_COLOR
@@ -22,6 +23,8 @@ import java.time.LocalDate
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.ensureActive
 
+private const val ARCHIVE_FOLDER_ID = "moneymanager:archive"
+
 private val ledgerTables =
     setOf(
         "account",
@@ -38,7 +41,7 @@ internal class MoneyManagerDatabase(
     private val database: SQLiteDatabase,
     private val context: CoroutineContext,
 ) {
-    fun read(uncategorizedName: String): ImportedLedger {
+    fun read(uncategorizedName: String, archiveName: String): ImportedLedger {
         database.execSQL("PRAGMA trusted_schema = OFF")
         require(rows("PRAGMA integrity_check") { getString(0) } == listOf("ok"))
         if (rows("PRAGMA user_version") { getInt(0) }.single() !in 35..36) {
@@ -104,6 +107,12 @@ internal class MoneyManagerDatabase(
             transfers = transfers.values.toList(),
             tags = tags.values.toList(),
             transactionTags = transactionTags,
+            accountFolders =
+                listOfNotNull(
+                    AccountFolderEntity(ARCHIVE_FOLDER_ID, archiveName).takeIf {
+                        accounts.values.any { it.folderId == ARCHIVE_FOLDER_ID }
+                    }
+                ),
         )
     }
 
@@ -126,7 +135,7 @@ internal class MoneyManagerDatabase(
         rows(
                 """
                 SELECT uid, title, icon, color, currencyCode, ignoreInBalance, isRemoved, comment,
-                    isArchived, position FROM account
+                    position, isArchived FROM account
                 WHERE isRemoved = 0 OR uid IN (
                     SELECT link.otherUid FROM sync_link AS link
                     JOIN "transaction" AS source ON source.uid = link.entityUid
@@ -142,6 +151,7 @@ internal class MoneyManagerDatabase(
                 """
             ) {
                 long("position")
+                val deleted = flag("isRemoved")
                 AccountEntity(
                     id = id(),
                     name = text("title"),
@@ -151,8 +161,8 @@ internal class MoneyManagerDatabase(
                     colorArgb = color(),
                     note = optionalText("comment").orEmpty(),
                     excludeFromTotal = flag("ignoreInBalance"),
-                    archived = flag("isArchived"),
-                    deleted = flag("isRemoved"),
+                    deleted = deleted,
+                    folderId = ARCHIVE_FOLDER_ID.takeIf { !deleted && flag("isArchived") },
                 )
             }
             .mapIndexed { position, account -> account.copy(position = position) }

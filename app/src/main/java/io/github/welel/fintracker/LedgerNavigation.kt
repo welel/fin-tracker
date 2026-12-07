@@ -106,6 +106,7 @@ import io.github.welel.fintracker.feature.settings.DataSettings
 import io.github.welel.fintracker.feature.settings.DefaultAccountPreference
 import io.github.welel.fintracker.feature.settings.DefaultAccountViewModel
 import io.github.welel.fintracker.feature.settings.DefaultDisplayAccountPreference
+import io.github.welel.fintracker.feature.settings.DeletedFolderPreference
 import io.github.welel.fintracker.feature.settings.DisplayPreferencesViewModel
 import io.github.welel.fintracker.feature.settings.ExclusionScopePreference
 import io.github.welel.fintracker.feature.settings.ExclusionScopeViewModel
@@ -348,7 +349,7 @@ internal fun LedgerNavigation(
                     },
                     loading = { LedgerLoading() },
                 )
-                AccountDeletionDialog(deletionModel, exchangeRates, onRefreshExchangeRates)
+                AccountDeletionDialog(deletionModel)
             }
             transferHistoryDestination(
                 repository,
@@ -478,18 +479,10 @@ internal fun LedgerNavigation(
                     )
                 val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
                 val onDelete =
-                    id?.takeIf {
-                            source?.archived == true ||
-                                accounts.orEmpty().count { !it.archived } > 1
-                        }
+                    id?.takeIf { source?.deleted == false && accounts.orEmpty().size > 1 }
                         ?.let { accountId -> { deletionModel.open(accountId) } }
                 AccountFormRoute(model, onExit, onDelete)
-                AccountDeletionDialog(
-                    deletionModel,
-                    exchangeRates,
-                    onRefreshExchangeRates,
-                    onDeleted = onExit,
-                )
+                AccountDeletionDialog(deletionModel, onDeleted = onExit)
             }
             composable(LedgerDestination.CATEGORIES.name) { categoriesEntry ->
                 val items by repository.categories.collectAsStateWithLifecycle(initialValue = null)
@@ -726,6 +719,7 @@ internal fun LedgerNavigation(
                         navController.navigate(ADD_TRANSACTION_SETTINGS) { launchSingleTop = true }
                     }
                     DefaultDisplayAccountPreference(displayPreferences.value, displayModel)
+                    DeletedFolderPreference(displayModel)
                     periodPreferences.value?.let {
                         PersonalizationPeriodSettings(it, periodSettingsModel)
                     }
@@ -838,6 +832,7 @@ private fun TransferRoute(
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
+    val folders by repository.accountFolders.collectAsStateWithLifecycle(initialValue = emptyList())
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val view = LocalView.current
@@ -880,6 +875,7 @@ private fun TransferRoute(
                 currency = currency,
                 rates = rates,
                 accounts = currentAccounts,
+                folders = folders,
                 originalForEdit = model.originalForEdit,
                 onChange = model::changeDraft,
                 onAccount = model::selectAccount,
@@ -918,6 +914,7 @@ private fun TransactionRoute(
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
+    val folders by repository.accountFolders.collectAsStateWithLifecycle(initialValue = emptyList())
     val categories by repository.categories.collectAsStateWithLifecycle(initialValue = null)
     val tags by repository.tags.collectAsStateWithLifecycle(initialValue = emptyList())
     val fields by repository.additionalFields.collectAsStateWithLifecycle(initialValue = null)
@@ -984,6 +981,7 @@ private fun TransactionRoute(
             accountCurrency = accountCurrency,
             rates = rates,
             accounts = currentAccounts,
+            folders = folders,
             categories = currentCategories,
             today = model.today,
             hintVisible = hintVisible,

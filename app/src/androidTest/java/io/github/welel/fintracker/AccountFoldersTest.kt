@@ -1,6 +1,5 @@
 package io.github.welel.fintracker
 
-import android.view.KeyEvent
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -11,6 +10,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -35,7 +35,6 @@ import io.github.welel.fintracker.domain.Currency
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,14 +42,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-class AccountArchiveTest {
+class AccountFoldersTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
     @Test
-    fun exclusionAndArchiveHaveIndependentEffectsAcrossLaunches() = withLedger {
+    fun foldersAndExclusionHaveIndependentEffectsAcrossLaunches() = withLedger {
         ActivityScenario.launch(MainActivity::class.java).use {
             assertHomeBalance("1,000 RUB")
             openAdd("C")
@@ -100,26 +99,21 @@ class AccountArchiveTest {
             text(EXCLUDE_ACCOUNT).performScrollTo().assertIsOn().performClick()
             text("Save").performClick()
             waitFor(text("880 RUB"))
-            waitFor(accountRow("C", "780 RUB")).performTouchInput { longClick() }
-            waitFor(menuItem("Move to Archive")).performClick()
-            waitFor(text("Archive"))
+            createFolder("Archive")
+            createFolder("Travel")
+            moveAccount("780 RUB", "Archive")
             text("C").assertDoesNotExist()
-
-            waitFor(accountRow("Main", "100 RUB")).performTouchInput { longClick() }
-            waitFor(menuItem("Reorganize"))
-            menuItem("Move to Archive").assertDoesNotExist()
-            menuItem("Delete").assertDoesNotExist()
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-            waitFor(accountRow("Main", "100 RUB")).performClick()
-            waitFor(text("Edit account"))
-            text("Delete").assertDoesNotExist()
-            back()
+            waitFor(text("Archive")).performClick()
+            moveAccount("780 RUB", "Travel")
+            waitFor(text("Travel")).performClick()
+            moveAccount("780 RUB", "Main list")
+            moveAccount("780 RUB", "Archive")
 
             openFromMenu("Home")
             assertHomeBalance("880 RUB")
             assertHealthSummary("120 RUB")
-            openAdd("Not selected")
-            text("Not selected").performScrollTo().performClick()
+            openAdd("C")
+            text("C").performScrollTo().performClick()
             waitFor(menuItem("Archive"))
             menuItem("C").assertDoesNotExist()
             menuItem("Archive").performClick()
@@ -140,9 +134,17 @@ class AccountArchiveTest {
 
             openFromMenu("Accounts")
             waitFor(text("Archive")).performClick()
-            waitFor(accountRow("C", "773 RUB")).performTouchInput { longClick() }
-            waitFor(menuItem("Unarchive")).performClick()
-            compose.waitUntil(10_000L) { !text("Archive").isDisplayed() }
+            waitFor(accountRow("C", "773 RUB"))
+            waitFor(description("Actions for Archive")).performClick()
+            waitFor(menuItem("Rename folder")).performClick()
+            waitFor(compose.onNode(hasSetTextAction() and hasText("Folder name")))
+                .performTextReplacement("Savings")
+            waitFor(dialogAction("Save")).performClick()
+            waitFor(text("Savings"))
+            waitFor(accountRow("C", "773 RUB"))
+            waitFor(description("Actions for Savings")).performClick()
+            waitFor(menuItem("Delete folder")).performClick()
+            waitFor(dialogAction("Delete")).performClick()
             waitFor(accountRow("C", "773 RUB"))
             accountRow("C", "773 RUB").performClick()
             waitFor(text("Edit account"))
@@ -151,8 +153,8 @@ class AccountArchiveTest {
             waitFor(text("Including excluded accounts"))
             openFromMenu("Home")
             assertHomeBalance("100 RUB")
-            openAdd("Not selected")
-            text("Not selected").performScrollTo().performClick()
+            openAdd("C")
+            text("C").performScrollTo().performClick()
             waitFor(menuItem("C")).performClick()
             waitFor(text("C"))
         }
@@ -168,17 +170,35 @@ class AccountArchiveTest {
 
         withRepository { repository ->
             val account = checkNotNull(repository.getAccount(C_ID))
-            assertFalse(account.archived)
+            assertNull(account.folderId)
             assertTrue(account.excludeFromTotal)
             assertEquals(77_300L, account.balanceMinor)
             val setup = checkNotNull(repository.getSetup())
-            assertNull(setup.defaultAccountId)
+            assertEquals(C_ID, setup.defaultAccountId)
             assertTrue(setup.excludeFromAllStatistics)
             val transactions = repository.transactions.first()
             assertEquals(setOf(C_ID), transactions.map { it.accountId }.toSet())
             assertEquals(listOf(700L, 12_000L), transactions.map { it.amountMinor }.sorted())
         }
     }
+
+    private fun createFolder(name: String) {
+        waitFor(text("New folder")).performClick()
+        waitFor(compose.onNode(hasSetTextAction() and hasText("Folder name")))
+            .performTextReplacement(name)
+        waitFor(dialogAction("Save")).performClick()
+        waitFor(text(name))
+    }
+
+    private fun moveAccount(balance: String, destination: String) {
+        waitFor(accountRow("C", balance)).performTouchInput { longClick() }
+        waitFor(menuItem("Move to folder")).performClick()
+        waitFor(dialogAction(destination)).performClick()
+        compose.waitUntil(10_000L) { !dialogAction(destination).isDisplayed() }
+    }
+
+    private fun dialogAction(label: String) =
+        compose.onNode(hasClickAction() and hasText(label) and hasAnyAncestor(isDialog()))
 
     private fun openFromMenu(destination: String) {
         waitFor(description("Open menu")).performClick()
@@ -254,7 +274,7 @@ class AccountArchiveTest {
         try {
             withRepository { repository ->
                 check(repository.getSetup() == null) {
-                    "Run account archive UI tests on an uninitialized test installation."
+                    "Run account folder UI tests on an uninitialized test installation."
                 }
                 ownsDatabase = true
                 repository.initialize(Currency.RUB, 10_000L)

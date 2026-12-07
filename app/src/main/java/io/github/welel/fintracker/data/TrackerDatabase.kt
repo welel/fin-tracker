@@ -17,8 +17,6 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
-import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.welel.fintracker.data.rates.ExchangeRateDao
 import io.github.welel.fintracker.data.rates.ExchangeRateEntity
 import io.github.welel.fintracker.domain.AppTheme
@@ -55,6 +53,7 @@ internal data class SetupEntity(
     val defaultDisplayAccountId: String? = null,
     @ColumnInfo(defaultValue = "0") val focusOnIncome: Boolean = false,
     @ColumnInfo(defaultValue = "0") val compactTransactions: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val showDeletedFolder: Boolean = false,
 )
 
 internal data class DisplayPreferences(
@@ -65,7 +64,22 @@ internal data class DisplayPreferences(
 
 internal data class AdditionalFields(val showTags: Boolean, val showComment: Boolean)
 
-@Entity(tableName = "accounts")
+@Entity(tableName = "account_folders")
+internal data class AccountFolderEntity(@PrimaryKey val id: String, val name: String)
+
+@Entity(
+    tableName = "accounts",
+    foreignKeys =
+        [
+            ForeignKey(
+                entity = AccountFolderEntity::class,
+                parentColumns = ["id"],
+                childColumns = ["folderId"],
+                onDelete = ForeignKey.SET_NULL,
+            )
+        ],
+    indices = [Index("folderId")],
+)
 internal data class AccountEntity(
     @PrimaryKey val id: String,
     val name: String,
@@ -78,9 +92,10 @@ internal data class AccountEntity(
     @ColumnInfo(defaultValue = "0") val excludeFromTotal: Boolean = false,
     @ColumnInfo(defaultValue = "0") val position: Int = 0,
     val openingEpochDay: Long? = null,
-    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
     @ColumnInfo(defaultValue = "0") val deleted: Boolean = false,
     @ColumnInfo(defaultValue = "0") val hasPostedMovements: Boolean = false,
+    val folderId: String? = null,
+    @ColumnInfo(defaultValue = "0") val deletedByUser: Boolean = false,
 )
 
 @Entity(
@@ -386,6 +401,12 @@ internal interface TrackerDao {
     @Query("UPDATE setup SET showBalanceAdjustments = :show WHERE id = 1")
     suspend fun setShowBalanceAdjustments(show: Boolean)
 
+    @Query("SELECT showDeletedFolder FROM setup WHERE id = 1")
+    fun observeShowDeletedFolder(): Flow<Boolean>
+
+    @Query("UPDATE setup SET showDeletedFolder = :show WHERE id = 1")
+    suspend fun setShowDeletedFolder(show: Boolean)
+
     @Insert suspend fun insertBalanceAdjustment(adjustment: BalanceAdjustmentEntity)
 
     @Insert suspend fun insertBalanceAdjustments(adjustments: List<BalanceAdjustmentEntity>)
@@ -437,42 +458,44 @@ internal interface TrackerDao {
     @Query("SELECT * FROM accounts WHERE deleted = 0 ORDER BY position, id")
     fun observeAccounts(): Flow<List<AccountEntity>>
 
-    @Query("SELECT * FROM accounts WHERE deleted = 1")
+    @Query("SELECT * FROM accounts ORDER BY position, id")
+    fun observeAllAccounts(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts WHERE deleted = 1 ORDER BY position, id")
     fun observeDeletedAccounts(): Flow<List<AccountEntity>>
 
     @Query("SELECT * FROM accounts WHERE deleted = 0 ORDER BY position, id")
     suspend fun getAccountsInOrder(): List<AccountEntity>
 
-    @Query("DELETE FROM accounts WHERE id = :id") suspend fun deleteAccount(id: String)
+    @Query("SELECT * FROM account_folders ORDER BY name COLLATE NOCASE, id")
+    fun observeAccountFolders(): Flow<List<AccountFolderEntity>>
+
+    @Insert suspend fun insertAccountFolder(folder: AccountFolderEntity)
+
+    @Query("UPDATE account_folders SET name = :name WHERE id = :id")
+    suspend fun renameAccountFolder(id: String, name: String)
+
+    @Query("DELETE FROM account_folders WHERE id = :id") suspend fun deleteAccountFolder(id: String)
+
+    @Query("DELETE FROM account_folders") suspend fun deleteAllAccountFolders()
+
+    @Query("UPDATE accounts SET folderId = :folderId WHERE id = :id AND deleted = 0")
+    suspend fun moveAccountToFolder(id: String, folderId: String?)
 
     @Query(
         """
-        SELECT EXISTS(SELECT 1 FROM transactions WHERE accountId = :id)
-            OR EXISTS(SELECT 1 FROM balance_adjustments WHERE accountId = :id)
+        UPDATE accounts SET deleted = 1, deletedByUser = 1
+        WHERE id = :id AND deleted = 0 AND (SELECT COUNT(*) FROM accounts WHERE deleted = 0) > 1
         """
     )
-    suspend fun hasAccountEntries(id: String): Boolean
+    suspend fun moveAccountToDeleted(id: String): Int
 
-    @Query("SELECT * FROM transfers WHERE fromAccountId = :id OR toAccountId = :id")
-    suspend fun getAccountTransfers(id: String): List<TransferEntity>
+    @Query(
+        "UPDATE accounts SET deleted = 0, deletedByUser = 0 WHERE id = :id AND deletedByUser = 1"
+    )
+    suspend fun restoreDeletedAccount(id: String): Int
 
-    @Query("DELETE FROM transfers WHERE fromAccountId = :id OR toAccountId = :id")
-    suspend fun deleteAccountTransfers(id: String)
-
-    @Query("DELETE FROM transactions WHERE accountId = :id")
-    suspend fun deleteAccountTransactions(id: String)
-
-    @Query("DELETE FROM balance_adjustments WHERE accountId = :id")
-    suspend fun deleteAccountAdjustments(id: String)
-
-    @Query("SELECT COUNT(*) FROM accounts WHERE archived = 0 AND deleted = 0")
-    suspend fun countActiveAccounts(): Int
-
-    @Query("UPDATE accounts SET archived = :archived WHERE id = :id")
-    suspend fun setAccountArchived(id: String, archived: Boolean)
-
-    @Query("SELECT MAX(position) FROM accounts WHERE deleted = 0")
-    suspend fun getLastAccountPosition(): Int?
+    @Query("SELECT MAX(position) FROM accounts") suspend fun getLastAccountPosition(): Int?
 
     @Insert suspend fun insertAccount(account: AccountEntity)
 
@@ -590,6 +613,7 @@ internal interface TrackerDao {
         [
             SetupEntity::class,
             AccountEntity::class,
+            AccountFolderEntity::class,
             CategoryEntity::class,
             TransactionEntity::class,
             BalanceAdjustmentEntity::class,
@@ -598,7 +622,7 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 20,
+    version = 21,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -612,310 +636,6 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     TrackerDatabase::class.java,
                     "fin-tracker.db",
                 )
-                .addMigrations(
-                    MIGRATION_1_2,
-                    MIGRATION_2_3,
-                    MIGRATION_3_4,
-                    MIGRATION_4_5,
-                    MIGRATION_5_6,
-                    MIGRATION_6_7,
-                    MIGRATION_7_8,
-                    MIGRATION_8_9,
-                    MIGRATION_9_10,
-                    MIGRATION_10_11,
-                    MIGRATION_11_12,
-                    MIGRATION_12_13,
-                    MIGRATION_13_14,
-                    MIGRATION_14_15,
-                    MIGRATION_15_16,
-                    MIGRATION_16_17,
-                    MIGRATION_17_18,
-                    MIGRATION_18_19,
-                    MIGRATION_19_20,
-                )
                 .build()
-
-        internal val MIGRATION_19_20 =
-            object : Migration(19, 20) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE transactions ADD COLUMN base_amountMinor INTEGER")
-                    db.execSQL("ALTER TABLE transactions ADD COLUMN base_currency TEXT")
-                }
-            }
-
-        internal val MIGRATION_18_19 =
-            object : Migration(18, 19) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE setup ADD COLUMN defaultDisplayAccountId TEXT")
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN focusOnIncome INTEGER NOT NULL DEFAULT 0"
-                    )
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN compactTransactions INTEGER NOT NULL DEFAULT 0"
-                    )
-                }
-            }
-
-        internal val MIGRATION_17_18 =
-            object : Migration(17, 18) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN appTheme TEXT NOT NULL DEFAULT 'DEFAULT'"
-                    )
-                }
-            }
-
-        internal val MIGRATION_16_17 =
-            object : Migration(16, 17) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN groupMinorExpenses INTEGER NOT NULL DEFAULT 0"
-                    )
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN minorExpenseThreshold INTEGER NOT NULL DEFAULT 5"
-                    )
-                }
-            }
-
-        internal val MIGRATION_15_16 =
-            object : Migration(15, 16) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN defaultPeriod TEXT NOT NULL DEFAULT 'WEEK'"
-                    )
-                    db.execSQL("ALTER TABLE setup ADD COLUMN customMonthStartDay INTEGER")
-                    db.execSQL("ALTER TABLE setup ADD COLUMN firstDayOfWeek TEXT")
-                }
-            }
-
-        internal val MIGRATION_14_15 =
-            object : Migration(14, 15) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN decimalSeparator TEXT NOT NULL DEFAULT 'DEFAULT'"
-                    )
-                    db.execSQL("ALTER TABLE setup ADD COLUMN dontRound INTEGER NOT NULL DEFAULT 0")
-                }
-            }
-
-        internal val MIGRATION_13_14 =
-            object : Migration(13, 14) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN additionalBalanceCurrencies TEXT NOT NULL DEFAULT ''"
-                    )
-                }
-            }
-
-        internal val MIGRATION_12_13 =
-            object : Migration(12, 13) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE transactions ADD COLUMN operation_amountMinor INTEGER")
-                    db.execSQL("ALTER TABLE transactions ADD COLUMN operation_currency TEXT")
-                }
-            }
-
-        internal val MIGRATION_11_12 =
-            object : Migration(11, 12) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        """CREATE TABLE exchange_rates (
-                            id INTEGER NOT NULL PRIMARY KEY,
-                            rub TEXT NOT NULL, eur TEXT NOT NULL, usdt TEXT NOT NULL,
-                            fetchedAtMillis INTEGER NOT NULL
-                        )"""
-                    )
-                }
-            }
-
-        internal val MIGRATION_10_11 =
-            object : Migration(10, 11) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        "ALTER TABLE accounts ADD COLUMN hasPostedMovements INTEGER NOT NULL DEFAULT 0"
-                    )
-                    db.execSQL(
-                        """
-                        UPDATE accounts SET hasPostedMovements = 1
-                        WHERE openingBalanceMinor != 0 OR balanceMinor != 0
-                           OR EXISTS (SELECT 1 FROM transactions WHERE accountId = accounts.id)
-                           OR EXISTS (SELECT 1 FROM transfers
-                                      WHERE fromAccountId = accounts.id OR toAccountId = accounts.id)
-                           OR EXISTS (SELECT 1 FROM balance_adjustments WHERE accountId = accounts.id)
-                        """
-                    )
-                }
-            }
-
-        internal val MIGRATION_9_10 =
-            object : Migration(9, 10) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN showTransactionTags INTEGER NOT NULL DEFAULT 1"
-                    )
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN showTransactionComment INTEGER NOT NULL DEFAULT 1"
-                    )
-                    db.execSQL(
-                        "CREATE TABLE tags (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)"
-                    )
-                    db.execSQL(
-                        """
-                        CREATE TABLE transaction_tags (
-                            transactionId TEXT NOT NULL,
-                            tagId TEXT NOT NULL,
-                            PRIMARY KEY(transactionId, tagId),
-                            FOREIGN KEY(transactionId) REFERENCES transactions(id) ON DELETE CASCADE,
-                            FOREIGN KEY(tagId) REFERENCES tags(id) ON DELETE CASCADE
-                        )
-                        """
-                    )
-                    db.execSQL(
-                        "CREATE INDEX index_transaction_tags_tagId ON transaction_tags(tagId)"
-                    )
-                }
-            }
-
-        internal val MIGRATION_8_9 =
-            object : Migration(8, 9) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE accounts ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
-                }
-            }
-
-        internal val MIGRATION_7_8 =
-            object : Migration(7, 8) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        """
-                        CREATE TABLE transfers (
-                            id TEXT NOT NULL PRIMARY KEY,
-                            fromAccountId TEXT NOT NULL,
-                            toAccountId TEXT NOT NULL,
-                            fromAmountMinor INTEGER NOT NULL,
-                            toAmountMinor INTEGER NOT NULL,
-                            bookingEpochDay INTEGER NOT NULL,
-                            comment TEXT NOT NULL,
-                            FOREIGN KEY(fromAccountId) REFERENCES accounts(id),
-                            FOREIGN KEY(toAccountId) REFERENCES accounts(id)
-                        )
-                        """
-                    )
-                    db.execSQL(
-                        "CREATE INDEX index_transfers_fromAccountId ON transfers(fromAccountId)"
-                    )
-                    db.execSQL("CREATE INDEX index_transfers_toAccountId ON transfers(toAccountId)")
-                }
-            }
-
-        internal val MIGRATION_6_7 =
-            object : Migration(6, 7) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN excludeFromAllStatistics INTEGER NOT NULL DEFAULT 0"
-                    )
-                    db.execSQL(
-                        "ALTER TABLE accounts ADD COLUMN archived INTEGER NOT NULL DEFAULT 0"
-                    )
-                }
-            }
-
-        internal val MIGRATION_5_6 =
-            object : Migration(5, 6) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN showBalanceAdjustments INTEGER NOT NULL DEFAULT 0"
-                    )
-                    db.execSQL("ALTER TABLE accounts ADD COLUMN openingEpochDay INTEGER")
-                    db.execSQL(
-                        """
-                        CREATE TABLE balance_adjustments (
-                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                            accountId TEXT NOT NULL,
-                            amountMinor INTEGER NOT NULL,
-                            bookingEpochDay INTEGER NOT NULL,
-                            FOREIGN KEY(accountId) REFERENCES accounts(id)
-                        )
-                        """
-                    )
-                    db.execSQL(
-                        "CREATE INDEX index_balance_adjustments_accountId ON balance_adjustments(accountId)"
-                    )
-                }
-            }
-
-        internal val MIGRATION_4_5 =
-            object : Migration(4, 5) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE setup ADD COLUMN defaultAccountId TEXT")
-                }
-            }
-
-        internal val MIGRATION_3_4 =
-            object : Migration(3, 4) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        "ALTER TABLE accounts ADD COLUMN iconKey TEXT NOT NULL DEFAULT 'bills'"
-                    )
-                    db.execSQL(
-                        "ALTER TABLE accounts ADD COLUMN colorArgb INTEGER NOT NULL DEFAULT 4284845433"
-                    )
-                    db.execSQL("ALTER TABLE accounts ADD COLUMN note TEXT NOT NULL DEFAULT ''")
-                    db.execSQL(
-                        "ALTER TABLE accounts ADD COLUMN excludeFromTotal INTEGER NOT NULL DEFAULT 0"
-                    )
-                    db.execSQL(
-                        "ALTER TABLE accounts ADD COLUMN position INTEGER NOT NULL DEFAULT 0"
-                    )
-                }
-            }
-
-        internal val MIGRATION_2_3 =
-            object : Migration(2, 3) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN hasRecordedTransactions INTEGER NOT NULL DEFAULT 0"
-                    )
-                    db.execSQL(
-                        "UPDATE setup SET hasRecordedTransactions = EXISTS(SELECT 1 FROM transactions)"
-                    )
-                }
-            }
-
-        internal val MIGRATION_1_2 =
-            object : Migration(1, 2) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        "ALTER TABLE setup ADD COLUMN transactionHintSeen INTEGER NOT NULL DEFAULT 0"
-                    )
-                    db.execSQL(
-                        "ALTER TABLE accounts ADD COLUMN balanceMinor INTEGER NOT NULL DEFAULT 0"
-                    )
-                    db.execSQL("UPDATE accounts SET balanceMinor = openingBalanceMinor")
-                    db.execSQL(
-                        """
-                        CREATE TABLE transactions (
-                            id TEXT NOT NULL PRIMARY KEY,
-                            type TEXT NOT NULL,
-                            accountId TEXT NOT NULL,
-                            categoryId TEXT NOT NULL,
-                            amountMinor INTEGER NOT NULL,
-                            bookingEpochDay INTEGER NOT NULL,
-                            createdAtEpochMillis INTEGER NOT NULL,
-                            comment TEXT NOT NULL,
-                            FOREIGN KEY(accountId) REFERENCES accounts(id),
-                            FOREIGN KEY(categoryId) REFERENCES categories(id)
-                        )
-                        """
-                            .trimIndent()
-                    )
-                    db.execSQL(
-                        "CREATE INDEX index_transactions_accountId ON transactions(accountId)"
-                    )
-                    db.execSQL(
-                        "CREATE INDEX index_transactions_categoryId ON transactions(categoryId)"
-                    )
-                }
-            }
     }
 }

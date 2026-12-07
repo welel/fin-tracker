@@ -84,7 +84,7 @@ class TransferRepositoryTest {
     }
 
     @Test
-    fun rejectsInvalidTransfersAndAllowsOverdraftWithoutLosingArchivedHistory() = runBlocking {
+    fun rejectsInvalidTransfersAndKeepsHistoryAfterDeletion() = runBlocking {
         withAccounts { _, repository ->
             val invalidTransfers =
                 listOf(
@@ -102,7 +102,7 @@ class TransferRepositoryTest {
             assertTrue(repository.saveTransfer(overdraft))
             assertBalances(repository, source = -10_000L, destination = 220_000L)
 
-            assertTrue(repository.setAccountArchived(RESERVE_ID, archived = true))
+            assertTrue(repository.deleteAccount(RESERVE_ID))
             val newTransfer = transfer.copy(id = "transfer-2")
             assertFalse(repository.saveTransfer(newTransfer))
             assertFalse(
@@ -118,7 +118,12 @@ class TransferRepositoryTest {
             )
             assertEquals(overdraft, repository.transfers.first().single().transfer)
             assertEquals("Reserve", repository.transfers.first().single().toAccountName)
-            assertBalances(repository, source = -10_000L, destination = 220_000L)
+            assertEquals(-10_000L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+            assertEquals(220_000L, repository.deletedAccounts.first().single().balanceMinor)
+            assertEquals(
+                (-10_000L).toBigInteger(),
+                repository.accounts.first().totalBalanceMinor(Currency.RUB),
+            )
         }
     }
 

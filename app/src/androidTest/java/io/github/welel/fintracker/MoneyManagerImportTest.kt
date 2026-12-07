@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.welel.fintracker.data.BalanceAdjustmentEntity
 import io.github.welel.fintracker.data.EXPENSE
+import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransactionEntity
@@ -16,8 +17,11 @@ import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.data.imports.BackupReadException
 import io.github.welel.fintracker.data.imports.BackupReadFailure
 import io.github.welel.fintracker.data.imports.MoneyManagerBackupReader
+import io.github.welel.fintracker.data.summaryEntries
+import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.domain.Money
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -46,6 +50,11 @@ class MoneyManagerImportTest {
                 val repository = TrackerRepository(database)
                 val dao = database.trackerDao()
                 repository.initialize(Currency.USD, 4321)
+                repository.createAccountFolder("Old folder")
+                repository.moveAccountToFolder(
+                    "main",
+                    repository.accountFolders.first().single().id,
+                )
                 repository.setDefaultAccount("main")
                 repository.setDefaultDisplayAccount("main")
                 repository.setAppTheme(AppTheme.DARK)
@@ -86,6 +95,8 @@ class MoneyManagerImportTest {
                 )
                 assertEquals(listOf(Currency.EUR), repository.additionalBalanceCurrencies.first())
                 assertNull(dao.getAccount("main"))
+                val archive = repository.accountFolders.first().single()
+                assertEquals("Archive", archive.name)
                 assertNull(dao.getTransfer("old-transfer"))
                 val adjustments = repository.balanceHistory.first()
                 assertEquals(2, adjustments.size)
@@ -108,17 +119,36 @@ class MoneyManagerImportTest {
                 assertEquals(0xFF123456L, accounts.first().colorArgb)
                 assertEquals("bills", accounts.first().iconKey)
                 assertTrue(accounts.first().excludeFromTotal)
-                assertTrue(accounts.last().archived)
+                assertEquals(listOf(null, null, archive.id), accounts.map { it.folderId })
                 val deletedAccount = repository.deletedAccounts.first().single()
                 assertEquals("old-usd", deletedAccount.id)
                 assertEquals(101L, deletedAccount.balanceMinor)
+                assertNull(deletedAccount.folderId)
+                assertFalse(repository.restoreAccount(deletedAccount.id))
+                val allAccounts = repository.allAccounts.first()
+                val rates = ExchangeRates("100", "1", "1")
+                assertEquals(
+                    27272L.toBigInteger(),
+                    allAccounts.totalBalanceMinor(Currency.RUB, rates = rates),
+                )
+                assertEquals(
+                    26031L.toBigInteger(),
+                    allAccounts.totalBalanceMinor(
+                        Currency.RUB,
+                        includeExcluded = true,
+                        rates = rates,
+                    ),
+                )
 
                 val transactions = repository.transactions.first().associateBy { it.id }
                 assertEquals(setOf("spend", "earn", "history"), transactions.keys)
-                val homeTransactions = repository.homeLedger.first().flatMap { it.transactions }
+                val reportEntries =
+                    repository.homeLedger.first().summaryEntries(baseCurrency = Currency.RUB)
                 assertEquals(
-                    setOf("spend", "earn", "history"),
-                    homeTransactions.map { it.id }.toSet(),
+                    mapOf(EXPENSE to 250L, INCOME to 18250L),
+                    reportEntries
+                        .groupBy { it.type }
+                        .mapValues { (_, entries) -> entries.sumOf { it.money.amountMinor } },
                 )
                 val spend = transactions.getValue("spend")
                 val earn = transactions.getValue("earn")
@@ -172,6 +202,61 @@ class MoneyManagerImportTest {
     }
 
     @Test
+    fun reimportUsesOneArchiveFolderAndOmitsItWhenOnlyDeletedAccountsAreArchived() = runBlocking {
+        database().useDatabase { database ->
+            val repository = TrackerRepository(database)
+            repository.initialize(Currency.RUB, 0)
+            val withArchive =
+                read(
+                    backup(
+                        context,
+                        change = "UPDATE account SET isArchived = 1 WHERE uid = 'wallet'",
+                    )
+                )
+
+            repository.replaceLedger(withArchive)
+            val archive = repository.accountFolders.first().single()
+            assertEquals(
+                setOf("wallet", "savings"),
+                repository.accounts
+                    .first()
+                    .filter { it.folderId == archive.id }
+                    .map { it.id }
+                    .toSet(),
+            )
+            repository.setDefaultAccount("savings")
+            repository.addTransaction(
+                id = "new-income",
+                type = INCOME,
+                accountId = "savings",
+                categoryId = "salary",
+                amountMinor = 10,
+                bookingDate = LocalDate.parse("2026-12-06"),
+                comment = "",
+            )
+            assertEquals(273456800L, database.trackerDao().getAccount("savings")?.balanceMinor)
+
+            repository.replaceLedger(withArchive)
+            assertEquals(listOf(archive), repository.accountFolders.first())
+            assertEquals(withArchive.accounts, repository.allAccounts.first())
+            assertEquals("savings", repository.getSetup()?.defaultAccountId)
+            assertNull(database.trackerDao().getTransaction("new-income"))
+
+            repository.replaceLedger(
+                read(
+                    backup(
+                        context,
+                        change = "UPDATE account SET isArchived = 0 WHERE isRemoved = 0",
+                    )
+                )
+            )
+            assertTrue(repository.accountFolders.first().isEmpty())
+            assertTrue(repository.allAccounts.first().all { it.folderId == null })
+            assertEquals("old-usd", repository.deletedAccounts.first().single().id)
+        }
+    }
+
+    @Test
     fun rejectsUnsupportedSchemaDamagedAttachmentsAndInvalidLedger() = runBlocking {
         database().useDatabase { database ->
             val repository = TrackerRepository(database)
@@ -206,6 +291,9 @@ class MoneyManagerImportTest {
         database().useDatabase { database ->
             val repository = TrackerRepository(database)
             repository.initialize(Currency.USD, 4321)
+            repository.createAccountFolder("Keep folder")
+            val oldFolders = repository.accountFolders.first()
+            repository.moveAccountToFolder("main", oldFolders.single().id)
             repository.createTag("Keep me")
             repository.setShowBalanceAdjustments(true)
             database.trackerDao().insertBalanceAdjustment(BalanceAdjustmentEntity("main", 50, 1))
@@ -225,6 +313,7 @@ class MoneyManagerImportTest {
             assertTrue(result.exceptionOrNull() is SQLiteConstraintException)
             assertEquals(oldSetup, repository.getSetup())
             assertEquals(oldAccounts, repository.accounts.first())
+            assertEquals(oldFolders, repository.accountFolders.first())
             assertEquals(oldCategories, repository.categories.first())
             assertEquals(oldTags, repository.tags.first())
             assertEquals(oldBalanceHistory, repository.balanceHistory.first())
@@ -238,7 +327,11 @@ class MoneyManagerImportTest {
 
     private suspend fun read(file: ByteArray) =
         MoneyManagerBackupReader(context)
-            .read(open = { file.inputStream() }, uncategorizedName = "Uncategorized")
+            .read(
+                open = { file.inputStream() },
+                uncategorizedName = "Uncategorized",
+                archiveName = context.getString(R.string.import_archive_folder),
+            )
 }
 
 private fun backup(
@@ -300,10 +393,11 @@ private val fixtureSql =
         ('wallet', 'Wallet', 'bills', 4279383126, 'RUB', 0, 1, 0, 3, '', 0),
         ('rub', 'Checking', 'unknown', 4279383126, 'RUB', 1, 0, 0, 3, NULL, 0),
         ('savings', 'Savings', 'other', 4279383126, 'ct:USDT', 0, 1, 0, 7, '', 1),
-        ('old-usd', 'Closed account', 'other', 4279383126, 'USD', 0, 0, 1, 8, '', 0),
-        ('unreferenced', 'Unused account', 'other', 4279383126, 'USD', 0, 0, 1, 9, '', 0);
+        ('old-usd', 'Closed account', 'other', 4279383126, 'USD', 0, 0, 1, 8, '', 1),
+        ('unreferenced', 'Unused account', 'other', 4279383126, 'USD', 0, 0, 1, 9, '', 1);
     CREATE TABLE account_balance (uid TEXT PRIMARY KEY, value INTEGER);
-    INSERT INTO account_balance VALUES ('rub', -1241), ('wallet', -74), ('savings', 273456790);
+    INSERT INTO account_balance VALUES
+        ('rub', -1241), ('wallet', -74), ('savings', 273456790), ('old-usd', 99999);
 
     CREATE TABLE category (
         uid TEXT PRIMARY KEY, title TEXT, type TEXT, icon TEXT, color INTEGER,

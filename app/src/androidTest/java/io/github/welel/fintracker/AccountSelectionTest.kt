@@ -36,6 +36,7 @@ import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.Money
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -130,7 +131,10 @@ class AccountSelectionTest {
             text("Save").performClick()
             waitFor(text("300 RUB"))
             val edited = readTransactions().single { it.type == EXPENSE }
-            assertEquals(original.copy(amountMinor = 30_000L), edited)
+            assertEquals(
+                original.copy(amountMinor = 30_000L, baseAmount = Money(30_000L, Currency.RUB)),
+                edited,
+            )
 
             openEdit()
             text("A").performScrollTo().performClick()
