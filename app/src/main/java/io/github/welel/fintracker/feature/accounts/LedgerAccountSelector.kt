@@ -38,6 +38,7 @@ internal fun LedgerAccountSelector(
     onAccountSelected: (String?) -> Unit,
     modifier: Modifier = Modifier,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    showAccountIcon: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val total = stringResource(R.string.total)
@@ -48,15 +49,26 @@ internal fun LedgerAccountSelector(
             colors = ButtonDefaults.textButtonColors(contentColor = contentColor),
             modifier = Modifier.semantics { contentDescription = selectAccount },
         ) {
+            if (showAccountIcon) {
+                Icon(
+                    painterResource(R.drawable.symbol_money_bag),
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 4.dp).size(20.dp),
+                )
+            }
             Text(
                 selectedAccount?.name ?: total,
-                style = MaterialTheme.typography.titleSmall,
+                style =
+                    if (showAccountIcon) MaterialTheme.typography.titleMedium
+                    else MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
             Icon(
-                painterResource(R.drawable.symbol_forward),
+                painterResource(
+                    if (showAccountIcon) R.drawable.symbol_chevron else R.drawable.symbol_forward
+                ),
                 contentDescription = null,
                 modifier = Modifier.padding(start = 4.dp).size(16.dp).rotate(90f),
             )

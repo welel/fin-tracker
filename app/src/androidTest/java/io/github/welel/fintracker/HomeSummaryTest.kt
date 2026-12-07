@@ -2,6 +2,8 @@ package io.github.welel.fintracker
 
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -18,8 +20,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.room.withTransaction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -37,6 +44,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,6 +58,51 @@ class HomeSummaryTest {
     private val today = LocalDate.now()
     private val locale = context.resources.configuration.locales[0]
     private val week = PeriodKind.WEEK.rangeContaining(today, locale)
+
+    @Test
+    fun scrollingCategoriesCollapsesTheRingAndReturningToTheTopExpandsIt() {
+        var turnover = 0
+        withMainAccount(
+            seed = { database ->
+                val categories = database.trackerDao().getCategories(EXPENSE)
+                categories.forEach { category ->
+                    val amount = if (category.id == "expense-health") 20 else 1
+                    record(category.id, EXPENSE, amount * 100L, week.start)
+                    turnover += amount
+                }
+            }
+        ) {
+            waitForText("$turnover RUB")
+            val categories = compose.onNodeWithTag("home-categories")
+            val ring = compose.onNodeWithTag("category-ring")
+            val bar = compose.onNodeWithTag("category-bar")
+            val total = compose.onNodeWithText("$turnover RUB")
+            ring.assertIsDisplayed()
+            val expandedAmountWidth = total.textLineWidth()
+            savePreview("expanded")
+
+            categories.performTouchInput { swipeUp() }
+            bar.assertIsDisplayed()
+            ring.assertDoesNotExist()
+            total.assertIsDisplayed()
+            compose.onNodeWithContentDescription("Add transaction").assertIsDisplayed()
+            savePreview("compact")
+            assertTrue(total.textLineWidth() < expandedAmountWidth)
+
+            categories.performTouchInput { swipeDown() }
+            ring.assertIsDisplayed()
+            bar.assertDoesNotExist()
+            assertTrue(total.textLineWidth() == expandedAmountWidth)
+
+            categories.performTouchInput { swipeUp() }
+            bar.performTouchInput { click(Offset(width * 0.25f, center.y)) }
+            waitForText("Transactions")
+            compose
+                .onNodeWithContentDescription("Remove category filter Health")
+                .assertIsDisplayed()
+            compose.onNode(hasText("Health") and hasText("20 RUB")).assertIsDisplayed()
+        }
+    }
 
     @Test
     fun weeklyTurnoverAndCategoryLinksPreserveTheSelectedPeriod() =
@@ -439,6 +492,24 @@ class HomeSummaryTest {
     }
 
     private fun pressBack() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+
+    private fun SemanticsNodeInteraction.textLineWidth(): Float {
+        val results = mutableListOf<TextLayoutResult>()
+        performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        return results.single().let { it.getLineRight(0) - it.getLineLeft(0) }
+    }
+
+    private fun savePreview(name: String) {
+        val categories = compose.onNodeWithTag("home-categories")
+        if (name == "compact") categories.performScrollToIndex(0)
+        compose.waitForIdle()
+        java.io.File(context.cacheDir, "$name.png").outputStream().use {
+            instrumentation.uiAutomation
+                .takeScreenshot()
+                .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        if (name == "compact") categories.performTouchInput { swipeUp() }
+    }
 
     private fun waitForText(text: String) {
         val matching = compose.onAllNodes(hasText(text))
