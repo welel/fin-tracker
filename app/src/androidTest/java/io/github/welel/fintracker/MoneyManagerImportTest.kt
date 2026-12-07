@@ -202,6 +202,50 @@ class MoneyManagerImportTest {
     }
 
     @Test
+    fun importsInactiveAccountsIntoDeletedWithTheirHistory() = runBlocking {
+        database().useDatabase { database ->
+            val repository = TrackerRepository(database)
+            repository.initialize(Currency.RUB, 0)
+            repository.replaceLedger(read(backup(context, change = inactiveAccountsSql)))
+
+            val archive = repository.accountFolders.first().single()
+            assertEquals("Archive", archive.name)
+            val selectableAccounts = repository.accounts.first()
+            assertEquals(
+                mapOf("zero" to null, "savings" to archive.id),
+                selectableAccounts.associate { it.id to it.folderId },
+            )
+            assertEquals(0L, selectableAccounts.single { it.id == "zero" }.balanceMinor)
+
+            val deleted = repository.deletedAccounts.first().associateBy { it.id }
+            assertEquals(setOf("rub", "wallet", "old-usd", "inactive-unused"), deleted.keys)
+            assertTrue(deleted.values.all { it.folderId == null })
+            assertEquals(-1241L, deleted.getValue("rub").balanceMinor)
+            assertEquals(-74L, deleted.getValue("wallet").balanceMinor)
+            assertFalse(repository.restoreAccount("rub"))
+            assertNull(database.trackerDao().getAccount("unreferenced"))
+            assertEquals(
+                27346L.toBigInteger(),
+                repository.allAccounts
+                    .first()
+                    .totalBalanceMinor(
+                        Currency.RUB,
+                        includeExcluded = true,
+                        rates = ExchangeRates("100", "1", "1"),
+                    ),
+            )
+
+            val transactions = repository.transactions.first().associateBy { it.id }
+            assertEquals("rub", transactions.getValue("spend").accountId)
+            assertEquals("old-usd", transactions.getValue("history").accountId)
+            val transfer = repository.transfers.first().single { it.transfer.id == "same" }
+            assertEquals("wallet", transfer.transfer.fromAccountId)
+            assertEquals("rub", transfer.transfer.toAccountId)
+            assertTrue(transfer.hasDeletedAccount)
+        }
+    }
+
+    @Test
     fun reimportUsesOneArchiveFolderAndOmitsItWhenOnlyDeletedAccountsAreArchived() = runBlocking {
         database().useDatabase { database ->
             val repository = TrackerRepository(database)
@@ -344,8 +388,10 @@ private fun backup(
     try {
         SQLiteDatabase.openOrCreateDatabase(file, null).use { database ->
             database.version = schema
-            fixtureSql.trimIndent().split(';').filter { it.isNotBlank() }.forEach(database::execSQL)
-            change?.let(database::execSQL)
+            sequenceOf(fixtureSql, change.orEmpty())
+                .flatMap { it.splitToSequence(';') }
+                .filter { it.isNotBlank() }
+                .forEach(database::execSQL)
         }
         val bytes = ByteArrayOutputStream()
         bytes.write(ByteArray(8) { 8 })
@@ -391,7 +437,7 @@ private val fixtureSql =
     );
     INSERT INTO account VALUES
         ('wallet', 'Wallet', 'bills', 4279383126, 'RUB', 0, 1, 0, 3, '', 0),
-        ('rub', 'Checking', 'unknown', 4279383126, 'RUB', 1, 0, 0, 3, NULL, 0),
+        ('rub', 'Checking', 'unknown', 4279383126, 'RUB', 1, 1, 0, 3, NULL, 0),
         ('savings', 'Savings', 'other', 4279383126, 'ct:USDT', 0, 1, 0, 7, '', 1),
         ('old-usd', 'Closed account', 'other', 4279383126, 'USD', 0, 0, 1, 8, '', 1),
         ('unreferenced', 'Unused account', 'other', 4279383126, 'USD', 0, 0, 1, 9, '', 1);
@@ -466,4 +512,15 @@ private val fixtureSql =
         ('Transfer', 'historic-transfer', 'ToAccount', 'old-usd', 0);
     CREATE TABLE reminding (uid TEXT PRIMARY KEY);
     INSERT INTO reminding VALUES ('ignore-me');
+    """
+
+private val inactiveAccountsSql =
+    """
+    UPDATE account SET isActive = 0 WHERE uid IN ('rub', 'wallet');
+    UPDATE account SET isArchived = 1 WHERE uid = 'wallet';
+    UPDATE account SET isActive = 1 WHERE uid IN ('old-usd', 'unreferenced');
+    INSERT INTO account VALUES
+        ('zero', 'Empty active account', 'other', 4279383126, 'RUB', 0, 1, 0, 10, '', 0),
+        ('inactive-unused', 'Unused inactive account', 'other', 4279383126, 'RUB', 0, 0, 0, 11, '', 0);
+    INSERT INTO account_balance VALUES ('zero', 0), ('inactive-unused', 0);
     """
