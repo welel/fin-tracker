@@ -228,6 +228,11 @@
     <string name="transaction_category">Category</string>
     <string name="date_range">%1$s – %2$s</string>
     <string name="home_empty">Start adding transactions to see the statistics</string>
+    <string name="currency_symbol_rub">₽</string>
+    <string name="currency_symbol_usd">$</string>
+    <string name="currency_symbol_eur">€</string>
+    <string name="home_money_positive">%1$s%2$s</string>
+    <string name="home_money_negative">-%1$s%2$s</string>
     <string name="money_with_currency">%1$s %2$s</string>
     <string name="transaction_add_description">Add transaction</string>
     <string name="transaction_title">Add Transactions</string>

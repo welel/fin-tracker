@@ -1,21 +1,28 @@
 package io.github.welel.fintracker.feature.home
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -40,6 +47,7 @@ internal val CompactChartHeight = 72.dp
 internal fun HomeSummaryChart(
     items: List<SummaryItem>,
     total: BigInteger?,
+    message: String?,
     currency: Currency,
     diameter: Dp,
     collapsed: Float,
@@ -49,7 +57,7 @@ internal fun HomeSummaryChart(
     val colors = MaterialTheme.colorScheme
     val progress = if (items.isEmpty()) 0f else collapsed
     val areaHeight =
-        if (total == null) 60.dp else lerp(diameter + 24.dp, CompactChartHeight, progress)
+        if (total == null) 96.dp else lerp(diameter + 24.dp, CompactChartHeight, progress)
     BoxWithConstraints(Modifier.fillMaxWidth().height(areaHeight)) {
         if (total != null) {
             val chartWidth = lerp(diameter, maxWidth - 28.dp, progress)
@@ -87,7 +95,8 @@ internal fun HomeSummaryChart(
                     scale(1f, size.height / size.width, pivot = Offset.Zero) {
                         drawRing(
                             items,
-                            colors.surfaceVariant,
+                            if (colors.surface.luminance() > 0.5f) Color(0xFFA8B5AF)
+                            else colors.surfaceVariant,
                             colors.surfaceContainerLow,
                             1f - barAlpha,
                         )
@@ -113,11 +122,11 @@ internal fun HomeSummaryChart(
                 val labelHeight = lerp(diameter * 0.44f, 44.dp, progress)
                 val labelWidth =
                     lerp(diameter * 0.62f, (maxWidth - 120.dp).coerceAtLeast(1.dp), progress)
-                val label = moneyLabel(total, currency)
+                val label = homeMoneyLabel(total, currency)
                 val labelStyle =
                     MaterialTheme.typography.headlineMedium.copy(
-                        color = colors.onSurface,
-                        fontSize = 28.sp,
+                        color = colors.onSurfaceVariant,
+                        fontSize = 24.sp,
                     )
                 val measurer = rememberTextMeasurer()
                 val naturalWidth =
@@ -134,10 +143,10 @@ internal fun HomeSummaryChart(
                             1f,
                             (diameter * 0.62f).toPx() / naturalWidth,
                             ((maxWidth - 120.dp).coerceAtLeast(1.dp)).toPx() /
-                                (naturalWidth * (20f / 28f)),
+                                (naturalWidth * (20f / 24f)),
                         )
                     }
-                val fontSize = ((28f - 8f * progress) * fit).sp
+                val fontSize = ((24f - 4f * progress) * fit).sp
                 Box(
                     Modifier.align(Alignment.TopCenter)
                         .offset(y = centerY - labelHeight / 2)
@@ -146,6 +155,7 @@ internal fun HomeSummaryChart(
                 ) {
                     Text(
                         label,
+                        modifier = Modifier.moneySemantics(moneyLabel(total, currency)),
                         maxLines = 1,
                         style = labelStyle,
                         fontSize = fontSize,
@@ -154,7 +164,34 @@ internal fun HomeSummaryChart(
                 }
             }
         }
-        val buttonSize = lerp(56.dp, 48.dp, progress)
+        if (message != null) {
+            val shape = RoundedCornerShape(8.dp)
+            Text(
+                message,
+                modifier =
+                    Modifier.align(Alignment.Center)
+                        .widthIn(max = minOf(230.dp, maxWidth - 64.dp))
+                        .background(colors.surfaceContainerLow.copy(alpha = 0.84f), shape)
+                        .drawBehind {
+                            drawRoundRect(
+                                colors.outlineVariant,
+                                cornerRadius = CornerRadius(8.dp.toPx()),
+                                style =
+                                    Stroke(
+                                        1.5.dp.toPx(),
+                                        pathEffect =
+                                            PathEffect.dashPathEffect(
+                                                floatArrayOf(6.dp.toPx(), 4.dp.toPx())
+                                            ),
+                                    ),
+                            )
+                        }
+                        .padding(horizontal = 12.dp, vertical = 16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
         Box(
             Modifier.align(Alignment.BottomEnd)
                 .padding(end = 8.dp, bottom = lerp(14.dp, 0.dp, progress))
@@ -163,8 +200,8 @@ internal fun HomeSummaryChart(
         ) {
             Surface(
                 onClick = onAddTransaction,
-                Modifier.size(buttonSize),
-                shape = MaterialTheme.shapes.medium,
+                Modifier.size(48.dp),
+                shape = CircleShape,
                 color = colors.tertiaryContainer,
                 contentColor = colors.onTertiaryContainer,
             ) {
@@ -205,7 +242,12 @@ private fun DrawScope.drawRing(
         val sweep = item.fraction * 360f
         val gap = if (items.size == 1) 0f else minOf(1.4f, sweep / 2f)
         drawArc(
-            item.color,
+            Brush.radialGradient(
+                colorStops =
+                    arrayOf(INNER_RADIUS to item.color, 1f to lerp(item.color, Color.Black, 0.1f)),
+                center = center,
+                radius = diameter / 2,
+            ),
             angle + gap / 2f,
             sweep - gap,
             false,
@@ -217,7 +259,7 @@ private fun DrawScope.drawRing(
         angle += sweep
     }
     drawCircle(
-        track,
+        lerp(divider, track, 0.5f),
         diameter * INNER_RADIUS / 2 - 6.dp.toPx(),
         center,
         alpha = opacity,
