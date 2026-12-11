@@ -10,6 +10,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -218,8 +220,9 @@ class LedgerDrawerTest {
     }
 
     private fun assertSelectedDestination(current: String) {
+        val selectable = SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
         destinations.forEach { label ->
-            val item = compose.onNode(hasClickAction() and hasText(label))
+            val item = compose.onNode(selectable and hasClickAction() and hasText(label))
             if (label == current) item.assertIsSelected() else item.assertIsNotSelected()
         }
     }

@@ -44,6 +44,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -248,7 +250,13 @@ internal fun LedgerNavigation(
             }
         },
     ) {
-        NavHost(navController, startDestination = LedgerDestination.HOME.name) {
+        NavHost(
+            navController,
+            startDestination = LedgerDestination.HOME.name,
+            modifier =
+                if (drawer.isOpen) Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                else Modifier,
+        ) {
             composable(LedgerDestination.HOME.name) {
                 val currentSetup = observedSetup ?: setup
                 val preferences = periodPreferences.value
