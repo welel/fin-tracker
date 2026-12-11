@@ -97,7 +97,8 @@ class HomeDisplayPreferencesTest {
                 compose.waitUntil(10_000L) { !compose.onNode(isPopup()).isDisplayed() }
                 preference("Display by default", "B")
                 preference("Default period", "Week").performClick()
-                option("Month").performClick()
+                waitFor(hasText("Month") and hasClickAction() and hasAnyAncestor(isDialog()))
+                    .performClick()
                 preference("Default period", "Month")
                 click("Add Transactions")
                 preference("Default account", "Not selected").performClick()

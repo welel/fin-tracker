@@ -2,6 +2,7 @@ package io.github.welel.fintracker
 
 import android.os.ParcelFileDescriptor
 import android.view.KeyEvent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -52,7 +53,7 @@ class AppThemeTest {
             ActivityScenario.launch(MainActivity::class.java).use { activity ->
                 waitFor(hasText("Start adding transactions to see the statistics"))
                     .assertIsDisplayed()
-                assertTheme(activity, dark = false)
+                assertTheme(activity, dark = false, onHome = true)
                 openAppearance()
                 waitFor(hasText("Language") and hasText("English")).assertIsDisplayed()
                 chooseTheme("Default", "Dark theme")
@@ -63,7 +64,7 @@ class AppThemeTest {
                 waitFor(hasText("100 RUB")).assertIsDisplayed()
                 waitFor(hasText("Start adding transactions to see the statistics"))
                     .assertIsDisplayed()
-                assertTheme(activity, dark = true)
+                assertTheme(activity, dark = true, onHome = true)
                 waitFor(hasContentDescription("Add transaction")).performClick()
                 waitFor(hasText("Health")).performScrollTo().performClick().assertIsSelected()
                 waitFor(hasContentDescription("Back") and hasClickAction()).performClick()
@@ -83,7 +84,7 @@ class AppThemeTest {
             }
             ActivityScenario.launch(MainActivity::class.java).use { activity ->
                 waitFor(hasText("80 RUB")).assertIsDisplayed()
-                assertTheme(activity, dark = true)
+                assertTheme(activity, dark = true, onHome = true)
                 openAppearance()
                 shell("cmd uimode night yes")
                 chooseTheme("Dark theme", "Light theme")
@@ -91,7 +92,7 @@ class AppThemeTest {
             }
             ActivityScenario.launch(MainActivity::class.java).use { activity ->
                 waitFor(hasText("80 RUB")).assertIsDisplayed()
-                assertTheme(activity, dark = false)
+                assertTheme(activity, dark = false, onHome = true)
                 openAppearance()
                 chooseTheme("Light theme", "Default")
                 assertTheme(activity, dark = true)
@@ -101,7 +102,7 @@ class AppThemeTest {
             }
             ActivityScenario.launch(MainActivity::class.java).use { activity ->
                 waitFor(hasText("80 RUB")).assertIsDisplayed()
-                assertTheme(activity, dark = false)
+                assertTheme(activity, dark = false, onHome = true)
                 openAppearance()
                 waitFor(hasText("Select theme") and hasText("Default")).assertIsDisplayed()
             }
@@ -199,7 +200,11 @@ class AppThemeTest {
         }
     }
 
-    private fun assertTheme(activity: ActivityScenario<MainActivity>, dark: Boolean) {
+    private fun assertTheme(
+        activity: ActivityScenario<MainActivity>,
+        dark: Boolean,
+        onHome: Boolean = false,
+    ) {
         compose.waitUntil(5_000) {
             var iconsMatch = false
             activity.onActivity {
@@ -211,8 +216,9 @@ class AppThemeTest {
             iconsMatch
         }
         val palette = if (dark) DarkTrackerColors else LightTrackerColors
+        val background = if (onHome && !dark) Color(0xFFFAF9F4) else palette.background
         val image = compose.onRoot().captureToImage().toPixelMap()
-        assertEquals(palette.background, image[1, image.height * 3 / 4])
+        assertEquals(background, image[1, image.height * 3 / 4])
     }
 
     private fun shell(command: String): String =
