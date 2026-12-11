@@ -74,7 +74,7 @@ class AccountFoldersTest {
 
             openPersonalization()
             exclusionPreference("From Total only").performClick()
-            waitFor(menuItem("From all statistics")).performClick()
+            waitFor(dialogAction("From all statistics")).performClick()
             exclusionPreference("From all statistics")
             back()
             openFromMenu("Home")
