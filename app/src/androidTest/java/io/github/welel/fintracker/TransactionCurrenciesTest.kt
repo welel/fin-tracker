@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -117,9 +118,9 @@ class TransactionCurrenciesTest {
                 waitFor(hasText("Add Transactions"))
                 field("Amount").assertTextContains("5")
                 field("Account amount").assertTextContains("460")
-                button("Add").assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick) {
-                    it()
-                }
+                val add = text("Add")
+                compose.waitUntil(10_000L) { add.isDisplayed() }
+                add.performSemanticsAction(SemanticsActions.OnClick) { it() }
                 waitFor(hasText("Transactions"))
                 assertLedger(-37_035L, 45_035L, 46_000L, 46_000L)
 
