@@ -72,6 +72,7 @@ import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
 import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.feature.ScreenGutter
 import io.github.welel.fintracker.feature.TrackerTopBar
 import io.github.welel.fintracker.feature.accounts.AccountDeletionDialog
 import io.github.welel.fintracker.feature.accounts.AccountDeletionViewModel
@@ -121,6 +122,7 @@ import io.github.welel.fintracker.feature.settings.PeriodSettingsViewModel
 import io.github.welel.fintracker.feature.settings.PersonalizationPeriodSettings
 import io.github.welel.fintracker.feature.settings.SettingsLink
 import io.github.welel.fintracker.feature.settings.SettingsScreen
+import io.github.welel.fintracker.feature.settings.SettingsSection
 import io.github.welel.fintracker.feature.transactions.TransactionAmountSide
 import io.github.welel.fintracker.feature.transactions.TransactionFormMode
 import io.github.welel.fintracker.feature.transactions.TransactionScreen
@@ -607,24 +609,37 @@ internal fun LedgerNavigation(
                         Column(
                             modifier =
                                 Modifier.verticalScroll(rememberScrollState())
-                                    .heightIn(min = maxHeight),
+                                    .heightIn(min = maxHeight)
+                                    .padding(horizontal = ScreenGutter, vertical = 12.dp),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column {
-                                SettingsLink(R.string.personalization_title) {
+                            SettingsSection {
+                                SettingsLink(
+                                    R.string.personalization_title,
+                                    icon = R.drawable.symbol_home,
+                                ) {
                                     navController.navigate(PERSONALIZATION) {
                                         launchSingleTop = true
                                     }
                                 }
-                                SettingsLink(R.string.appearance_title) {
+                                SettingsLink(
+                                    R.string.appearance_title,
+                                    icon = R.drawable.symbol_categories,
+                                ) {
                                     navController.navigate(APPEARANCE) { launchSingleTop = true }
                                 }
-                                SettingsLink(R.string.advanced_customization_title) {
+                                SettingsLink(
+                                    R.string.advanced_customization_title,
+                                    icon = R.drawable.symbol_settings,
+                                ) {
                                     navController.navigate(ADVANCED_CUSTOMIZATION) {
                                         launchSingleTop = true
                                     }
                                 }
-                                SettingsLink(R.string.data_settings_title) {
+                                SettingsLink(
+                                    R.string.data_settings_title,
+                                    icon = R.drawable.symbol_receipt,
+                                ) {
                                     navController.navigate(DATA_SETTINGS) { launchSingleTop = true }
                                 }
                                 ExtraSettingsLink {
@@ -685,10 +700,18 @@ internal fun LedgerNavigation(
                     R.string.advanced_customization_title,
                     onBack = { navController.popBackStack() },
                 ) {
-                    periodPreferences.value?.let { FirstDayOfWeekSetting(it, periodSettingsModel) }
-                    MoneyDisplayPreferences(moneyDisplayModel)
-                    BalanceVisibilityPreference(balanceVisibilityModel)
-                    AdvancedDisplayPreferences(displayPreferences.value, displayModel)
+                    periodPreferences.value?.let {
+                        SettingsSection(R.string.settings_periods) {
+                            FirstDayOfWeekSetting(it, periodSettingsModel)
+                        }
+                    }
+                    SettingsSection(R.string.settings_amounts) {
+                        MoneyDisplayPreferences(moneyDisplayModel)
+                    }
+                    SettingsSection(R.string.settings_display) {
+                        BalanceVisibilityPreference(balanceVisibilityModel)
+                        AdvancedDisplayPreferences(displayPreferences.value, displayModel)
+                    }
                 }
             }
             composable(PERSONALIZATION) {
@@ -722,17 +745,29 @@ internal fun LedgerNavigation(
                     R.string.personalization_title,
                     onBack = { navController.popBackStack() },
                 ) {
-                    SettingsLink(R.string.transaction_title) {
-                        navController.navigate(ADD_TRANSACTION_SETTINGS) { launchSingleTop = true }
+                    SettingsSection(R.string.home_title) {
+                        DefaultDisplayAccountPreference(displayPreferences.value, displayModel)
+                        minorExpenseGrouping?.let {
+                            MinorExpenseGroupingPreference(it, groupingModel)
+                        }
                     }
-                    DefaultDisplayAccountPreference(displayPreferences.value, displayModel)
-                    DeletedFolderPreference(displayModel)
                     periodPreferences.value?.let {
-                        PersonalizationPeriodSettings(it, periodSettingsModel)
+                        SettingsSection(R.string.settings_periods) {
+                            PersonalizationPeriodSettings(it, periodSettingsModel)
+                        }
                     }
-                    minorExpenseGrouping?.let { MinorExpenseGroupingPreference(it, groupingModel) }
-                    AdditionalFieldsPreference(additionalFieldsModel)
-                    ExclusionScopePreference(exclusionScopeModel)
+                    SettingsSection(R.string.settings_transaction_fields) {
+                        SettingsLink(R.string.transaction_title) {
+                            navController.navigate(ADD_TRANSACTION_SETTINGS) {
+                                launchSingleTop = true
+                            }
+                        }
+                        AdditionalFieldsPreference(additionalFieldsModel)
+                    }
+                    SettingsSection(R.string.accounts_title) {
+                        ExclusionScopePreference(exclusionScopeModel)
+                        DeletedFolderPreference(displayModel)
+                    }
                 }
             }
             composable(ADD_TRANSACTION_SETTINGS) {
@@ -740,7 +775,7 @@ internal fun LedgerNavigation(
                     R.string.transaction_title,
                     onBack = { navController.popBackStack() },
                 ) {
-                    DefaultAccountPreference(defaultAccountModel)
+                    SettingsSection { DefaultAccountPreference(defaultAccountModel) }
                 }
             }
             composable(

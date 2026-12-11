@@ -7,10 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -133,18 +130,20 @@ internal fun DataSettings(model: ImportViewModel, onBack: () -> Unit) {
     val importing = state == ImportState.Importing
     BackHandler(enabled = importing) {}
     SettingsScreen(R.string.data_settings_title, onBack, backEnabled = !importing) {
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.import_backup)) },
-            supportingContent = { Text(stringResource(R.string.import_backup_description)) },
-            modifier =
-                Modifier.clickable(enabled = !importing, role = Role.Button) {
-                    try {
-                        picker.launch(arrayOf("*/*"))
-                    } catch (_: ActivityNotFoundException) {
-                        model.pickerUnavailable()
-                    }
-                },
-        )
+        SettingsSection {
+            SettingsLink(
+                title = R.string.import_backup,
+                detail = stringResource(R.string.import_backup_description),
+                icon = R.drawable.symbol_receipt,
+                enabled = !importing,
+            ) {
+                try {
+                    picker.launch(arrayOf("*/*"))
+                } catch (_: ActivityNotFoundException) {
+                    model.pickerUnavailable()
+                }
+            }
+        }
 
         val message =
             when (val current = state) {
@@ -154,22 +153,23 @@ internal fun DataSettings(model: ImportViewModel, onBack: () -> Unit) {
                 else -> null
             }
         message?.let {
-            Text(
-                text = stringResource(it),
-                modifier =
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics {
-                        liveRegion = LiveRegionMode.Polite
-                    },
-                color =
-                    if (state is ImportState.Failed) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurface,
-            )
+            SettingsSection {
+                Text(
+                    text = stringResource(it),
+                    modifier =
+                        Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    color =
+                        if (state is ImportState.Failed) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 
     if (state is ImportState.Confirm) {
         AlertDialog(
             onDismissRequest = model::cancel,
+            shape = MaterialTheme.shapes.large,
             title = { Text(stringResource(R.string.import_replace_title)) },
             text = { Text(stringResource(R.string.import_replace_message)) },
             confirmButton = {

@@ -4,22 +4,18 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,12 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -45,7 +37,7 @@ import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.AccountFolderEntity
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.update.UpdateRelease
-import io.github.welel.fintracker.feature.TrackerListRow
+import io.github.welel.fintracker.feature.ScreenGutter
 import io.github.welel.fintracker.feature.TrackerTopBar
 import io.github.welel.fintracker.feature.accounts.AccountMenuItems
 import io.github.welel.fintracker.feature.update.UpdateState
@@ -111,39 +103,15 @@ internal class ExclusionScopeViewModel(private val repository: TrackerRepository
 internal fun ExclusionScopePreference(model: ExclusionScopeViewModel) {
     val excludeFromAll by model.excludeFromAll.collectAsStateWithLifecycle(initialValue = null)
     val saveState by model.saveState.collectAsStateWithLifecycle()
-    var expanded by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth()) {
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.exclude_from_balance)) },
-            supportingContent = {
-                excludeFromAll?.let { Text(stringResource(exclusionScopeLabel(it))) }
-            },
-            modifier =
-                Modifier.clickable(
-                    enabled = excludeFromAll != null && saveState != PreferenceSaveState.SAVING
-                ) {
-                    expanded = true
-                },
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            listOf(false, true).forEach { exclude ->
-                val checked = excludeFromAll == exclude
-                DropdownMenuItem(
-                    text = { Text(stringResource(exclusionScopeLabel(exclude))) },
-                    onClick = {
-                        expanded = false
-                        model.select(exclude)
-                    },
-                    leadingIcon = { RadioButton(selected = checked, onClick = null) },
-                    modifier =
-                        Modifier.semantics {
-                            role = Role.RadioButton
-                            selected = checked
-                        },
-                )
-            }
-        }
-    }
+    val selected = excludeFromAll ?: return
+    SettingsChoice(
+        title = R.string.exclude_from_balance,
+        options = listOf(false, true),
+        value = selected,
+        label = { stringResource(exclusionScopeLabel(it)) },
+        enabled = saveState != PreferenceSaveState.SAVING,
+        onSelect = model::select,
+    )
     if (saveState == PreferenceSaveState.FAILED) {
         Text(
             stringResource(R.string.exclude_scope_save_failed),
@@ -184,19 +152,7 @@ internal fun BalanceVisibilityPreference(model: BalanceVisibilityViewModel) {
     val visible by model.visible.collectAsStateWithLifecycle(initialValue = null)
     val saveState by model.saveState.collectAsStateWithLifecycle()
     val enabled = visible != null && saveState != PreferenceSaveState.SAVING
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.show_balance_adjustments)) },
-        trailingContent = {
-            Switch(checked = visible == true, onCheckedChange = null, enabled = enabled)
-        },
-        modifier =
-            Modifier.toggleable(
-                value = visible == true,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = model::setVisible,
-            ),
-    )
+    SettingsSwitch(R.string.show_balance_adjustments, visible == true, enabled, model::setVisible)
     if (saveState == PreferenceSaveState.FAILED) {
         Text(
             stringResource(R.string.balance_visibility_save_failed),
@@ -224,17 +180,16 @@ internal fun SettingsScreen(
             )
         }
     ) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) { content() }
+        Column(
+            Modifier.padding(padding)
+                .consumeWindowInsets(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = ScreenGutter, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            content()
+        }
     }
-}
-
-@Composable
-internal fun SettingsLink(@StringRes title: Int, onClick: () -> Unit) {
-    TrackerListRow(
-        headline = { Text(stringResource(title)) },
-        trailing = { Icon(painterResource(R.drawable.symbol_forward), null) },
-        modifier = Modifier.clickable(onClick = onClick),
-    )
 }
 
 @Composable
@@ -243,7 +198,11 @@ internal fun ExtraSettingsLink(
     onClick: () -> Unit,
 ) {
     if (privacyPolicyUrl.isNotBlank()) {
-        SettingsLink(R.string.extra_settings_title, onClick)
+        SettingsLink(
+            R.string.extra_settings_title,
+            icon = R.drawable.symbol_more,
+            onClick = onClick,
+        )
     }
 }
 
@@ -255,10 +214,12 @@ internal fun ExtraSettings(
     val context = LocalContext.current
     SettingsScreen(R.string.extra_settings_title, onBack) {
         if (privacyPolicyUrl.isNotBlank()) {
-            SettingsLink(R.string.privacy_policy) {
-                context.launchExternalActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(privacyPolicyUrl.trim()))
-                )
+            SettingsSection {
+                SettingsLink(R.string.privacy_policy) {
+                    context.launchExternalActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(privacyPolicyUrl.trim()))
+                    )
+                }
             }
         }
     }
@@ -350,19 +311,13 @@ internal fun AccountPreference(
 
     Column {
         Box(Modifier.fillMaxWidth()) {
-            ListItem(
-                headlineContent = { Text(stringResource(title)) },
-                supportingContent = {
-                    Text(activeAccounts.firstOrNull { it.id == selectedId }?.name ?: unselected)
-                },
-                modifier =
-                    Modifier.clickable(
-                        enabled =
-                            activeAccounts.isNotEmpty() && saveState != PreferenceSaveState.SAVING
-                    ) {
-                        expanded = true
-                    },
-            )
+            SettingsLink(
+                title = title,
+                detail = activeAccounts.firstOrNull { it.id == selectedId }?.name ?: unselected,
+                enabled = activeAccounts.isNotEmpty() && saveState != PreferenceSaveState.SAVING,
+            ) {
+                expanded = true
+            }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 DropdownMenuItem(text = { Text(unselected) }, onClick = { select(null) })
                 AccountMenuItems(activeAccounts, folders, onSelect = select)

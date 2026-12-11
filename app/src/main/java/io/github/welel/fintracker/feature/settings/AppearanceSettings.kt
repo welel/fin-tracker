@@ -2,27 +2,13 @@ package io.github.welel.fintracker.feature.settings
 
 import android.database.sqlite.SQLiteException
 import android.util.Log
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,6 +16,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.domain.AppTheme
+import io.github.welel.fintracker.feature.TrackerListRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,50 +86,32 @@ internal class AppearanceViewModel(
 internal fun AppearanceSettings(theme: AppTheme, model: AppearanceViewModel, onBack: () -> Unit) {
     val saveState by model.saveState.collectAsStateWithLifecycle()
     val icon by model.icon.collectAsStateWithLifecycle()
-    var expanded by rememberSaveable { mutableStateOf(false) }
     val canChangeAppearance =
         saveState != PreferenceSaveState.SAVING &&
             icon.saveState != PreferenceSaveState.SAVING &&
             !icon.appMustClose
     SettingsScreen(R.string.appearance_title, onBack) {
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.appearance_language)) },
-            supportingContent = { Text(stringResource(R.string.appearance_english)) },
-        )
-        Box {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.appearance_theme)) },
-                supportingContent = { Text(stringResource(theme.label)) },
-                modifier = Modifier.clickable(enabled = canChangeAppearance) { expanded = true },
+        SettingsSection {
+            TrackerListRow(
+                headline = { Text(stringResource(R.string.appearance_language)) },
+                supporting = { Text(stringResource(R.string.appearance_english)) },
             )
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                offset = DpOffset(16.dp, 0.dp),
-            ) {
-                AppTheme.entries.forEach { option ->
-                    val checked = option == theme
-                    DropdownMenuItem(
-                        text = { Text(stringResource(option.label)) },
-                        leadingIcon = { RadioButton(selected = checked, onClick = null) },
-                        onClick = {
-                            expanded = false
-                            if (!checked) model.selectTheme(option)
-                        },
-                        modifier =
-                            Modifier.semantics {
-                                role = Role.RadioButton
-                                selected = checked
-                            },
-                    )
-                }
-            }
+            SettingsChoice(
+                title = R.string.appearance_theme,
+                options = AppTheme.entries,
+                value = theme,
+                label = { stringResource(it.label) },
+                enabled = canChangeAppearance,
+                onSelect = model::selectTheme,
+            )
         }
-        AppIconSetting(
-            preference = icon,
-            enabled = canChangeAppearance,
-            onConfirm = model::selectIcon,
-        )
+        SettingsSection {
+            AppIconSetting(
+                preference = icon,
+                enabled = canChangeAppearance,
+                onConfirm = model::selectIcon,
+            )
+        }
         if (saveState == PreferenceSaveState.FAILED) {
             Text(
                 stringResource(R.string.appearance_save_failed),

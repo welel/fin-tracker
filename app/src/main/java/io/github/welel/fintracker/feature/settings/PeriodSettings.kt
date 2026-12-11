@@ -1,7 +1,6 @@
 package io.github.welel.fintracker.feature.settings
 
 import android.util.Log
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,11 +14,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -28,16 +23,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -88,7 +79,7 @@ internal fun PersonalizationPeriodSettings(
     val saveState by model.saveState.collectAsStateWithLifecycle()
     val canEdit = saveState != PreferenceSaveState.SAVING
     var showMonth by rememberSaveable { mutableStateOf(false) }
-    PeriodPreferenceMenu(
+    SettingsChoice(
         title = R.string.default_period,
         options = PeriodKind.entries.takeWhile { it != PeriodKind.CUSTOM },
         value = preferences.defaultPeriod,
@@ -96,17 +87,16 @@ internal fun PersonalizationPeriodSettings(
         enabled = canEdit,
         onSelect = model::setDefaultPeriod,
     )
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.custom_month)) },
-        supportingContent = {
-            Text(
-                preferences.customMonthStartDay?.let {
-                    stringResource(R.string.custom_month_start_day, it)
-                } ?: stringResource(R.string.period_default)
-            )
-        },
-        modifier = Modifier.clickable(enabled = canEdit) { showMonth = true },
-    )
+    SettingsLink(
+        title = R.string.custom_month,
+        detail =
+            preferences.customMonthStartDay?.let {
+                stringResource(R.string.custom_month_start_day, it)
+            } ?: stringResource(R.string.period_default),
+        enabled = canEdit,
+    ) {
+        showMonth = true
+    }
     if (showMonth) {
         CustomMonthDialog(
             initialDay = preferences.customMonthStartDay,
@@ -123,7 +113,7 @@ internal fun PersonalizationPeriodSettings(
 @Composable
 internal fun FirstDayOfWeekSetting(preferences: PeriodPreferences, model: PeriodSettingsViewModel) {
     val saveState by model.saveState.collectAsStateWithLifecycle()
-    PeriodPreferenceMenu(
+    SettingsChoice(
         title = R.string.first_day_of_week,
         options = listOf(null) + DayOfWeek.entries,
         value = preferences.firstDayOfWeek,
@@ -146,47 +136,11 @@ private fun PeriodSaveError(saveState: PreferenceSaveState) {
 }
 
 @Composable
-private fun <T> PeriodPreferenceMenu(
-    title: Int,
-    options: List<T>,
-    value: T,
-    label: @Composable (T) -> String,
-    enabled: Boolean,
-    onSelect: (T) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        ListItem(
-            headlineContent = { Text(stringResource(title)) },
-            supportingContent = { Text(label(value)) },
-            modifier = Modifier.clickable(enabled = enabled) { expanded = true },
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                val checked = option == value
-                DropdownMenuItem(
-                    text = { Text(label(option)) },
-                    leadingIcon = { RadioButton(selected = checked, onClick = null) },
-                    onClick = {
-                        expanded = false
-                        onSelect(option)
-                    },
-                    modifier =
-                        Modifier.semantics {
-                            role = Role.RadioButton
-                            selected = checked
-                        },
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun CustomMonthDialog(initialDay: Int?, onCancel: () -> Unit, onSave: (Int?) -> Unit) {
     var enabled by rememberSaveable { mutableStateOf(initialDay != null) }
     var day by rememberSaveable { mutableIntStateOf(initialDay ?: 1) }
     AlertDialog(
+        shape = MaterialTheme.shapes.large,
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.custom_month)) },
         text = {

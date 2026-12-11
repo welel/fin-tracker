@@ -1,18 +1,13 @@
 package io.github.welel.fintracker.feature.settings
 
 import android.util.Log
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,7 +79,7 @@ internal fun DefaultDisplayAccountPreference(
 internal fun DeletedFolderPreference(model: DisplayPreferencesViewModel) {
     val showDeleted by model.showDeletedFolder.collectAsStateWithLifecycle(initialValue = null)
     val saveState by model.saveState.collectAsStateWithLifecycle()
-    DisplaySwitch(
+    SettingsSwitch(
         R.string.show_deleted_folder,
         showDeleted == true,
         showDeleted != null && saveState != PreferenceSaveState.SAVING,
@@ -106,13 +101,13 @@ internal fun AdvancedDisplayPreferences(
 ) {
     val saveState by model.saveState.collectAsStateWithLifecycle()
     val enabled = saveState != PreferenceSaveState.SAVING
-    DisplaySwitch(
+    SettingsSwitch(
         R.string.focus_on_income,
         preferences.focusOnIncome,
         enabled,
         model::setFocusOnIncome,
     )
-    DisplaySwitch(
+    SettingsSwitch(
         R.string.compact_transactions,
         preferences.compactTransactions,
         enabled,
@@ -125,24 +120,4 @@ internal fun AdvancedDisplayPreferences(
             color = MaterialTheme.colorScheme.error,
         )
     }
-}
-
-@Composable
-private fun DisplaySwitch(
-    @StringRes label: Int,
-    checked: Boolean,
-    enabled: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    ListItem(
-        headlineContent = { Text(stringResource(label)) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
-        modifier =
-            Modifier.toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = onCheckedChange,
-            ),
-    )
 }
