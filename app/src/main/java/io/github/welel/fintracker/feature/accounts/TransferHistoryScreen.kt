@@ -50,10 +50,10 @@ import io.github.welel.fintracker.data.TransferHistoryEntry
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
-import io.github.welel.fintracker.feature.displayMinorAmount
 import io.github.welel.fintracker.feature.home.CustomPeriodDialog
 import io.github.welel.fintracker.feature.home.PeriodControls
 import io.github.welel.fintracker.feature.home.displayLabel
+import io.github.welel.fintracker.feature.moneyLabel
 import io.github.welel.fintracker.feature.settings.PreferenceSaveState
 import java.time.LocalDate
 
@@ -325,7 +325,13 @@ private fun BalanceHistoryRow(entry: BalanceHistoryEntry, onClick: () -> Unit) {
         headlineContent = { Text(entry.accountName) },
         supportingContent = { Text(stringResource(entry.title)) },
         trailingContent = {
-            Text(transferMoney(entry.amountMinor, entry.currencyCode, signed = true))
+            Text(
+                moneyLabel(
+                    entry.amountMinor.toBigInteger(),
+                    Currency.valueOf(entry.currencyCode),
+                    showPositiveSign = true,
+                )
+            )
         },
     )
 }
@@ -334,15 +340,5 @@ internal val BalanceHistoryEntry.title: Int
     get() = if (isInitial) R.string.initial_balance else R.string.balance_adjustment
 
 @Composable
-internal fun transferMoney(
-    amountMinor: Long,
-    currencyCode: String,
-    signed: Boolean = false,
-): String {
-    val amount = displayMinorAmount(amountMinor.toBigInteger(), Currency.valueOf(currencyCode))
-    return stringResource(
-        R.string.money_with_currency,
-        if (signed && amountMinor > 0) "+$amount" else amount,
-        currencyCode,
-    )
-}
+internal fun transferMoney(amountMinor: Long, currencyCode: String): String =
+    moneyLabel(amountMinor.toBigInteger(), Currency.valueOf(currencyCode), exact = true)

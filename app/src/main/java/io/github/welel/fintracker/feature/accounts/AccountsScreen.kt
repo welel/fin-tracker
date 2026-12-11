@@ -369,7 +369,7 @@ private fun AccountsScreen(
                             style = MaterialTheme.typography.labelLarge,
                         )
                         Text(
-                            moneyLabel(total, currency, balance = true),
+                            moneyLabel(total, currency),
                             style = MaterialTheme.typography.headlineMedium,
                             textAlign = TextAlign.Center,
                         )
@@ -400,7 +400,6 @@ private fun AccountsScreen(
                                 roundToWhole = roundToWhole,
                             ),
                             currency,
-                            balance = true,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -587,7 +586,7 @@ private fun AccountRow(
 @Composable
 private fun AccountBalance(account: AccountEntity) {
     Text(
-        text = moneyLabel(account.balanceMinor.toBigInteger(), account.currency, balance = true),
+        text = moneyLabel(account.balanceMinor.toBigInteger(), account.currency),
         textAlign = TextAlign.End,
         style = MaterialTheme.typography.bodyLarge,
     )

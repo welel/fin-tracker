@@ -41,7 +41,7 @@ class TransactionCurrenciesTest {
 
     @Test
     fun manualExpensesSurviveAnOfflineRestartAndRateChangeAndCanBeEditedCopiedAndDeleted() =
-        withAccounts {
+        withAccounts(dontRound = true) {
             rates("second", "2026-01-15T12:00:00Z")
             ActivityScenario.launch(MainActivity::class.java).use {
                 openForm()
@@ -84,7 +84,7 @@ class TransactionCurrenciesTest {
                 field("Account amount").performTextReplacement("450,35")
                 clickCategory("Health")
                 click("Add")
-                waitFor(hasText("100 RUB"))
+                waitFor(hasText("99.65 RUB"))
                 waitFor(hasText("900.35 RUB"))
                 openHistory()
                 waitFor(hasText("900.35 RUB"))
@@ -183,13 +183,18 @@ class TransactionCurrenciesTest {
             }
         }
 
-    private fun withAccounts(addUsdAccount: Boolean = false, block: () -> Unit) {
+    private fun withAccounts(
+        addUsdAccount: Boolean = false,
+        dontRound: Boolean = false,
+        block: () -> Unit,
+    ) {
         check(!fixture.exists())
         runBlocking {
             TrackerDatabase.open(context).useDatabase { database ->
                 val repository = TrackerRepository(database)
                 check(repository.getSetup() == null)
                 repository.initialize(Currency.RUB, 100_000L)
+                repository.setDontRound(dontRound)
                 if (addUsdAccount) {
                     database
                         .trackerDao()

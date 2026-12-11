@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.BalanceHistoryEntry
 import io.github.welel.fintracker.data.TransferHistoryEntry
+import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.feature.moneyLabel
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -153,7 +155,11 @@ internal fun BalanceDetailsDialog(entry: BalanceHistoryEntry, onDismiss: () -> U
                 HistoryDetail(R.string.transaction_account, entry.accountName)
                 HistoryDetail(
                     R.string.transaction_amount,
-                    transferMoney(entry.amountMinor, entry.currencyCode, signed = true),
+                    moneyLabel(
+                        entry.amountMinor.toBigInteger(),
+                        Currency.valueOf(entry.currencyCode),
+                        showPositiveSign = true,
+                    ),
                 )
                 HistoryDetail(
                     R.string.transaction_date,

@@ -1,6 +1,7 @@
 package io.github.welel.fintracker
 
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
@@ -74,29 +75,31 @@ class MoneyDisplayTest {
                                 excludeFromTotal = true,
                             )
                         )
-                    repository.addTransaction(
-                        "expense",
-                        EXPENSE,
-                        MAIN_ACCOUNT_ID,
-                        "expense-health",
-                        90_035L,
-                        today,
-                        "",
-                    )
+                    repeat(2) { index ->
+                        repository.addTransaction(
+                            "expense-$index",
+                            EXPENSE,
+                            MAIN_ACCOUNT_ID,
+                            "expense-health",
+                            149L,
+                            today,
+                            "Expense ${index + 1}",
+                        )
+                    }
                     check(repository.saveTransfer(transfer))
                 }
             }
 
             ActivityScenario.launch(MainActivity::class.java).use {
-                waitFor(hasText("1,222 RUB"))
-                waitFor(hasText("900.35 RUB"))
+                waitFor(hasText("2,119 RUB"))
+                waitFor(hasText("3 RUB"))
+                assertExpenseHistory("1 RUB", "3 RUB")
                 openSection("Accounts")
-                waitFor(hasText("Main") and hasText("1,222 RUB"))
+                waitFor(hasText("Main") and hasText("2,119 RUB"))
                 waitFor(hasText("Reserve") and hasText("-1 RUB"))
                 waitFor(hasText("Tether savings") and hasText("0 USDT"))
                 click("Transfer history")
-                waitFor(hasText("125.67 RUB", substring = true))
-                waitFor(hasText("0.00000001 USDT", substring = true))
+                assertTransferHistory("125.67 RUB", "0.00000001 USDT")
                 back()
 
                 openAdvancedCustomization()
@@ -109,27 +112,27 @@ class MoneyDisplayTest {
                 waitFor(hasText("Decimal separator") and hasText("Comma"))
                 back()
                 openSection("Home")
-                waitFor(hasText("1\u202f221,60 RUB"))
-                waitFor(hasText("900,35 RUB"))
+                waitFor(hasText("2\u202f118,97 RUB"))
+                waitFor(hasText("2,98 RUB"))
+                assertExpenseHistory("1,49 RUB", "2,98 RUB")
                 openSection("Accounts")
-                waitFor(hasText("Main") and hasText("1\u202f221,60 RUB"))
+                waitFor(hasText("Main") and hasText("2\u202f118,97 RUB"))
                 waitFor(hasText("Reserve") and hasText("-0,50 RUB"))
                 waitFor(hasText("Tether savings") and hasText("0,00000001 USDT"))
                 click("Transfer history")
-                waitFor(hasText("125,67 RUB", substring = true))
-                waitFor(hasText("0,00000001 USDT", substring = true))
+                assertTransferHistory("125,67 RUB", "0,00000001 USDT")
             }
 
             ActivityScenario.launch(MainActivity::class.java).use {
-                waitFor(hasText("1\u202f221,60 RUB"))
-                waitFor(hasText("900,35 RUB"))
+                waitFor(hasText("2\u202f118,97 RUB"))
+                waitFor(hasText("2,98 RUB"))
                 click("Total")
                 click("Main")
                 waitFor(hasContentDescription("Edit balance")).performClick()
-                waitFor(hasSetTextAction() and hasText("Balance")).assertTextContains("1221,6")
+                waitFor(hasSetTextAction() and hasText("Balance")).assertTextContains("2118,97")
                 click("Cancel")
                 addExpense("10.25")
-                waitFor(hasText("910,60 RUB"))
+                waitFor(hasText("13,23 RUB"))
 
                 openAdvancedCustomization()
                 waitFor(hasText("Don't round") and isOn()).assertIsOn().performClick()
@@ -140,8 +143,8 @@ class MoneyDisplayTest {
                 back()
                 openSection("Home")
                 addExpense("2,5")
-                waitFor(hasText("913.10 RUB"))
-                waitFor(hasText("1,209 RUB"))
+                waitFor(hasText("16 RUB"))
+                waitFor(hasText("2,106 RUB"))
             }
 
             runBlocking {
@@ -152,10 +155,10 @@ class MoneyDisplayTest {
                         repository.observeMoneyDisplay().first(),
                     )
                     assertEquals(
-                        listOf(250L, 1_025L, 90_035L),
+                        listOf(149L, 149L, 250L, 1_025L),
                         repository.transactions.first().map { it.amountMinor }.sorted(),
                     )
-                    assertEquals(120_885L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+                    assertEquals(210_622L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
                     assertEquals(-50L, repository.getAccount("reserve")?.balanceMinor)
                     assertEquals(1L, repository.getAccount("tether")?.balanceMinor)
                     assertEquals(transfer, repository.getTransfer("transfer"))
@@ -164,6 +167,27 @@ class MoneyDisplayTest {
         } finally {
             context.deleteDatabase("fin-tracker.db")
         }
+    }
+
+    private fun assertExpenseHistory(amount: String, total: String) {
+        waitFor(hasContentDescription("Transactions")).performClick()
+        val expense = hasClickAction() and hasText("Health") and hasText(amount)
+        waitFor(expense)
+        compose.onAllNodes(expense).assertCountEquals(2)
+        waitFor(hasText("Total") and hasText(total))
+        waitFor(expense and hasText("Expense 1")).performClick()
+        waitFor(hasText("Transaction details"))
+        waitFor(hasText(amount))
+        back()
+        back()
+    }
+
+    private fun assertTransferHistory(source: String, destination: String) {
+        waitFor(hasClickAction() and hasText(source) and hasText(destination)).performClick()
+        waitFor(hasText("Transfer details"))
+        waitFor(hasText(source))
+        waitFor(hasText(destination))
+        back()
     }
 
     private fun addExpense(input: String) {

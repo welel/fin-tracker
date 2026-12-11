@@ -24,21 +24,23 @@ internal val LocalMoneyDisplay = staticCompositionLocalOf { MoneyDisplay() }
 internal fun moneyLabel(
     amountMinor: BigInteger?,
     currency: Currency,
-    balance: Boolean = false,
-): String =
-    if (amountMinor == null) stringResource(R.string.money_total_unavailable)
-    else
-        stringResource(
-            R.string.money_with_currency,
-            displayMinorAmount(amountMinor, currency, balance),
-            currency.name,
-        )
+    exact: Boolean = false,
+    showPositiveSign: Boolean = false,
+): String {
+    if (amountMinor == null) return stringResource(R.string.money_total_unavailable)
+    val amount = displayMinorAmount(amountMinor, currency, exact)
+    return stringResource(
+        R.string.money_with_currency,
+        if (showPositiveSign && amountMinor.signum() > 0 && amount != "0") "+$amount" else amount,
+        currency.name,
+    )
+}
 
 @Composable
 internal fun displayMinorAmount(
     amountMinor: BigInteger,
     currency: Currency,
-    balance: Boolean = false,
+    exact: Boolean = false,
 ): String {
     val display = LocalMoneyDisplay.current
     return formatMinorAmount(
@@ -46,7 +48,7 @@ internal fun displayMinorAmount(
         currency,
         display.decimalSeparator,
         LocalConfiguration.current.locales[0],
-        roundToWhole = balance && !display.dontRound,
+        roundToWhole = !exact && !display.dontRound,
     )
 }
 
