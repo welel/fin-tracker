@@ -2,10 +2,12 @@ package io.github.welel.fintracker
 
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
@@ -59,6 +62,31 @@ class HomeSummaryTest {
     private val today = LocalDate.now()
     private val locale = context.resources.configuration.locales[0]
     private val week = PeriodKind.WEEK.rangeContaining(today, locale)
+
+    @Test
+    fun firstExpenseReplacesTheEmptySummaryAndUpdatesTheBalance() =
+        withSeededMainAccount(initialBalance = 0, seed = {}) {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitForText("Start adding transactions to see the statistics")
+                waitForText("0 RUB")
+                savePreview("empty")
+            }
+            runBlocking {
+                TrackerDatabase.open(context).useDatabase {
+                    TrackerRepository(it).record("expense-health", EXPENSE, 100, today)
+                }
+            }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitForText("-1 RUB")
+                compose
+                    .onNodeWithText("Start adding transactions to see the statistics")
+                    .assertDoesNotExist()
+                compose
+                    .onNode(hasClickAction() and hasText("Health") and hasText("100%"))
+                    .assertIsDisplayed()
+                savePreview("first-expense")
+            }
+        }
 
     @Test
     fun scrollingCategoriesCollapsesTheRingAndReturningToTheTopExpandsIt() {
@@ -409,6 +437,7 @@ class HomeSummaryTest {
 
     private fun withSeededMainAccount(
         seed: suspend TrackerRepository.(TrackerDatabase) -> Unit,
+        initialBalance: Long = 10_000L,
         test: () -> Unit,
     ) {
         var testOwnsDatabase = false
@@ -420,7 +449,7 @@ class HomeSummaryTest {
                         "Run Home summary UI tests on an uninitialized test installation."
                     }
                     testOwnsDatabase = true
-                    repository.initialize(Currency.RUB, 10_000L)
+                    repository.initialize(Currency.RUB, initialBalance)
                     repository.seed(it)
                 }
             }
@@ -510,10 +539,9 @@ class HomeSummaryTest {
         val categories = compose.onNodeWithTag("home-categories")
         if (name == "compact") categories.performScrollToIndex(0)
         compose.waitForIdle()
+        val screenshot = compose.onRoot().captureToImage().asAndroidBitmap()
         java.io.File(context.cacheDir, "$name.png").outputStream().use {
-            instrumentation.uiAutomation
-                .takeScreenshot()
-                .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }
         if (name == "compact") categories.performTouchInput { swipeUp() }
     }
