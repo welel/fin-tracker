@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -64,6 +65,7 @@ class HomeSummaryTest {
         var turnover = 0
         withMainAccount(
             seed = { database ->
+                markTransactionHintSeen()
                 val categories = database.trackerDao().getCategories(EXPENSE)
                 categories.forEach { category ->
                     val amount = if (category.id == "expense-health") 20 else 1
@@ -85,9 +87,14 @@ class HomeSummaryTest {
             bar.assertIsDisplayed()
             ring.assertDoesNotExist()
             total.assertIsDisplayed()
-            compose.onNodeWithContentDescription("Add transaction").assertIsDisplayed()
+            val add = compose.onNodeWithContentDescription("Add transaction")
+            add.assertIsDisplayed()
             savePreview("compact")
             assertTrue(total.textLineWidth() < expandedAmountWidth)
+            add.performClick()
+            waitForText("Add Transactions")
+            pressBack()
+            compose.waitUntil(10_000L) { bar.isDisplayed() }
 
             categories.performTouchInput { swipeDown() }
             ring.assertIsDisplayed()
@@ -431,10 +438,10 @@ class HomeSummaryTest {
     ) = addTransaction(categoryId, type, MAIN_ACCOUNT_ID, categoryId, amountMinor, date, "")
 
     private fun assertCategory(name: String, percentage: String, amount: String) {
-        compose
-            .onNode(hasText(name) and hasText(percentage) and hasText(amount))
-            .performScrollTo()
-            .assertIsDisplayed()
+        val category =
+            hasClickAction() and hasText(name) and hasText(percentage) and hasText(amount)
+        compose.onNodeWithTag("home-categories").performScrollToNode(category)
+        compose.onNode(category).assertIsDisplayed()
     }
 
     private fun openGroupingPreference(status: String) {
