@@ -1,12 +1,14 @@
 package io.github.welel.fintracker
 
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -15,7 +17,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -60,7 +65,7 @@ class FirstLaunchTest {
                 compose.onNodeWithText("EUR").assertDoesNotExist()
                 compose.onNode(hasSetTextAction()).performTextReplacement("rub")
                 chooseRubAndEnterBalance()
-                compose.onNodeWithText("Next").performClick()
+                compose.onNodeWithText("Create account").performClick()
 
                 assertHomeDefaultsAndBalance()
                 openSection("Accounts")
@@ -78,6 +83,94 @@ class FirstLaunchTest {
     }
 
     @Test
+    fun largeFontWizardValidatesBalanceAndLeadsToFirstExpense() {
+        val context = instrumentation.targetContext
+        val originalScale = shell("settings get system font_scale").trim()
+        try {
+            shell("settings put system font_scale 1.8")
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(1.8f, it.resources.configuration.fontScale) }
+                openCurrencyChoiceFromWelcome()
+                compose.onNodeWithText("RUB").performScrollTo().performClick()
+                compose.onNodeWithText("Next").performClick()
+                waitForText("Enter main account balance")
+
+                val openingBalance =
+                    compose.onNode(hasSetTextAction() and hasText("Opening balance"))
+                openingBalance.performScrollTo().performClick()
+                compose.waitUntil(10_000L) {
+                    var visible = false
+                    activity.onActivity {
+                        visible =
+                            ViewCompat.getRootWindowInsets(it.window.decorView)
+                                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+                    }
+                    visible
+                }
+                val create = compose.onNodeWithText("Create account")
+                openingBalance.performTextReplacement("12.345")
+                create.assertIsDisplayed().performClick()
+                compose
+                    .onNodeWithText("Enter a valid amount with up to 2 decimal places.")
+                    .performScrollTo()
+                    .assertIsDisplayed()
+
+                openingBalance.performScrollTo().performTextReplacement("1000")
+                create.assertIsDisplayed().performClick()
+                waitForText("1,000 RUB")
+                compose
+                    .onNodeWithText("Start adding transactions to see the statistics")
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                compose
+                    .onNodeWithContentDescription("Add transaction")
+                    .performScrollTo()
+                    .performClick()
+                waitForText("Add Transactions")
+                compose
+                    .onNode(hasSetTextAction() and hasText("Amount"))
+                    .performScrollTo()
+                    .performTextReplacement("25")
+                compose
+                    .onNode(hasClickAction() and hasText("Health"))
+                    .performScrollTo()
+                    .performClick()
+                compose
+                    .onNode(hasClickAction() and hasText("Add"))
+                    .assertIsDisplayed()
+                    .performClick()
+                waitForText("975 RUB")
+
+                compose
+                    .onNode(hasContentDescription("Transactions") and hasClickAction())
+                    .performScrollTo()
+                    .performClick()
+                compose.waitUntil(10_000L) {
+                    compose
+                        .onNode(hasClickAction() and hasText("Health") and hasText("25 RUB"))
+                        .isDisplayed()
+                }
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitForText("975 RUB")
+                compose.onNodeWithText("Welcome to Money manager!").assertDoesNotExist()
+            }
+        } finally {
+            if (originalScale == "null") shell("settings delete system font_scale")
+            else shell("settings put system font_scale $originalScale")
+            context.deleteDatabase("fin-tracker.db")
+        }
+    }
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(
+                instrumentation.uiAutomation.executeShellCommand(command)
+            )
+            .bufferedReader()
+            .use { it.readText() }
+
+    @Test
     fun forceStopPhase() {
         val phase = InstrumentationRegistry.getArguments().getString("firstLaunchRestart")
         assumeTrue(phase != null)
@@ -88,7 +181,7 @@ class FirstLaunchTest {
                     openCurrencyChoiceFromWelcome()
                     chooseRubAndEnterBalance()
                     if (phase == "finished") {
-                        compose.onNodeWithText("Next").performClick()
+                        compose.onNodeWithText("Create account").performClick()
                         assertHomeDefaultsAndBalance()
                     }
                     holdForForceStop(phase)
