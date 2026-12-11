@@ -1,21 +1,36 @@
 package io.github.welel.fintracker.feature
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -43,70 +58,142 @@ internal fun AmountField(
     canRecalculate: Boolean = false,
     textStyle: TextStyle = LocalTextStyle.current,
     showZeroPlaceholder: Boolean = false,
+    underlined: Boolean = false,
 ) {
     val invalid =
         validateWhileEditing &&
             value.isNotBlank() &&
             parseTransferAmount(value, currency, debt) == null
+    val errorText =
+        when {
+            errorMessage != null -> stringResource(errorMessage)
+            invalid ->
+                pluralStringResource(
+                    R.plurals.transfer_invalid_amount,
+                    currency.minorDigits,
+                    currency.minorDigits,
+                )
+            else -> null
+        }
+    val keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done)
+    val transformation = moneyInputTransformation()
+    val labelText = stringResource(label)
+    val actions: @Composable () -> Unit = {
+        Row(
+            modifier =
+                Modifier.padding(
+                    end = if (onCalculate == null && onRecalculate == null) 12.dp else 0.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (underlined) {
+                Box(Modifier.widthIn(min = 80.dp), contentAlignment = Alignment.Center) {
+                    if (currencySelector != null) currencySelector()
+                    else Text(currency.name, style = MaterialTheme.typography.titleMedium)
+                }
+            } else if (currencySelector != null) {
+                currencySelector()
+            } else {
+                Text(currency.name)
+            }
+            if (onCalculate != null) {
+                IconButton(onClick = onCalculate, enabled = enabled) {
+                    Icon(
+                        painterResource(R.drawable.symbol_calculator),
+                        contentDescription = stringResource(R.string.transaction_open_calculator),
+                    )
+                }
+            }
+            if (onRecalculate != null) {
+                IconButton(onClick = onRecalculate, enabled = enabled && canRecalculate) {
+                    Icon(
+                        painterResource(R.drawable.symbol_refresh),
+                        contentDescription =
+                            stringResource(R.string.transfer_recalculate, currency.name),
+                    )
+                }
+            }
+        }
+    }
+
+    if (underlined) {
+        var focused by remember { mutableStateOf(false) }
+        val palette = MaterialTheme.colorScheme
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onAmount,
+                    modifier =
+                        modifier
+                            .weight(1f)
+                            .semantics {
+                                text = AnnotatedString(labelText)
+                                if (errorText != null) error(errorText)
+                            }
+                            .onFocusChanged {
+                                focused = it.isFocused
+                                if (it.isFocused) onFocus()
+                            },
+                    enabled = enabled,
+                    readOnly = readOnly,
+                    singleLine = true,
+                    textStyle = textStyle.copy(color = palette.onSurface),
+                    visualTransformation = transformation,
+                    keyboardOptions = keyboard,
+                    cursorBrush = SolidColor(palette.primary),
+                    decorationBox = { input ->
+                        Column {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                if (showZeroPlaceholder && value.isEmpty() && !focused) {
+                                    Text(
+                                        stringResource(R.string.zero_amount),
+                                        Modifier.fillMaxWidth(),
+                                        color = palette.onSurfaceVariant,
+                                        style = textStyle,
+                                    )
+                                }
+                                input()
+                            }
+                            HorizontalDivider(
+                                thickness = 2.dp,
+                                color =
+                                    when {
+                                        errorText != null -> palette.error
+                                        focused -> palette.primary
+                                        else -> palette.outlineVariant
+                                    },
+                            )
+                        }
+                    },
+                )
+                actions()
+            }
+            if (errorText != null) {
+                Text(errorText, color = palette.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        return
+    }
     OutlinedTextField(
         value = value,
         onValueChange = onAmount,
-        visualTransformation = moneyInputTransformation(),
+        visualTransformation = transformation,
         modifier = modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() },
         enabled = enabled,
         readOnly = readOnly,
-        label = { Text(stringResource(label)) },
+        label = { Text(labelText) },
         textStyle = textStyle,
-        placeholder =
-            if (showZeroPlaceholder) {
-                { Text(stringResource(R.string.zero_amount), style = textStyle) }
-            } else null,
         singleLine = true,
-        isError = invalid || errorMessage != null,
+        isError = errorText != null,
         supportingText =
-            if (errorMessage != null) {
-                { Text(stringResource(errorMessage)) }
-            } else if (invalid) {
-                {
-                    Text(
-                        pluralStringResource(
-                            R.plurals.transfer_invalid_amount,
-                            currency.minorDigits,
-                            currency.minorDigits,
-                        )
-                    )
-                }
+            if (errorText != null) {
+                { Text(errorText) }
             } else null,
-        keyboardOptions =
-            KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-        trailingIcon = {
-            Row(
-                modifier =
-                    Modifier.padding(
-                        end = if (onCalculate == null && onRecalculate == null) 12.dp else 0.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (currencySelector == null) Text(currency.name) else currencySelector()
-                if (onCalculate != null) {
-                    IconButton(onClick = onCalculate, enabled = enabled) {
-                        Icon(
-                            painterResource(R.drawable.symbol_calculator),
-                            contentDescription =
-                                stringResource(R.string.transaction_open_calculator),
-                        )
-                    }
-                }
-                if (onRecalculate != null) {
-                    IconButton(onClick = onRecalculate, enabled = enabled && canRecalculate) {
-                        Icon(
-                            painterResource(R.drawable.symbol_refresh),
-                            contentDescription =
-                                stringResource(R.string.transfer_recalculate, currency.name),
-                        )
-                    }
-                }
-            }
-        },
+        keyboardOptions = keyboard,
+        trailingIcon = actions,
     )
 }

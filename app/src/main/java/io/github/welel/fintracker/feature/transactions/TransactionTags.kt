@@ -1,5 +1,6 @@
 package io.github.welel.fintracker.feature.transactions
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,10 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -25,6 +23,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.TagEntity
+import io.github.welel.fintracker.feature.TrackerIconButton
 
 private enum class TagAction {
     MENU,
@@ -50,13 +51,18 @@ internal fun TransactionTags(
     model: TransactionViewModel,
 ) {
     val save by model.tagSave.collectAsStateWithLifecycle()
-    var pickerOpen by rememberSaveable { mutableStateOf(false) }
-    var search by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     var action by rememberSaveable { mutableStateOf(TagAction.MENU) }
     var editedId by rememberSaveable { mutableStateOf<String?>(null) }
     var name by rememberSaveable { mutableStateOf("") }
     val edited = tags.firstOrNull { it.id == editedId }
     val openActions: (TagEntity) -> Unit = {
+        keyboard?.hide()
+        focus.clearFocus()
         model.clearTagError()
         name = it.name
         action = TagAction.MENU
@@ -68,33 +74,67 @@ internal fun TransactionTags(
     }
 
     Column {
-        Text(stringResource(R.string.transaction_tags), style = MaterialTheme.typography.labelLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.transaction_tags),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            TrackerIconButton(
+                icon = if (searching) R.drawable.symbol_close else R.drawable.symbol_search,
+                label = if (searching) R.string.cancel else R.string.tag_search,
+                enabled = enabled,
+                onClick = {
+                    if (searching) {
+                        keyboard?.hide()
+                        focus.clearFocus()
+                        query = ""
+                    }
+                    searching = !searching
+                },
+            )
+        }
+        if (searching) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.tag_search)) },
+                enabled = enabled,
+                singleLine = true,
+            )
+        }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             tags
-                .filter { it.id in selectedIds }
+                .filter { it.name.contains(query.trim(), ignoreCase = true) }
                 .forEach { tag ->
+                    val selected = tag.id in selectedIds
                     TagLabel(
-                        tag.name,
-                        Modifier.combinedClickable(
-                                enabled = enabled,
-                                role = Role.Button,
-                                onClickLabel = stringResource(R.string.tag_remove_selection),
-                                onLongClickLabel = stringResource(R.string.tag_actions),
-                                onClick = { model.toggleTag(tag.id) },
-                                onLongClick = { openActions(tag) },
-                            )
-                            .heightIn(min = 48.dp),
+                        name = tag.name,
+                        selected = selected,
+                        modifier =
+                            Modifier.combinedClickable(
+                                    enabled = enabled,
+                                    role = Role.Checkbox,
+                                    onLongClickLabel = stringResource(R.string.tag_actions),
+                                    onClick = { model.toggleTag(tag.id) },
+                                    onLongClick = { openActions(tag) },
+                                )
+                                .semantics { toggleableState = ToggleableState(selected) }
+                                .heightIn(min = 40.dp),
                     )
                 }
             OutlinedButton(
                 enabled = enabled,
                 onClick = {
-                    search = ""
+                    keyboard?.hide()
+                    focus.clearFocus()
+                    name = ""
                     model.clearTagError()
-                    pickerOpen = true
+                    creating = true
                 },
             ) {
                 Text(stringResource(R.string.tag_add))
@@ -165,53 +205,42 @@ internal fun TransactionTags(
                 }
             },
         )
-    } else if (pickerOpen) {
-        val closePicker = { if (!save.saving) pickerOpen = false }
-        val query = search.trim()
-        val results = tags.filter { it.name.contains(query, ignoreCase = true) }
-        val canCreate =
-            query.isNotEmpty() && results.none { it.name.equals(query, ignoreCase = true) }
+    } else if (creating) {
+        val dismiss = {
+            if (!save.saving) {
+                model.clearTagError()
+                creating = false
+            }
+        }
         AlertDialog(
-            onDismissRequest = closePicker,
-            title = { Text(stringResource(R.string.transaction_tags)) },
+            onDismissRequest = dismiss,
+            title = { Text(stringResource(R.string.tag_add_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = search,
-                        onValueChange = {
-                            search = it
-                            model.clearTagError()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.tag_search)) },
-                        enabled = !save.saving,
-                        singleLine = true,
-                    )
-                    if (canCreate) {
-                        OutlinedButton(
-                            enabled = !save.saving,
-                            onClick = { model.createTag(query) { search = "" } },
-                        ) {
-                            Text(stringResource(R.string.tag_create, query))
-                        }
-                    }
-                    LazyColumn(Modifier.heightIn(max = 240.dp)) {
-                        items(results, key = { it.id }) { tag ->
-                            TagChoice(
-                                tag,
-                                checked = tag.id in selectedIds,
-                                enabled = !save.saving,
-                                onToggle = { model.toggleTag(tag.id) },
-                                onActions = { openActions(tag) },
-                            )
-                        }
+                    TagNameField(name, save.saving) {
+                        name = it
+                        model.clearTagError()
                     }
                     TagSaveError(save)
                 }
             },
             confirmButton = {
-                TextButton(enabled = !save.saving, onClick = closePicker) {
-                    Text(stringResource(R.string.tag_done))
+                TextButton(
+                    enabled = !save.saving && name.isNotBlank(),
+                    onClick = {
+                        model.createTag(name) {
+                            creating = false
+                            searching = false
+                            query = ""
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !save.saving, onClick = dismiss) {
+                    Text(stringResource(R.string.cancel))
                 }
             },
         )
@@ -231,33 +260,6 @@ private fun TagNameField(name: String, saving: Boolean, onName: (String) -> Unit
 }
 
 @Composable
-private fun TagChoice(
-    tag: TagEntity,
-    checked: Boolean,
-    enabled: Boolean,
-    onToggle: () -> Unit,
-    onActions: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth()
-            .combinedClickable(
-                enabled = enabled,
-                role = Role.Checkbox,
-                onClick = onToggle,
-                onLongClickLabel = stringResource(R.string.tag_actions),
-                onLongClick = onActions,
-            )
-            .semantics { toggleableState = ToggleableState(checked) }
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
-        Text(tag.name)
-    }
-}
-
-@Composable
 private fun TagSaveError(save: TagSaveState) {
     save.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
 }
@@ -273,11 +275,13 @@ internal fun TransactionTagLabels(tags: List<TagEntity>) {
 }
 
 @Composable
-private fun TagLabel(name: String, modifier: Modifier = Modifier) {
+private fun TagLabel(name: String, modifier: Modifier = Modifier, selected: Boolean = true) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = if (selected) colors.secondaryContainer else colors.surface,
+        border = if (selected) null else BorderStroke(1.dp, colors.outline),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

@@ -1,7 +1,10 @@
 package io.github.welel.fintracker
 
+import android.view.KeyEvent
+import android.view.WindowInsets
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
@@ -49,12 +52,13 @@ class TransactionActionsTest {
     @Test
     fun editAndCopyPreserveFieldsAndHistoryAcrossRelaunch() = withMainAccount {
         val originalId =
-            ActivityScenario.launch(MainActivity::class.java).use {
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
                 val expense = addExpense()
                 openHistory()
                 openDetails("Health")
 
                 openEdit()
+                assertAmountFocusedThenHideKeyboard(activity)
                 clickCategory("Leisure")
                 discardForm()
                 assertDetails("Health", today)
@@ -89,6 +93,7 @@ class TransactionActionsTest {
                 moveToPreviousWeek()
 
                 openCopy()
+                assertAmountFocusedThenHideKeyboard(activity)
                 assertFormFields(formDateLabel(previousWeekDate))
                 text("Income").assertIsSelected()
                 text("Paycheck").performScrollTo().assertIsSelected()
@@ -252,6 +257,26 @@ class TransactionActionsTest {
     private fun openCopy() {
         text("Copy").performScrollTo().performClick()
         waitForText("Add Transactions")
+    }
+
+    private fun assertAmountFocusedThenHideKeyboard(activity: ActivityScenario<MainActivity>) {
+        fun waitForKeyboard(visible: Boolean) {
+            compose.waitUntil(10_000L) {
+                var keyboardVisible = false
+                activity.onActivity {
+                    keyboardVisible =
+                        it.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) ==
+                            true
+                }
+                keyboardVisible == visible
+            }
+        }
+
+        waitForKeyboard(visible = true)
+        field("Amount").assertIsFocused().assertIsDisplayed()
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        waitForKeyboard(visible = false)
+        text("Exit without saving?").assertDoesNotExist()
     }
 
     private fun openDeleteDialog() {
