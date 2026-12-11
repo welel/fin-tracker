@@ -178,12 +178,12 @@ class BalanceAdjustmentsTest {
     private fun assertHistory(showAdjustments: Boolean) {
         waitFor(text("Initial balance"))
         compose.onAllNodes(hasText("Initial balance")).assertCountEquals(1)
-        text("+100.25 RUB").assertIsDisplayed()
+        text("+100 RUB").assertIsDisplayed()
         compose.onAllNodes(hasText("Main")).assertCountEquals(if (showAdjustments) 3 else 1)
         text("Reserve").assertDoesNotExist()
         if (showAdjustments) {
-            text("-100.25 RUB").assertIsDisplayed()
-            text("-1.27 RUB").assertIsDisplayed()
+            text("-100 RUB").assertIsDisplayed()
+            text("-1 RUB").assertIsDisplayed()
             val correctionDay = withRepository { repository ->
                 repository.balanceHistory.first().first { !it.isInitial }.bookingEpochDay
             }

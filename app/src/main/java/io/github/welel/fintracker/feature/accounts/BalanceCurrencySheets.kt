@@ -152,7 +152,6 @@ internal fun BalanceDetailsSheet(
                 moneyLabel(
                     accounts.totalBalanceMinor(base, rates = rates, roundToWhole = roundToWhole),
                     base,
-                    balance = true,
                 ),
                 style = MaterialTheme.typography.titleLarge,
             )
@@ -170,7 +169,8 @@ internal fun BalanceDetailsSheet(
             }
             additionalCurrencies.forEach { currency ->
                 HorizontalDivider()
-                val amount = accounts.totalBalanceMinor(currency, rates = rates)
+                val amount =
+                    accounts.totalBalanceMinor(currency, rates = rates, roundToWhole = roundToWhole)
                 val rate = rates?.unitRate(currency, base)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(

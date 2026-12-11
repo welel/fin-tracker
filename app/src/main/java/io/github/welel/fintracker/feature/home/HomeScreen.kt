@@ -288,26 +288,20 @@ private fun HomeCategoryList(
 }
 
 @Composable
-internal fun homeMoneyLabel(
-    amount: BigInteger?,
-    currency: Currency,
-    balance: Boolean = false,
-): String {
-    if (amount == null) return moneyLabel(amount, currency, balance)
+internal fun homeMoneyLabel(amount: BigInteger?, currency: Currency): String {
+    if (amount == null) return moneyLabel(amount, currency)
     val symbol =
         when (currency) {
             Currency.RUB -> R.string.currency_symbol_rub
             Currency.USD -> R.string.currency_symbol_usd
             Currency.EUR -> R.string.currency_symbol_eur
-            Currency.USDT -> return moneyLabel(amount, currency, balance)
+            Currency.USDT -> return moneyLabel(amount, currency)
         }
+    val formatted = displayMinorAmount(amount, currency)
     val format =
-        if (amount.signum() < 0) R.string.home_money_negative else R.string.home_money_positive
-    return stringResource(
-        format,
-        stringResource(symbol),
-        displayMinorAmount(amount.abs(), currency, balance),
-    )
+        if (formatted.startsWith('-')) R.string.home_money_negative
+        else R.string.home_money_positive
+    return stringResource(format, stringResource(symbol), formatted.removePrefix("-"))
 }
 
 internal fun Modifier.moneySemantics(label: String) = semantics { text = AnnotatedString(label) }
@@ -438,10 +432,10 @@ private fun HomeBalance(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    homeMoneyLabel(balanceMinor, currency, balance = true),
+                    homeMoneyLabel(balanceMinor, currency),
                     modifier =
                         Modifier.weight(1f, fill = false)
-                            .moneySemantics(moneyLabel(balanceMinor, currency, balance = true)),
+                            .moneySemantics(moneyLabel(balanceMinor, currency)),
                     style = MaterialTheme.typography.titleLarge,
                     color =
                         if (balanceMinor != null && balanceMinor.signum() < 0) Color(0xFFFF9060)
