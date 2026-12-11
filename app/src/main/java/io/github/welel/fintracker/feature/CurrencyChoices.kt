@@ -1,7 +1,6 @@
 package io.github.welel.fintracker.feature
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,6 +29,7 @@ internal fun CurrencyChoices(
     onSearchChange: (String) -> Unit,
     onCurrencySelected: (Currency) -> Unit,
     modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val query = search.trim()
     val currencies =
@@ -39,57 +39,59 @@ internal fun CurrencyChoices(
                 name.contains(query, ignoreCase = true) ||
                     currency.name.contains(query, ignoreCase = true)
             }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            value = search,
-            onValueChange = onSearchChange,
-            label = { Text(stringResource(R.string.currency_search)) },
-            trailingIcon =
-                if (search.isEmpty()) null
-                else {
-                    {
-                        TextButton(onClick = { onSearchChange("") }) {
-                            Text(stringResource(R.string.clear_search))
+    LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (header != null) item { header() }
+        item {
+            OutlinedTextField(
+                value = search,
+                onValueChange = onSearchChange,
+                label = { Text(stringResource(R.string.currency_search)) },
+                trailingIcon =
+                    if (search.isEmpty()) null
+                    else {
+                        {
+                            TextButton(onClick = { onSearchChange("") }) {
+                                Text(stringResource(R.string.clear_search))
+                            }
                         }
-                    }
-                },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        if (currencies.isEmpty()) {
-            Text(stringResource(R.string.currency_no_matches), modifier = Modifier.padding(12.dp))
+                    },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+            )
         }
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(currencies, key = { (currency, _) -> currency }) { (currency, name) ->
-                val selected = currency == selectedCurrency
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color =
-                        if (selected) MaterialTheme.colorScheme.secondaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerLow,
+        if (currencies.isEmpty()) {
+            item { TrackerEmptyState(R.string.currency_no_matches, R.drawable.symbol_search) }
+        }
+
+        items(currencies, key = { (currency, _) -> currency }) { (currency, name) ->
+            val selected = currency == selectedCurrency
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color =
+                    if (selected) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .selectable(
+                                selected = selected,
+                                role = Role.RadioButton,
+                                onClick = { onCurrencySelected(currency) },
+                            )
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .selectable(
-                                    selected = selected,
-                                    role = Role.RadioButton,
-                                    onClick = { onCurrencySelected(currency) },
-                                )
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = selected, onClick = null)
-                        Text(
-                            name,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Text(currency.name, style = MaterialTheme.typography.labelLarge)
-                    }
+                    RadioButton(selected = selected, onClick = null)
+                    Text(
+                        name,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(currency.name, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
