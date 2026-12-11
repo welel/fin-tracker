@@ -1,7 +1,6 @@
 package io.github.welel.fintracker.feature.settings
 
 import android.util.Log
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -80,22 +78,21 @@ internal fun MinorExpenseGroupingPreference(
     var enabled by rememberSaveable { mutableStateOf(grouping.enabled) }
     var threshold by rememberSaveable { mutableIntStateOf(grouping.threshold) }
     val saveState by model.saveState.collectAsStateWithLifecycle()
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.group_minor_expenses)) },
-        supportingContent = { Text(stringResource(grouping.enabled.label)) },
-        modifier =
-            Modifier.clickable {
-                model.clearError()
-                enabled = grouping.enabled
-                threshold = grouping.threshold
-                open = true
-            },
-    )
+    SettingsLink(
+        title = R.string.group_minor_expenses,
+        detail = stringResource(grouping.enabled.label),
+    ) {
+        model.clearError()
+        enabled = grouping.enabled
+        threshold = grouping.threshold
+        open = true
+    }
     if (!open) return
 
     val active = saveState != PreferenceSaveState.SAVING
     val cancel = { if (active) open = false }
     AlertDialog(
+        shape = MaterialTheme.shapes.large,
         onDismissRequest = cancel,
         title = { Text(stringResource(R.string.group_minor_expenses)) },
         text = {

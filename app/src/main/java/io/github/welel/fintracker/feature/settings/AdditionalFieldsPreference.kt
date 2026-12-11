@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.feature.TrackerListRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -86,6 +86,7 @@ internal fun AdditionalFieldsPreference(model: AdditionalFieldsViewModel) {
                 else -> ToggleableState.Off
             }
         AlertDialog(
+            shape = MaterialTheme.shapes.large,
             onDismissRequest = cancel,
             title = { Text(stringResource(R.string.additional_fields_title)) },
             text = {
@@ -141,9 +142,9 @@ private fun AdditionalFieldOption(
     enabled: Boolean,
     onToggle: () -> Unit,
 ) {
-    ListItem(
-        headlineContent = { Text(stringResource(label)) },
-        leadingContent = { TriStateCheckbox(state, onClick = null, enabled = enabled) },
+    TrackerListRow(
+        headline = { Text(stringResource(label)) },
+        leading = { TriStateCheckbox(state, onClick = null, enabled = enabled) },
         modifier =
             Modifier.fillMaxWidth()
                 .heightIn(min = 48.dp)

@@ -84,6 +84,7 @@ internal fun AppIconSetting(
     }
     pending?.let { option ->
         AlertDialog(
+            shape = MaterialTheme.shapes.large,
             onDismissRequest = { pending = null },
             text = { Text(stringResource(R.string.appearance_confirm_icon)) },
             dismissButton = {
