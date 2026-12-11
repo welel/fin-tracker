@@ -1,6 +1,7 @@
 package io.github.welel.fintracker
 
 import android.view.KeyEvent
+import android.view.WindowInsets
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
@@ -49,7 +50,7 @@ class TransactionTagsTest {
     private val context = instrumentation.targetContext
 
     @Test
-    fun searchesSelectsRenamesAndDeletesTagsAcrossTransactions() = withLedger {
+    fun selectsChipsAndRenamesAndDeletesTagsAcrossTransactions() = withLedger {
         readLedger {
             val t1 = createTag(" T1 ")
             createTag("T2")
@@ -64,32 +65,35 @@ class TransactionTagsTest {
                 setOf(t1.id),
             )
         }
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
             openAdd()
             field("Amount").performTextReplacement("250")
             button("Health").performScrollTo().performClick()
             field("Comment").performScrollTo().performTextReplacement("Second expense")
-            openPicker()
-            field("Search tags").performTextReplacement("t1")
-            dialogButton("T2").assertDoesNotExist()
-            dialogButton("T1").performClick().assertIsOn()
-            field("Search tags").performTextReplacement("")
-            dialogButton("T2").performClick().assertIsOn()
-            dialogButton("Done").performClick()
+            button("T1").performScrollTo().assertIsDisplayed().assertIsOff()
+            button("T2").performScrollTo().assertIsDisplayed().assertIsOff()
+            description("Search tags").performScrollTo().performClick()
+            field("Search tags").performScrollTo().performTextReplacement("t1")
+            button("T2").assertDoesNotExist()
+            button("T1").performScrollTo().performClick().assertIsOn()
+            description("Cancel").performScrollTo().performClick()
+            button("T1").performScrollTo().assertIsOn()
+            button("T2").performScrollTo().performClick().assertIsOn()
+            button("T2").performClick().assertIsOff()
+            button("T2").performClick().assertIsOn()
             button("Add").performClick()
             waitFor(description("Add transaction"))
 
             openAdd()
-            openPicker()
+            hideAmountKeyboard(activity)
             editTag("T1", "TR")
             dialogButton("Cancel").performClick()
-            waitFor(dialogButton("T1"))
-            dialogButton("TR").assertDoesNotExist()
+            waitFor(button("T1"))
+            button("TR").assertDoesNotExist()
 
             editTag("T1", "TR")
             dialogButton("Change").performClick()
-            waitFor(dialogButton("TR"))
-            dialogButton("Done").performClick()
+            waitFor(button("TR"))
             back()
             openHistory()
 
@@ -105,16 +109,20 @@ class TransactionTagsTest {
             back()
 
             openAdd()
-            openPicker()
             longClickTag("TR")
             dialogButton("Delete").performClick()
             dialogButton("Cancel").performClick()
-            waitFor(dialogButton("TR"))
+            button("TR").performScrollTo().assertIsDisplayed()
             longClickTag("TR")
             dialogButton("Delete").performClick()
             dialogButton("Delete").performClick()
-            waitFor(dialogButton("T2"))
-            compose.waitUntil(10_000L) { !dialogButton("TR").isDisplayed() }
+            compose.waitUntil(10_000L) {
+                compose
+                    .onAllNodes(hasText("TR") and hasClickAction())
+                    .fetchSemanticsNodes()
+                    .isEmpty()
+            }
+            button("T2").performScrollTo().assertIsDisplayed()
 
             readLedger {
                 val records = transactions.first()
@@ -209,7 +217,7 @@ class TransactionTagsTest {
                 assertEquals(emptyList<Any>(), getTaggedTransaction(income.id)?.tags)
             }
         }
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
             openAdditionalFields()
             dialogButton("All").assertIsOff()
             dialogButton("Comment").performClick().assertIsOn()
@@ -226,6 +234,7 @@ class TransactionTagsTest {
             openEdit()
             button("+ Add tag").assertDoesNotExist()
             field("Comment").performScrollTo().assertTextContains("Keep this comment")
+            hideAmountKeyboard(activity)
             back()
             back()
             back()
@@ -241,12 +250,20 @@ class TransactionTagsTest {
             field("Comment").assertDoesNotExist()
             field("Amount").performTextReplacement("30")
             button("Paycheck").performScrollTo().performClick()
-            openPicker()
-            field("Search tags").performTextReplacement(" Bonus ")
-            dialogButton("Create “Bonus”").performClick()
-            waitFor(dialogButton("Bonus"))
-            dialogButton("Bonus").assertIsOn()
-            dialogButton("Done").performClick()
+            button("+ Add tag").performScrollTo().performClick()
+            waitFor(field("Tag name"))
+            field("Tag name").performTextReplacement(" t1 ")
+            dialogButton("Save").performClick()
+            waitFor(text("A tag with this name already exists."))
+            field("Tag name").performTextReplacement(" Bonus ")
+            dialogButton("Save").performClick()
+            compose.waitUntil(10_000L) {
+                compose
+                    .onAllNodes(hasText("Bonus") and hasClickAction())
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            button("Bonus").performScrollTo().assertIsOn()
             button("Add").performClick()
             waitFor(description("Add transaction"))
             readLedger {
@@ -302,9 +319,22 @@ class TransactionTagsTest {
         waitFor(text("Edit Transaction"))
     }
 
-    private fun openPicker() {
-        button("+ Add tag").performScrollTo().performClick()
-        waitFor(field("Search tags"))
+    private fun hideAmountKeyboard(activity: ActivityScenario<MainActivity>) {
+        fun waitForKeyboard(visible: Boolean) {
+            compose.waitUntil(10_000L) {
+                var keyboardVisible = false
+                activity.onActivity {
+                    keyboardVisible =
+                        it.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) ==
+                            true
+                }
+                keyboardVisible == visible
+            }
+        }
+
+        waitForKeyboard(visible = true)
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        waitForKeyboard(visible = false)
     }
 
     private fun editTag(original: String, name: String) {
@@ -316,7 +346,7 @@ class TransactionTagsTest {
     }
 
     private fun longClickTag(name: String) =
-        dialogButton(name).performSemanticsAction(SemanticsActions.OnLongClick)
+        button(name).performScrollTo().performSemanticsAction(SemanticsActions.OnLongClick)
 
     private fun openHistory() {
         waitFor(description("Transactions"))

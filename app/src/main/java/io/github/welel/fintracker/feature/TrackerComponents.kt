@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,11 +27,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -71,6 +74,49 @@ internal fun TrackerTopBar(
         },
         actions = actions,
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun EntryHeader(
+    @StringRes title: Int,
+    onBack: () -> Unit,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit = {},
+) {
+    val palette = MaterialTheme.colorScheme
+    val light = palette.surface.luminance() > 0.5f
+    val background = if (light) Color(0xFF639E88) else palette.primaryContainer
+    val foreground = if (light) Color.White else palette.onPrimaryContainer
+    Surface(
+        shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
+        color = background,
+        contentColor = foreground,
+        shadowElevation = 6.dp,
+    ) {
+        Column {
+            TopAppBar(
+                title = {
+                    Text(
+                        stringResource(title),
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                },
+                navigationIcon = {
+                    TrackerIconButton(R.drawable.symbol_back, R.string.back, onBack, enabled)
+                },
+                expandedHeight = 48.dp,
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = foreground,
+                        navigationIconContentColor = foreground,
+                    ),
+            )
+            content()
+        }
+    }
 }
 
 @Composable

@@ -1,12 +1,15 @@
 package io.github.welel.fintracker.feature.transactions
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -16,22 +19,27 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,13 +50,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
@@ -60,13 +73,12 @@ import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.domain.TransactionError
 import io.github.welel.fintracker.feature.AmountField
+import io.github.welel.fintracker.feature.EntryHeader
 import io.github.welel.fintracker.feature.ScreenGutter
-import io.github.welel.fintracker.feature.TrackerActionButton
 import io.github.welel.fintracker.feature.TrackerIconButton
-import io.github.welel.fintracker.feature.TrackerTopBar
 import io.github.welel.fintracker.feature.accounts.AccountMenuItems
-import io.github.welel.fintracker.feature.categories.CategoryItem
-import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
+import io.github.welel.fintracker.feature.categories.categoryIcon
+import io.github.welel.fintracker.feature.trackerActionButtonColors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -108,6 +120,14 @@ internal fun TransactionScreen(
     val selectedHiddenCategory =
         typeCategories.firstOrNull { it.id == state.categoryId && it !in visibleCategories }
     val active = !state.isSaving && !state.isSaved
+    val amountFocus = remember { FocusRequester() }
+    // Keep this across calculator round trips so returning to the form leaves the IME hidden.
+    var initialFocusApplied by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(active, state.confirmExit) {
+        if (active && !state.confirmExit && !initialFocusApplied && amountFocus.requestFocus()) {
+            initialFocusApplied = true
+        }
+    }
     val amountField = remember { BringIntoViewRequester() }
     val accountAmountField = remember { BringIntoViewRequester() }
     val accountField = remember { BringIntoViewRequester() }
@@ -125,16 +145,12 @@ internal fun TransactionScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
         topBar = {
-            TrackerTopBar(
-                title = mode.title,
-                navigationIcon = R.drawable.symbol_back,
-                navigationLabel = R.string.back,
-                onNavigate = onBack,
-                navigationEnabled = active,
-            )
+            EntryHeader(title = mode.title, onBack = onBack, enabled = active) {
+                TransactionFormTabs(state.type, active, onType)
+            }
         },
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Surface(color = MaterialTheme.colorScheme.surface) {
                 Box(
                     Modifier.fillMaxWidth().navigationBarsPadding(),
                     contentAlignment = Alignment.Center,
@@ -142,17 +158,23 @@ internal fun TransactionScreen(
                     Column(
                         Modifier.widthIn(max = 560.dp)
                             .fillMaxWidth()
-                            .padding(horizontal = ScreenGutter, vertical = 8.dp)
+                            .padding(horizontal = ScreenGutter, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (state.error == TransactionError.SAVE_FAILED) {
                             TransactionErrorText(R.string.transaction_save_failed)
                         }
-                        TrackerActionButton(
-                            label = if (state.isSaving) R.string.saving else mode.submit,
+                        Button(
                             onClick = onSave,
                             enabled = active,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                            modifier = Modifier.widthIn(min = 202.dp).heightIn(min = 48.dp),
+                            shape = CircleShape,
+                            colors = trackerActionButtonColors(),
+                        ) {
+                            Text(
+                                stringResource(if (state.isSaving) R.string.saving else mode.submit)
+                            )
+                        }
                     }
                 }
             }
@@ -162,18 +184,13 @@ internal fun TransactionScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.widthIn(max = 560.dp)) {
-                TransactionTypeTabs(if (state.type == EXPENSE) 0 else 1) {
-                    if (active) onType(if (it == 0) EXPENSE else INCOME)
-                }
-            }
             Column(
                 modifier =
                     Modifier.widthIn(max = 560.dp)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = ScreenGutter, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                        .padding(horizontal = 14.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 val currency = state.amountCurrency(accountCurrency)
                 val operation = TransactionAmountSide.OPERATION
@@ -181,35 +198,47 @@ internal fun TransactionScreen(
                 val crossCurrency = currency != accountCurrency
                 var activeSide by rememberSaveable { mutableStateOf(operation) }
                 val operationActive = !crossCurrency || activeSide == operation
-                AmountField(
-                    value = state.amount,
-                    currency = currency,
-                    label = R.string.transaction_amount,
-                    enabled = active,
-                    onAmount = { onAmount(operation, it) },
-                    modifier = Modifier.bringIntoViewRequester(amountField),
-                    errorMessage =
-                        R.string.transaction_invalid_amount.takeIf {
-                            state.error == TransactionError.INVALID_AMOUNT
-                        },
-                    validateWhileEditing = false,
-                    textStyle = MaterialTheme.typography.headlineSmall,
-                    showZeroPlaceholder = true,
-                    currencySelector = { TransactionCurrency(currency, active, onCurrency) },
-                    onFocus = { activeSide = operation },
-                    onCalculate =
-                        if (operationActive) {
-                            { onOpenCalculator(operation) }
-                        } else null,
-                    onRecalculate =
-                        if (operationActive) null
-                        else {
-                            { onRecalculate(operation) }
-                        },
-                    canRecalculate =
-                        !operationActive &&
-                            state.quoteOperationAmount(accountCurrency, rates) != null,
-                )
+                Box(
+                    modifier =
+                        Modifier.align(Alignment.CenterHorizontally)
+                            .widthIn(max = if (crossCurrency) 560.dp else 252.dp)
+                ) {
+                    AmountField(
+                        value = state.amount,
+                        currency = currency,
+                        label = R.string.transaction_amount,
+                        enabled = active,
+                        onAmount = { onAmount(operation, it) },
+                        modifier =
+                            Modifier.focusRequester(amountFocus)
+                                .bringIntoViewRequester(amountField),
+                        errorMessage =
+                            R.string.transaction_invalid_amount.takeIf {
+                                state.error == TransactionError.INVALID_AMOUNT
+                            },
+                        validateWhileEditing = false,
+                        textStyle =
+                            MaterialTheme.typography.headlineSmall.copy(
+                                textAlign = if (crossCurrency) TextAlign.Start else TextAlign.Center
+                            ),
+                        showZeroPlaceholder = true,
+                        underlined = true,
+                        currencySelector = { TransactionCurrency(currency, active, onCurrency) },
+                        onFocus = { activeSide = operation },
+                        onCalculate =
+                            if (operationActive) {
+                                { onOpenCalculator(operation) }
+                            } else null,
+                        onRecalculate =
+                            if (operationActive) null
+                            else {
+                                { onRecalculate(operation) }
+                            },
+                        canRecalculate =
+                            !operationActive &&
+                                state.quoteOperationAmount(accountCurrency, rates) != null,
+                    )
+                }
                 if (crossCurrency) {
                     AmountField(
                         value = state.accountAmount(accountCurrency, rates),
@@ -223,6 +252,7 @@ internal fun TransactionScreen(
                                 state.error == TransactionError.INVALID_ACCOUNT_AMOUNT
                             },
                         textStyle = MaterialTheme.typography.headlineSmall,
+                        underlined = true,
                         onFocus = { activeSide = account },
                         onCalculate =
                             if (operationActive) null
@@ -273,14 +303,19 @@ internal fun TransactionScreen(
                 TransactionDates(state.bookingDate, today, active, onDate)
                 tags?.invoke(active)
                 if (showComment) {
-                    OutlinedTextField(
+                    TextField(
                         value = state.comment,
                         onValueChange = onComment,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = active,
                         label = { Text(stringResource(R.string.transaction_comment)) },
-                        minLines = 2,
                         maxLines = 4,
+                        colors =
+                            TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                disabledContainerColor = Color.Transparent,
+                            ),
                     )
                 }
             }
@@ -314,6 +349,8 @@ internal fun TransactionScreen(
     if (state.confirmExit) {
         AlertDialog(
             onDismissRequest = onKeepEditing,
+            shape = RoundedCornerShape(8.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.transaction_changed)) },
             text = {
                 Text(
@@ -332,6 +369,34 @@ internal fun TransactionScreen(
 }
 
 @Composable
+private fun TransactionFormTabs(type: String, enabled: Boolean, onType: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup()) {
+        listOf(EXPENSE to R.string.expenses, INCOME to R.string.income).forEach { (value, label) ->
+            val selected = value == type
+            Column(
+                modifier =
+                    Modifier.weight(1f)
+                        .selectable(selected, enabled, Role.Tab) { onType(value) }
+                        .padding(top = 6.dp, bottom = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    stringResource(label),
+                    color = LocalContentColor.current.copy(alpha = if (selected) 1f else 0.72f),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                HorizontalDivider(
+                    modifier = Modifier.fillMaxWidth(0.52f),
+                    thickness = 3.dp,
+                    color = if (selected) LocalContentColor.current else Color.Transparent,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun TransactionCurrency(
     currency: Currency,
     enabled: Boolean,
@@ -339,7 +404,11 @@ private fun TransactionCurrency(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { expanded = true }, enabled = enabled) {
+        TextButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            contentPadding = PaddingValues(horizontal = 4.dp),
+        ) {
             Text(currency.name, style = MaterialTheme.typography.titleMedium)
             DropdownChevron()
         }
@@ -390,18 +459,23 @@ private fun TransactionAccount(
     Column(modifier) {
         TransactionSectionTitle(R.string.transaction_account)
         Box(Modifier.fillMaxWidth()) {
-            FilledTonalButton(
-                onClick = { expanded = true },
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable(
+                        enabled = enabled,
+                        role = Role.Button,
+                    ) {
+                        expanded = true
+                    },
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text =
                         accounts.firstOrNull { it.id == state.accountId }?.name
                             ?: stringResource(R.string.transaction_account_unselected),
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodyLarge,
                 )
                 DropdownChevron()
             }
@@ -436,16 +510,16 @@ private fun CategoryChoices(
     columns: Int = 4,
 ) {
     val cells: List<CategoryEntity?> = if (onMore == null) categories else categories + listOf(null)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         cells.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { category ->
                     val modifier = Modifier.weight(1f)
                     if (category == null && onMore != null) {
-                        CategoryItem(
+                        TransactionCategory(
                             name = stringResource(R.string.transaction_more_categories),
                             icon = R.drawable.symbol_more,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.outline,
                             modifier =
                                 modifier.clickable(
                                     enabled = enabled,
@@ -456,8 +530,10 @@ private fun CategoryChoices(
                         )
                     } else if (category != null) {
                         val selected = category.id == categoryId
-                        CategoryItem(
-                            category = category,
+                        TransactionCategory(
+                            name = category.name,
+                            icon = categoryIcon(category.iconKey),
+                            color = Color(category.colorArgb.toInt()),
                             selected = selected,
                             modifier =
                                 modifier.selectable(selected, enabled, Role.RadioButton) {
@@ -469,6 +545,43 @@ private fun CategoryChoices(
                 repeat(columns - row.size) { Box(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+@Composable
+private fun TransactionCategory(
+    name: String,
+    icon: Int,
+    color: Color,
+    modifier: Modifier,
+    selected: Boolean,
+) {
+    val shape = RoundedCornerShape(7.dp)
+    Column(
+        modifier =
+            modifier
+                .clip(shape)
+                .background(if (selected) color else Color.Transparent)
+                .heightIn(min = 84.dp)
+                .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier.size(56.dp).background(color, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(icon), null, Modifier.size(34.dp), tint = Color.White)
+        }
+        Text(
+            name,
+            modifier = Modifier.padding(horizontal = 2.dp),
+            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -487,17 +600,47 @@ private fun TransactionDates(
             R.string.transaction_yesterday to today.minusDays(1),
             R.string.transaction_two_days_ago to today.minusDays(2),
         )
-    val quickFormat = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
+    val quickFormat = DateTimeFormatter.ofPattern("M/d", Locale.ENGLISH)
     Column {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                TransactionSectionTitle(R.string.transaction_date)
-                if (quickDates.none { (_, date) -> bookingDate == date }) {
-                    Text(
-                        bookingDate.format(
-                            DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)
+        if (quickDates.none { (_, date) -> bookingDate == date }) {
+            Text(bookingDate.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                quickDates.forEach { (label, date) ->
+                    val selected = bookingDate == date
+                    val palette = MaterialTheme.colorScheme
+                    val contentColor = if (selected) palette.onPrimary else palette.onSurface
+                    Column(
+                        modifier =
+                            Modifier.weight(1f)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(if (selected) palette.primary else Color.Transparent)
+                                .selectable(selected, enabled, Role.RadioButton) { onDate(date) }
+                                .heightIn(min = 48.dp)
+                                .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            date.format(quickFormat),
+                            color = contentColor,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
-                    )
+                        Text(
+                            stringResource(label),
+                            color = contentColor,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
             TrackerIconButton(
@@ -506,29 +649,6 @@ private fun TransactionDates(
                 onClick = { showCalendar = true },
                 enabled = enabled,
             )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            quickDates.forEach { (label, date) ->
-                FilterChip(
-                    selected = bookingDate == date,
-                    onClick = { onDate(date) },
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                    label = {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(date.format(quickFormat), textAlign = TextAlign.Center)
-                            Text(stringResource(label), textAlign = TextAlign.Center)
-                        }
-                    },
-                )
-            }
         }
     }
 
@@ -578,7 +698,8 @@ private fun TransactionSectionTitle(label: Int) {
     Text(
         stringResource(label),
         modifier = Modifier.semantics { heading() },
-        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
     )
 }
 

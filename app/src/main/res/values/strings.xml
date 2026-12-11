@@ -368,12 +368,10 @@
     <string name="update_install_failed">Couldn’t open or complete the installation</string>
     <string name="transaction_tags">Tags</string>
     <string name="tag_add">+ Add tag</string>
+    <string name="tag_add_title">Add tag</string>
     <string name="tag_search">Search tags</string>
     <string name="tag_name">Tag name</string>
-    <string name="tag_create">Create “%1$s”</string>
-    <string name="tag_done">Done</string>
     <string name="tag_actions">Tag actions</string>
-    <string name="tag_remove_selection">Remove from transaction</string>
     <string name="tag_edit_title">Edit tag “%1$s”</string>
     <string name="tag_rename_message">Change this tag to “%1$s” in every transaction that uses it?</string>
     <string name="tag_change">Change</string>

@@ -1,5 +1,6 @@
 package io.github.welel.fintracker
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -7,11 +8,13 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -115,7 +118,9 @@ class TransactionCurrenciesTest {
                 waitFor(hasText("Add Transactions"))
                 field("Amount").assertTextContains("5")
                 field("Account amount").assertTextContains("460")
-                click("Add")
+                val add = text("Add")
+                compose.waitUntil(10_000L) { add.isDisplayed() }
+                add.performSemanticsAction(SemanticsActions.OnClick) { it() }
                 waitFor(hasText("Transactions"))
                 assertLedger(-37_035L, 45_035L, 46_000L, 46_000L)
 

@@ -5,9 +5,9 @@ import android.view.WindowInsets
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -22,7 +22,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -49,6 +48,9 @@ class AddTransactionsTest {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             waitForText("10 RUB")
             openForm()
+            assertAmountFocusedWithKeyboard(activity)
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            waitForKeyboard(activity, visible = false)
             dismissHint()
             compose.onNodeWithText("Expenses", ignoreCase = true).assertIsSelected()
             compose.onNodeWithText("Main").assertIsDisplayed()
@@ -58,23 +60,15 @@ class AddTransactionsTest {
             compose.onNodeWithText("OK").performClick()
             compose.onNodeWithText("today").assertIsSelected()
 
-            amount().performScrollTo().performTouchInput { click() }
             amount().performScrollTo().performTextReplacement("-10,25")
             amount().assertTextContains("10.25")
-            waitForKeyboard(activity, visible = true)
-            amount().assertIsDisplayed()
-            compose.onNodeWithText("RUB").assertIsDisplayed()
-            compose.onNodeWithContentDescription("Open calculator").assertIsDisplayed()
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-            waitForKeyboard(activity, visible = false)
-            compose.onNodeWithText("Add Transactions").assertIsDisplayed()
-            compose.onNodeWithText("Transaction was changed").assertDoesNotExist()
             compose.onNodeWithText("Health").performScrollTo().performClick()
             submitTwice()
             waitForText("0 RUB")
 
             compose.onNodeWithText("Income", ignoreCase = true).performClick()
             openForm()
+            assertAmountFocusedWithKeyboard(activity)
             compose.onNodeWithText("Got it").assertDoesNotExist()
             compose.onNodeWithText("Income", ignoreCase = true).assertIsSelected()
             amount().performTextReplacement("20.25")
@@ -354,6 +348,13 @@ class AddTransactionsTest {
             }
             keyboardVisible == visible
         }
+    }
+
+    private fun assertAmountFocusedWithKeyboard(activity: ActivityScenario<MainActivity>) {
+        waitForKeyboard(activity, visible = true)
+        amount().assertIsFocused().assertIsDisplayed()
+        compose.onNodeWithText("RUB").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Open calculator").assertIsDisplayed()
     }
 
     private fun waitForText(text: String) {

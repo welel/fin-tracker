@@ -933,14 +933,21 @@ private fun TransactionRoute(
     val rateState by exchangeRates.collectAsStateWithLifecycle()
     val rates = rateState.snapshot?.rates
     val formStateHolder = rememberSaveableStateHolder()
+    val dismissKeyboard = {
+        keyboard?.hide()
+        focus.clearFocus()
+    }
+    val requestExit = {
+        dismissKeyboard()
+        model.requestExit(onExit)
+    }
     val onBack = {
         if (calculatorSide != null) {
             calculatorSide = null
         } else if (ime.getBottom(density) > 0) {
-            keyboard?.hide()
-            focus.clearFocus()
+            dismissKeyboard()
         } else {
-            model.requestExit(onExit)
+            requestExit()
         }
     }
     BackHandler(enabled = !state.isSaved, onBack = onBack)
@@ -1000,8 +1007,7 @@ private fun TransactionRoute(
             onCurrency = { model.selectCurrency(it, accountCurrency) },
             onRecalculate = { model.recalculate(it, accountCurrency, rates) },
             onOpenCalculator = {
-                keyboard?.hide()
-                focus.clearFocus()
+                dismissKeyboard()
                 calculatorSide = it
             },
             onAccount = { id ->
@@ -1019,8 +1025,7 @@ private fun TransactionRoute(
             onComment = model::changeComment,
             onDismissHint = { hintVisible = false },
             onSave = {
-                keyboard?.hide()
-                focus.clearFocus()
+                dismissKeyboard()
                 model.save(
                     currentAccounts,
                     currentCategories,
@@ -1030,7 +1035,7 @@ private fun TransactionRoute(
                     showComment = currentFields.showComment,
                 )
             },
-            onBack = onBack,
+            onBack = requestExit,
             onKeepEditing = model::keepEditing,
             onDiscard = onExit,
         )
