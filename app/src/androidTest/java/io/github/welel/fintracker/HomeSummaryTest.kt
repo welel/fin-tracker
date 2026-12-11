@@ -64,6 +64,7 @@ class HomeSummaryTest {
         var turnover = 0
         withMainAccount(
             seed = { database ->
+                markTransactionHintSeen()
                 val categories = database.trackerDao().getCategories(EXPENSE)
                 categories.forEach { category ->
                     val amount = if (category.id == "expense-health") 20 else 1
@@ -85,9 +86,14 @@ class HomeSummaryTest {
             bar.assertIsDisplayed()
             ring.assertDoesNotExist()
             total.assertIsDisplayed()
-            compose.onNodeWithContentDescription("Add transaction").assertIsDisplayed()
+            val add = compose.onNodeWithContentDescription("Add transaction")
+            add.assertIsDisplayed()
             savePreview("compact")
             assertTrue(total.textLineWidth() < expandedAmountWidth)
+            add.performClick()
+            waitForText("Add Transactions")
+            pressBack()
+            compose.waitUntil(10_000L) { bar.isDisplayed() }
 
             categories.performTouchInput { swipeDown() }
             ring.assertIsDisplayed()

@@ -111,11 +111,12 @@ internal fun HomeSummaryChart(
             if (items.isNotEmpty()) {
                 val centerY = lerp(8.dp + diameter / 2, 46.dp, progress)
                 val labelHeight = lerp(diameter * 0.44f, 44.dp, progress)
-                val labelWidth = lerp(diameter * 0.62f, maxWidth - 108.dp, progress)
+                val labelWidth =
+                    lerp(diameter * 0.62f, (maxWidth - 120.dp).coerceAtLeast(1.dp), progress)
                 val label = moneyLabel(total, currency)
                 val labelStyle =
                     MaterialTheme.typography.headlineMedium.copy(
-                        color = colors.onSurfaceVariant,
+                        color = colors.onSurface,
                         fontSize = 28.sp,
                     )
                 val measurer = rememberTextMeasurer()
@@ -132,7 +133,8 @@ internal fun HomeSummaryChart(
                         minOf(
                             1f,
                             (diameter * 0.62f).toPx() / naturalWidth,
-                            (maxWidth - 108.dp).toPx() / (naturalWidth * (20f / 28f)),
+                            ((maxWidth - 120.dp).coerceAtLeast(1.dp)).toPx() /
+                                (naturalWidth * (20f / 28f)),
                         )
                     }
                 val fontSize = ((28f - 8f * progress) * fit).sp
@@ -152,7 +154,7 @@ internal fun HomeSummaryChart(
                 }
             }
         }
-        val buttonSize = lerp(56.dp, 40.dp, progress)
+        val buttonSize = lerp(56.dp, 48.dp, progress)
         Box(
             Modifier.align(Alignment.BottomEnd)
                 .padding(end = 8.dp, bottom = lerp(14.dp, 0.dp, progress))
@@ -162,7 +164,7 @@ internal fun HomeSummaryChart(
             Surface(
                 onClick = onAddTransaction,
                 Modifier.size(buttonSize),
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.medium,
                 color = colors.tertiaryContainer,
                 contentColor = colors.onTertiaryContainer,
             ) {
@@ -170,7 +172,7 @@ internal fun HomeSummaryChart(
                     Icon(
                         painterResource(R.drawable.symbol_add),
                         stringResource(R.string.transaction_add_description),
-                        Modifier.size(lerp(32.dp, 28.dp, progress)),
+                        Modifier.size(24.dp),
                     )
                 }
             }
