@@ -227,7 +227,7 @@ internal fun LedgerNavigation(
         gesturesEnabled = LedgerDestination.entries.any { it.name == current },
         drawerContent = {
             ModalDrawerSheet(
-                modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth(0.86f),
+                modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth(0.8f),
                 drawerState = drawer,
                 drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
