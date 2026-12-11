@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -42,7 +41,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
@@ -53,6 +51,8 @@ import io.github.welel.fintracker.data.TagEntity
 import io.github.welel.fintracker.data.TaggedTransaction
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.PeriodKind
+import io.github.welel.fintracker.feature.TrackerConfirmationDialog
+import io.github.welel.fintracker.feature.TrackerEmptyState
 import io.github.welel.fintracker.feature.accounts.LedgerAccountSelector
 import io.github.welel.fintracker.feature.categories.TransactionTypeTabs
 import io.github.welel.fintracker.feature.categories.categoryIcon
@@ -251,18 +251,15 @@ internal fun TransactionsScreen(
             when {
                 transactions.isEmpty() ->
                     item {
-                        Text(
-                            stringResource(
+                        TrackerEmptyState(
+                            message =
                                 when {
                                     search.isNotBlank() -> R.string.transaction_search_empty
                                     categoryFilters.isNotEmpty() || tagFilters.isNotEmpty() ->
                                         R.string.filtered_transactions_empty
                                     else -> R.string.transactions_empty
-                                }
-                            ),
-                            modifier = Modifier.fillMaxWidth().padding(24.dp),
-                            textAlign = TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                },
+                            icon = R.drawable.symbol_receipt,
                         )
                     }
                 sort == TransactionSort.AMOUNT ->
@@ -511,23 +508,12 @@ internal fun TransactionDetailsScreen(
         }
     }
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            text = { Text(stringResource(R.string.transaction_delete_prompt)) },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text(stringResource(R.string.no))
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        onDelete()
-                    }
-                ) {
-                    Text(stringResource(R.string.yes))
-                }
+        TrackerConfirmationDialog(
+            message = R.string.transaction_delete_prompt,
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
             },
         )
     }

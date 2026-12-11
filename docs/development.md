@@ -14,6 +14,7 @@
 | Задача | Где начать |
 | --- | --- |
 | Запуск, маршрут, системный Back, боковое меню | `MainActivity.kt`, `LedgerNavigation.kt` и `LedgerDrawerContent.kt`. В большом графе ищи имя маршрута или экрана. |
+| Тема и общие UI-компоненты | Палитры в `feature/TrackerColors.kt`, типографика и формы в `feature/TrackerTheme.kt`, общие компоненты в `feature/TrackerComponents.kt`. |
 | Форма и история операций | `feature/transactions`. `TransactionScreen` и `TransactionViewModel` отвечают за форму, `TransactionsDestination.kt` и `TransactionsScreen.kt` — за вход в историю и список. |
 | Home, счета, категории, настройки, графики | Соответственно `feature/home`, `feature/accounts`, `feature/categories`, `feature/settings`, `feature/charts`. Управление папками и восстановление находятся в `feature/accounts`. Раскрываемые группы в полях выбора счёта используют `AccountMenuItems`. |
 | Публичные котировки и оценка | `data/rates` для источника и кэша, `domain/ExchangeRates.kt` для пересчёта. Основные точки входа — `HomeRoute.kt`, `AccountsScreen.kt`, `BalanceCurrencySheets.kt` и `TransactionsDestination.kt`. [Тестовые котировки](../README.md#фиксированные-курсы-для-ручной-проверки) |

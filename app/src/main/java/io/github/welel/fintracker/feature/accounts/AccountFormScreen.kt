@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.feature.CurrencyChoices
+import io.github.welel.fintracker.feature.TrackerActionButton
 import io.github.welel.fintracker.feature.moneyInputTransformation
 
 private enum class Picker(val title: Int) {
@@ -168,21 +168,17 @@ private fun AccountFormScreen(
             ) {
                 if (state.error == AccountFormError.SAVE)
                     ErrorText(stringResource(R.string.balance_save_failed))
-                Button(
+                TrackerActionButton(
+                    label =
+                        when {
+                            state.saving -> R.string.saving
+                            isNew -> R.string.transaction_add
+                            else -> R.string.save
+                        },
                     onClick = onSave,
                     enabled = !state.saving && !state.saved,
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        stringResource(
-                            when {
-                                state.saving -> R.string.saving
-                                isNew -> R.string.transaction_add
-                                else -> R.string.save
-                            }
-                        )
-                    )
-                }
+                )
                 if (onDelete != null) {
                     TextButton(onClick = onDelete, enabled = !state.saving && !state.saved) {
                         Text(

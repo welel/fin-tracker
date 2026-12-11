@@ -12,22 +12,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,10 +44,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -75,6 +72,7 @@ import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
 import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.feature.TrackerTopBar
 import io.github.welel.fintracker.feature.accounts.AccountDeletionDialog
 import io.github.welel.fintracker.feature.accounts.AccountDeletionViewModel
 import io.github.welel.fintracker.feature.accounts.AccountFormRoute
@@ -123,7 +121,6 @@ import io.github.welel.fintracker.feature.settings.PeriodSettingsViewModel
 import io.github.welel.fintracker.feature.settings.PersonalizationPeriodSettings
 import io.github.welel.fintracker.feature.settings.SettingsLink
 import io.github.welel.fintracker.feature.settings.SettingsScreen
-import io.github.welel.fintracker.feature.trackerTopAppBarColors
 import io.github.welel.fintracker.feature.transactions.TransactionAmountSide
 import io.github.welel.fintracker.feature.transactions.TransactionFormMode
 import io.github.welel.fintracker.feature.transactions.TransactionScreen
@@ -229,7 +226,11 @@ internal fun LedgerNavigation(
         drawerState = drawer,
         gesturesEnabled = LedgerDestination.entries.any { it.name == current },
         drawerContent = {
-            ModalDrawerSheet(drawerState = drawer) {
+            ModalDrawerSheet(
+                modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth(0.86f),
+                drawerState = drawer,
+                drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
                 LedgerDrawerContent(
                     current = current,
                     onNavigate = { target ->
@@ -249,7 +250,13 @@ internal fun LedgerNavigation(
             }
         },
     ) {
-        NavHost(navController, startDestination = LedgerDestination.HOME.name) {
+        NavHost(
+            navController,
+            startDestination = LedgerDestination.HOME.name,
+            modifier =
+                if (drawer.isOpen) Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                else Modifier,
+        ) {
             composable(LedgerDestination.HOME.name) {
                 val currentSetup = observedSetup ?: setup
                 val preferences = periodPreferences.value
@@ -1027,7 +1034,6 @@ private fun TransactionRoute(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LedgerPage(
     destination: LedgerDestination,
@@ -1037,22 +1043,11 @@ private fun LedgerPage(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                colors = trackerTopAppBarColors(),
-                title = {
-                    Text(
-                        text = stringResource(destination.title),
-                        modifier = Modifier.semantics { heading() },
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = openMenu) {
-                        Icon(
-                            painterResource(R.drawable.symbol_menu),
-                            contentDescription = stringResource(R.string.open_menu),
-                        )
-                    }
-                },
+            TrackerTopBar(
+                title = destination.title,
+                navigationIcon = R.drawable.symbol_menu,
+                navigationLabel = R.string.open_menu,
+                onNavigate = openMenu,
                 actions = actions,
             )
         },

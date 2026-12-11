@@ -10,7 +10,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -59,14 +63,17 @@ class LedgerDrawerTest {
                 compose.waitUntil(10_000) { openMenu.isDisplayed() }
                 openMenu.performClick()
                 assertOrder(destinations + "Share with friends")
+                assertSelectedDestination("Home")
                 listOf("Rate the app", "Contact the support team", "Regular Payments", "Reminders")
                     .forEach { compose.onNodeWithText(it).assertDoesNotExist() }
                 for (destination in destinations.drop(1)) {
-                    if (destination != "Accounts") openMenu.performClick()
                     compose.onNode(hasClickAction() and hasText(destination)).performClick()
                     val heading = compose.onNode(isHeading() and hasText(destination))
                     compose.waitUntil(10_000) { heading.isDisplayed() }
+                    openMenu.performClick()
+                    assertSelectedDestination(destination)
                 }
+                pressBack()
 
                 compose.onNodeWithText("Extra").assertDoesNotExist()
                 compose.onNodeWithText("Data").performScrollTo().performClick()
@@ -210,6 +217,14 @@ class LedgerDrawerTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    private fun assertSelectedDestination(current: String) {
+        val selectable = SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
+        destinations.forEach { label ->
+            val item = compose.onNode(selectable and hasClickAction() and hasText(label))
+            if (label == current) item.assertIsSelected() else item.assertIsNotSelected()
+        }
     }
 
     private fun assertOrder(labels: List<String>) {
