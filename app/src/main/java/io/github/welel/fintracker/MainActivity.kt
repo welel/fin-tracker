@@ -34,9 +34,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.MoneyDisplay
-import io.github.welel.fintracker.feature.DarkTrackerColors
-import io.github.welel.fintracker.feature.LightTrackerColors
 import io.github.welel.fintracker.feature.LocalMoneyDisplay
+import io.github.welel.fintracker.feature.TrackerTheme
 import io.github.welel.fintracker.feature.setup.BalanceScreen
 import io.github.welel.fintracker.feature.setup.CurrencyScreen
 import io.github.welel.fintracker.feature.update.UpdatePrompt
@@ -75,8 +74,7 @@ open class MainActivity : ComponentActivity() {
                     else SystemBarStyle.light(transparent, transparent)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            val colorScheme = if (dark) DarkTrackerColors else LightTrackerColors
-            MaterialTheme(colorScheme = colorScheme) {
+            TrackerTheme(dark) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,

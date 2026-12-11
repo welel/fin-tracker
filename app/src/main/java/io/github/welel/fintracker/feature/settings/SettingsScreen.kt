@@ -14,9 +14,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -24,7 +22,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,8 +45,9 @@ import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.AccountFolderEntity
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.update.UpdateRelease
+import io.github.welel.fintracker.feature.TrackerListRow
+import io.github.welel.fintracker.feature.TrackerTopBar
 import io.github.welel.fintracker.feature.accounts.AccountMenuItems
-import io.github.welel.fintracker.feature.trackerTopAppBarColors
 import io.github.welel.fintracker.feature.update.UpdateState
 import io.github.welel.fintracker.launchExternalActivity
 import kotlinx.coroutines.CancellationException
@@ -208,7 +206,6 @@ internal fun BalanceVisibilityPreference(model: BalanceVisibilityViewModel) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsScreen(
     @StringRes title: Int,
@@ -218,14 +215,12 @@ internal fun SettingsScreen(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                colors = trackerTopAppBarColors(),
-                title = { Text(stringResource(title), Modifier.semantics { heading() }) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, enabled = backEnabled) {
-                        Icon(painterResource(R.drawable.symbol_back), stringResource(R.string.back))
-                    }
-                },
+            TrackerTopBar(
+                title = title,
+                navigationIcon = R.drawable.symbol_back,
+                navigationLabel = R.string.back,
+                onNavigate = onBack,
+                navigationEnabled = backEnabled,
             )
         }
     ) { padding ->
@@ -235,9 +230,9 @@ internal fun SettingsScreen(
 
 @Composable
 internal fun SettingsLink(@StringRes title: Int, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(stringResource(title)) },
-        trailingContent = { Icon(painterResource(R.drawable.symbol_forward), null) },
+    TrackerListRow(
+        headline = { Text(stringResource(title)) },
+        trailing = { Icon(painterResource(R.drawable.symbol_forward), null) },
         modifier = Modifier.clickable(onClick = onClick),
     )
 }

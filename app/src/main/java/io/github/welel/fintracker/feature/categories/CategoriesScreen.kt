@@ -17,9 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,22 +30,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.CategoryEntity
+import io.github.welel.fintracker.feature.ScreenGutter
+import io.github.welel.fintracker.feature.TrackerTabs
 import io.github.welel.fintracker.feature.contrastingContentColor
 
 @Composable
 internal fun TransactionTypeTabs(selectedIndex: Int, onSelect: (Int) -> Unit) {
-    PrimaryTabRow(selectedTabIndex = selectedIndex, containerColor = Color.Transparent) {
-        Tab(
-            selected = selectedIndex == 0,
-            onClick = { onSelect(0) },
-            text = { Text(stringResource(R.string.expenses)) },
-        )
-        Tab(
-            selected = selectedIndex == 1,
-            onClick = { onSelect(1) },
-            text = { Text(stringResource(R.string.income)) },
-        )
-    }
+    TrackerTabs(
+        labels = listOf(stringResource(R.string.expenses), stringResource(R.string.income)),
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        modifier = Modifier.padding(horizontal = ScreenGutter, vertical = 4.dp),
+    )
 }
 
 @Composable
