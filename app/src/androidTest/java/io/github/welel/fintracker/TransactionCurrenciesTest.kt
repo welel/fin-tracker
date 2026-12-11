@@ -52,7 +52,16 @@ class TransactionCurrenciesTest {
                 field("Amount").performTextReplacement("5")
                 button("Recalculate RUB amount").performScrollTo().performClick()
                 field("Account amount").assertTextContains("475")
-                field("Account amount").performTextReplacement("450")
+                field("Account amount").performTextReplacement("451")
+                button("Open calculator").performScrollTo().performClick()
+                text("Calculator").assertIsDisplayed()
+                text("RUB").assertIsDisplayed()
+                listOf("4", "5", "0", "=").forEach { key ->
+                    compose.onNode(hasText(key) and hasClickAction()).performClick()
+                }
+                button("Use result").performClick()
+                field("Amount").assertTextContains("5")
+                field("Account amount").assertTextContains("450")
                 clickCategory("Health")
                 click("Add")
                 waitFor(hasText("550 RUB"))

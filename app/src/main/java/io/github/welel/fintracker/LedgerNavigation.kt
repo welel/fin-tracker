@@ -978,6 +978,9 @@ private fun TransactionRoute(
                 calculatorSide = null
             },
             onBack = onBack,
+            currency =
+                if (side == TransactionAmountSide.ACCOUNT) accountCurrency
+                else state.amountCurrency(accountCurrency),
         )
         return
     }

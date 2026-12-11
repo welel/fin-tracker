@@ -13,14 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +57,8 @@ import io.github.welel.fintracker.domain.CalculatorKey.THREE
 import io.github.welel.fintracker.domain.CalculatorKey.TWO
 import io.github.welel.fintracker.domain.CalculatorKey.ZERO
 import io.github.welel.fintracker.domain.CalculatorState
+import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.feature.TrackerTopBar
 import io.github.welel.fintracker.feature.moneyDecimalSymbol
 
 private val keypadRows =
@@ -76,7 +77,11 @@ private val calculatorStateSaver =
     )
 
 @Composable
-internal fun LedgerCalculator(onUseResult: (String) -> Unit, onBack: () -> Unit) {
+internal fun LedgerCalculator(
+    onUseResult: (String) -> Unit,
+    onBack: () -> Unit,
+    currency: Currency? = null,
+) {
     var calculator by
         rememberSaveable(stateSaver = calculatorStateSaver) { mutableStateOf(CalculatorState()) }
     CalculatorScreen(
@@ -84,31 +89,27 @@ internal fun LedgerCalculator(onUseResult: (String) -> Unit, onBack: () -> Unit)
         onKey = { calculator = calculator.press(it) },
         onUseResult = onUseResult,
         onBack = onBack,
+        currency = currency,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CalculatorScreen(
+private fun CalculatorScreen(
     state: CalculatorState,
     onKey: (CalculatorKey) -> Unit,
     onUseResult: (String) -> Unit,
     onBack: () -> Unit,
+    currency: Currency?,
 ) {
     val separator = moneyDecimalSymbol()
     val result = state.result?.stripTrailingZeros()?.toPlainString()
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.calculator_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            painterResource(R.drawable.symbol_back),
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
+            TrackerTopBar(
+                title = R.string.calculator_title,
+                navigationIcon = R.drawable.symbol_back,
+                navigationLabel = R.string.back,
+                onNavigate = onBack,
             )
         }
     ) { padding ->
@@ -123,36 +124,62 @@ internal fun CalculatorScreen(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text =
-                        state.expression.replace('.', separator).ifEmpty {
-                            stringResource(R.string.zero_amount)
-                        },
-                    modifier =
-                        Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true),
-                    style =
-                        if (state.evaluated) MaterialTheme.typography.titleMedium
-                        else MaterialTheme.typography.displaySmall,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                if (result != null) {
-                    Text(
-                        text = result.replace('.', separator),
-                        modifier =
-                            Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                                .horizontalScroll(rememberScrollState(), reverseScrolling = true),
-                        style = MaterialTheme.typography.displaySmall,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-                if (state.hasDivisionByZero) {
-                    Text(
-                        text = stringResource(R.string.calculator_division_by_zero),
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (currency != null) {
+                            Text(
+                                currency.name,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                        Text(
+                            text =
+                                state.expression.replace('.', separator).ifEmpty {
+                                    stringResource(R.string.zero_amount)
+                                },
+                            modifier =
+                                Modifier.horizontalScroll(
+                                    rememberScrollState(),
+                                    reverseScrolling = true,
+                                ),
+                            style =
+                                if (state.evaluated) MaterialTheme.typography.titleMedium
+                                else MaterialTheme.typography.displaySmall,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        if (result != null) {
+                            Text(
+                                text = result.replace('.', separator),
+                                modifier =
+                                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                        .horizontalScroll(
+                                            rememberScrollState(),
+                                            reverseScrolling = true,
+                                        ),
+                                style = MaterialTheme.typography.displaySmall,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        if (state.hasDivisionByZero) {
+                            Text(
+                                text = stringResource(R.string.calculator_division_by_zero),
+                                modifier =
+                                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
                 }
                 keypadRows.forEach { keys ->
                     Row(
@@ -161,11 +188,31 @@ internal fun CalculatorScreen(
                     ) {
                         keys.forEach { key ->
                             val confirm = key == EQUALS && result != null
+                            val palette = MaterialTheme.colorScheme
+                            val colors =
+                                when {
+                                    key == EQUALS ->
+                                        ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = palette.tertiaryContainer,
+                                            contentColor = palette.onTertiaryContainer,
+                                        )
+                                    key.operator != null ||
+                                        key == CLEAR ||
+                                        key == PERCENT ||
+                                        key == NEGATE -> ButtonDefaults.filledTonalButtonColors()
+                                    else ->
+                                        ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = palette.surfaceContainerHigh,
+                                            contentColor = palette.onSurface,
+                                        )
+                                }
                             FilledTonalButton(
                                 onClick = {
                                     if (confirm) onUseResult(checkNotNull(result)) else onKey(key)
                                 },
                                 modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                                shape = MaterialTheme.shapes.medium,
+                                colors = colors,
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                             ) {
                                 if (confirm) {
