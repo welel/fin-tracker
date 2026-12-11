@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -437,10 +438,10 @@ class HomeSummaryTest {
     ) = addTransaction(categoryId, type, MAIN_ACCOUNT_ID, categoryId, amountMinor, date, "")
 
     private fun assertCategory(name: String, percentage: String, amount: String) {
-        compose
-            .onNode(hasText(name) and hasText(percentage) and hasText(amount))
-            .performScrollTo()
-            .assertIsDisplayed()
+        val category =
+            hasClickAction() and hasText(name) and hasText(percentage) and hasText(amount)
+        compose.onNodeWithTag("home-categories").performScrollToNode(category)
+        compose.onNode(category).assertIsDisplayed()
     }
 
     private fun openGroupingPreference(status: String) {

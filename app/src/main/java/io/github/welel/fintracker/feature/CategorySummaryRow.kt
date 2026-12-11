@@ -1,6 +1,7 @@
 package io.github.welel.fintracker.feature
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
@@ -62,13 +64,13 @@ internal fun CategorySummaryRow(
     onClick: () -> Unit,
 ) {
     Surface(
-        onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         TrackerListRow(
             headline = { Text(name) },
+            modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
             leading = {
                 Surface(
                     shape = CircleShape,
