@@ -139,3 +139,22 @@ internal fun summarizeCategories(
             }
     return CategorySummary(turnover, categories, miscellaneous)
 }
+
+/** Average over the three complete calendar months preceding the current month. */
+internal fun monthlyCategoryAverages(
+    entries: List<SummaryEntry>,
+    today: LocalDate,
+    currency: Currency,
+    rates: ExchangeRates?,
+): Map<String, BigInteger?> {
+    val end = today.withDayOfMonth(1)
+    val start = end.minusMonths(3)
+    return entries
+        .filter { it.bookingDate >= start && it.bookingDate < end }
+        .groupBy({ it.categoryId }, { it.money })
+        .mapValues { (_, money) ->
+            val values = money.asSequence()
+            val total = rates?.totalMinor(values, currency) ?: values.totalMinorIn(currency)
+            total?.toBigDecimal()?.divide(3.toBigDecimal(), 0, RoundingMode.HALF_UP)?.toBigInteger()
+        }
+}

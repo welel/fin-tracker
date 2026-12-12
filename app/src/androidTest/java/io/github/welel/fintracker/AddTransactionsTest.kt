@@ -16,6 +16,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.domain.Currency
@@ -74,13 +76,17 @@ class AddTransactionsTest {
             amount().performTextReplacement("20.25")
             compose.onNodeWithText("Paycheck").performScrollTo().performClick()
             clickAdd()
-            waitForText("20 RUB")
+            waitForDisplayedBalance("20 RUB")
             compose.onNodeWithText("Income", ignoreCase = true).assertIsSelected()
         }
 
-        ActivityScenario.launch(MainActivity::class.java).use { waitForText("20 RUB") }
+        ActivityScenario.launch(MainActivity::class.java).use { waitForDisplayedBalance("20 RUB") }
         val transactions = runBlocking {
-            TrackerDatabase.open(context).useDatabase { TrackerRepository(it).transactions.first() }
+            TrackerDatabase.open(context).useDatabase {
+                val repository = TrackerRepository(it)
+                assertEquals(2_000L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+                repository.transactions.first()
+            }
         }
         assertEquals(2, transactions.size)
         assertEquals(
@@ -359,5 +365,14 @@ class AddTransactionsTest {
 
     private fun waitForText(text: String) {
         compose.waitUntil(10_000L) { compose.onNodeWithText(text).isDisplayed() }
+    }
+
+    private fun waitForDisplayedBalance(text: String) {
+        val amounts = compose.onAllNodesWithText(text)
+        compose.waitUntil(10_000L) {
+            amounts.fetchSemanticsNodes(atLeastOneRootRequired = false).indices.any {
+                amounts[it].isDisplayed()
+            }
+        }
     }
 }

@@ -38,6 +38,9 @@ class TrackerDatabaseMigrationTest {
                     TrackerDatabase.open(context, name).useDatabase { db ->
                         val repository = TrackerRepository(db)
                         val setup = checkNotNull(repository.getSetup())
+                        assertNull(
+                            checkNotNull(repository.getCategory("category")).monthlyAmountMinor
+                        )
                         assertEquals("RUB", setup.currencyCode)
                         assertEquals("main", setup.defaultAccountId)
                         assertTrue(setup.showBalanceAdjustments)
@@ -82,7 +85,7 @@ class TrackerDatabaseMigrationTest {
 
                 SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READONLY).use { db
                     ->
-                    assertEquals(21, db.version)
+                    assertEquals(22, db.version)
                     db.rawQuery("PRAGMA foreign_key_check", null).use {
                         assertFalse(it.moveToFirst())
                     }

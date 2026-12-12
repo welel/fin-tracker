@@ -1,10 +1,11 @@
 package io.github.welel.fintracker
 
 import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isRoot
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -196,9 +199,12 @@ class TransactionsHistoryTest {
             val untagged = row("Main", "Groceries", "100 RUB", "Market")
 
             openFilters()
-            compose.onNodeWithText("Selectively").performClick()
+            openCategories(clear = true)
             selectCategory("Health")
             selectCategory("Leisure")
+            compose
+                .onNode(hasContentDescription("Close search") and hasAnyAncestor(isDialog()))
+                .performSemanticsAction(SemanticsActions.OnClick)
             applyFilters()
             assertTotal("900 RUB")
             health.assertIsDisplayed()
@@ -209,15 +215,24 @@ class TransactionsHistoryTest {
             assertTotal("1,000 RUB")
             openFilters()
             compose.onNodeWithText("Tags").performClick()
-            compose.onNodeWithText("Selectively").performClick()
+            option("All").performClick()
+            compose.onNodeWithContentDescription("Search tags").performClick()
             compose
-                .onNode(hasSetTextAction() and hasText("Search tags"))
+                .onNode(hasSetTextAction() and hasContentDescription("Search tags"))
                 .performTextReplacement("T1")
-            option("T1").performClick()
+            option("T1")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+                .assertIsOn()
             option("T2").assertDoesNotExist()
-            compose.onNode(hasSetTextAction() and hasText("Search tags")).performTextReplacement("")
-            option("T2").performClick()
-            compose.onNodeWithText("or").assertIsSelected()
+            compose
+                .onNode(hasSetTextAction() and hasContentDescription("Search tags"))
+                .performTextReplacement("")
+            option("T2")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+                .assertIsOn()
+            compose.onNodeWithText("or").assertIsDisplayed()
             applyFilters()
             assertTotal("900 RUB")
             health.assertIsDisplayed()
@@ -226,15 +241,19 @@ class TransactionsHistoryTest {
 
             openFilters()
             compose.onNodeWithText("Tags").performClick()
-            compose.onNodeWithText("and").performClick()
+            compose.onNodeWithText("or").performClick()
+            compose.onNodeWithText("and").assertIsDisplayed()
             applyFilters()
             assertTotal("250 RUB")
             health.assertIsDisplayed()
             leisure.assertDoesNotExist()
 
             openFilters()
-            compose.onNodeWithText("Selectively").performClick()
+            openCategories(clear = true)
             selectCategory("Leisure")
+            compose
+                .onNode(hasContentDescription("Close search") and hasAnyAncestor(isDialog()))
+                .performSemanticsAction(SemanticsActions.OnClick)
             applyFilters()
             assertTotal("0 RUB")
             compose.onNodeWithText("No transactions match your filters").assertIsDisplayed()
@@ -245,10 +264,27 @@ class TransactionsHistoryTest {
             compose.onNodeWithContentDescription("Clear tag filters").performClick()
             assertTotal("650 RUB")
             openFilters()
-            compose.onNodeWithText("Reset all").performClick()
+            compose.onNodeWithText("RESET ALL").performClick()
             applyFilters()
             assertTotal("1,000 RUB")
             untagged.performScrollTo().assertIsDisplayed()
+        }
+
+    @Test
+    fun untaggedFilterMatchesOnlyRowsWithoutTagsAndCanBeRemoved() =
+        withLedger(seed = { seedFilters() }) {
+            selectWeekOnHome()
+            openHistory()
+            assertTotal("1,000 RUB")
+            openFilters()
+            compose.onNodeWithText("Tags").performClick()
+            option("All").performClick()
+            option("No tags").performClick()
+            applyFilters()
+            assertTotal("100 RUB")
+            row("Main", "Groceries", "100 RUB", "Market").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Remove tag filter No tags").performClick()
+            assertTotal("1,000 RUB")
         }
 
     @Test
@@ -263,14 +299,21 @@ class TransactionsHistoryTest {
                 .assertIsDisplayed()
 
             openFilters()
-            compose.onNodeWithText("Reset all").performClick()
+            compose.onNodeWithText("RESET ALL").performClick()
             compose.onNodeWithContentDescription("Cancel").performClick()
             assertTotal("250 RUB")
             openFilters()
+            openCategories(clear = false)
             selectCategory("Leisure")
-            compose.onNodeWithText("Tags").performClick()
-            compose.onNodeWithText("Selectively").performClick()
-            option("T2").performClick()
+            compose
+                .onNode(hasContentDescription("Close search") and hasAnyAncestor(isDialog()))
+                .performSemanticsAction(SemanticsActions.OnClick)
+            compose.onNodeWithText("Tags").performScrollTo().performClick()
+            option("All").performClick()
+            option("T2")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+                .assertIsOn()
             applyFilters()
             assertTotal("900 RUB")
 
@@ -344,7 +387,7 @@ class TransactionsHistoryTest {
             groceries.assertDoesNotExist()
 
             openFilters()
-            compose.onNodeWithText("Selectively").performClick()
+            openCategories(clear = true)
             selectCategory("Health")
             applyFilters()
             assertTotal("0 RUB")
@@ -559,21 +602,28 @@ class TransactionsHistoryTest {
 
     private fun option(text: String) = compose.onNode(isToggleable() and hasText(text))
 
+    private fun openCategories(clear: Boolean) {
+        compose.onNode(hasText("Categories") and hasAnyAncestor(isDialog())).performClick()
+        if (clear) option("All").performClick()
+        compose.onNodeWithContentDescription("Search categories").performClick()
+    }
+
     private fun selectCategory(name: String) {
         compose
-            .onNode(hasSetTextAction() and hasText("Search categories"))
+            .onNode(hasSetTextAction() and hasContentDescription("Search categories"))
             .performTextReplacement(name)
-        option(name).performClick()
+        option(name).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun openFilters() {
         val filters = compose.onNodeWithContentDescription("Filters")
         waitFor(filters)
         filters.performClick()
-        waitForText("Apply")
+        waitForText("APPLY")
     }
 
-    private fun applyFilters() = compose.onNodeWithText("Apply").performClick()
+    private fun applyFilters() =
+        compose.onNodeWithText("APPLY").performSemanticsAction(SemanticsActions.OnClick)
 
     private suspend fun TrackerRepository.seedHistory() {
         addTransaction(
@@ -694,9 +744,7 @@ class TransactionsHistoryTest {
     }
 
     private fun assertTotal(amount: String) {
-        val total = compose.onNode(hasText("Total") and !hasClickAction())
-        waitFor(total)
-        total.assert(hasText(amount))
+        waitFor(compose.onNode(hasText("Total") and hasText(amount) and !hasClickAction()))
     }
 
     private fun assertAbove(first: SemanticsNodeInteraction, second: SemanticsNodeInteraction) {

@@ -166,6 +166,7 @@ internal class TrackerRepository(
         name: String,
         iconKey: String,
         colorArgb: Long,
+        monthlyAmountMinor: Long? = null,
     ) {
         require(type == EXPENSE || type == INCOME)
         database.withTransaction {
@@ -173,17 +174,38 @@ internal class TrackerRepository(
             val categories = dao.getCategories(type)
             val trimmedName = validateCategoryName(name, categories)
             val position = Math.addExact(categories.lastOrNull()?.position ?: -1, 1)
-            dao.insertCategory(CategoryEntity(id, type, position, trimmedName, colorArgb, iconKey))
+            dao.insertCategory(
+                CategoryEntity(
+                    id,
+                    type,
+                    position,
+                    trimmedName,
+                    colorArgb,
+                    iconKey,
+                    monthlyAmountMinor,
+                )
+            )
         }
     }
 
-    suspend fun updateCategory(id: String, name: String, iconKey: String, colorArgb: Long) {
+    suspend fun updateCategory(
+        id: String,
+        name: String,
+        iconKey: String,
+        colorArgb: Long,
+        monthlyAmountMinor: Long? = null,
+    ) {
         database.withTransaction {
             val original = requireNotNull(dao.getCategory(id))
             val categories = dao.getCategories(original.type).filterNot { it.id == id }
             val trimmedName = validateCategoryName(name, categories)
             dao.updateCategory(
-                original.copy(name = trimmedName, colorArgb = colorArgb, iconKey = iconKey)
+                original.copy(
+                    name = trimmedName,
+                    colorArgb = colorArgb,
+                    iconKey = iconKey,
+                    monthlyAmountMinor = monthlyAmountMinor,
+                )
             )
         }
     }

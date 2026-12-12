@@ -82,6 +82,10 @@ internal fun EntryHeader(
     @StringRes title: Int,
     onBack: () -> Unit,
     enabled: Boolean = true,
+    compact: Boolean = true,
+    @DrawableRes navigationIcon: Int = R.drawable.symbol_back,
+    @StringRes navigationLabel: Int = R.string.back,
+    actions: @Composable RowScope.() -> Unit = {},
     content: @Composable () -> Unit = {},
 ) {
     val palette = MaterialTheme.colorScheme
@@ -89,7 +93,11 @@ internal fun EntryHeader(
     val background = if (light) Color(0xFF639E88) else palette.primaryContainer
     val foreground = if (light) Color.White else palette.onPrimaryContainer
     Surface(
-        shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
+        shape =
+            RoundedCornerShape(
+                bottomStart = if (compact) 32.dp else 40.dp,
+                bottomEnd = if (compact) 32.dp else 40.dp,
+            ),
         color = background,
         contentColor = foreground,
         shadowElevation = 6.dp,
@@ -99,19 +107,23 @@ internal fun EntryHeader(
                 title = {
                     Text(
                         stringResource(title),
-                        Modifier.semantics { heading() },
+                        Modifier.padding(start = if (compact) 0.dp else 16.dp).semantics {
+                            heading()
+                        },
                         style = MaterialTheme.typography.titleMedium,
                     )
                 },
                 navigationIcon = {
-                    TrackerIconButton(R.drawable.symbol_back, R.string.back, onBack, enabled)
+                    TrackerIconButton(navigationIcon, navigationLabel, onBack, enabled)
                 },
-                expandedHeight = 48.dp,
+                actions = actions,
+                expandedHeight = if (compact) 48.dp else 56.dp,
                 colors =
                     TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Transparent,
                         titleContentColor = foreground,
                         navigationIconContentColor = foreground,
+                        actionIconContentColor = foreground,
                     ),
             )
             content()

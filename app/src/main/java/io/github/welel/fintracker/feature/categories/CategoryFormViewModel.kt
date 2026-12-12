@@ -11,6 +11,9 @@ import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.CategoryNameException
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.Currency
+import io.github.welel.fintracker.domain.editableMinorAmount
+import io.github.welel.fintracker.domain.parseOpeningBalance
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,11 +23,18 @@ import kotlinx.coroutines.launch
 internal data class CategoryDraft(
     val type: String,
     val name: String = "",
-    val iconKey: String = "other",
-    val colorArgb: Long = 0xFF658D79,
+    val iconKey: String = "",
+    val colorArgb: Long = 0L,
+    val monthlyAmount: String = "",
 ) {
     fun toBundle() =
-        bundleOf("type" to type, "name" to name, "icon" to iconKey, "color" to colorArgb)
+        bundleOf(
+            "type" to type,
+            "name" to name,
+            "icon" to iconKey,
+            "color" to colorArgb,
+            "monthly" to monthlyAmount,
+        )
 }
 
 private fun Bundle.toCategoryDraft() =
@@ -33,6 +43,7 @@ private fun Bundle.toCategoryDraft() =
         name = getString("name").orEmpty(),
         iconKey = requireNotNull(getString("icon")),
         colorArgb = getLong("color"),
+        monthlyAmount = getString("monthly").orEmpty(),
     )
 
 internal data class CategoryFormState(
@@ -47,6 +58,7 @@ internal class CategoryFormViewModel(
     private val repository: TrackerRepository,
     private val savedState: SavedStateHandle,
     initialType: String,
+    val currency: Currency,
     val source: CategoryEntity?,
 ) : ViewModel() {
     private val id =
@@ -54,8 +66,17 @@ internal class CategoryFormViewModel(
             ?: savedState.get<String>("categoryId")
             ?: UUID.randomUUID().toString().also { savedState["categoryId"] = it }
     private val initialDraft =
-        source?.let { CategoryDraft(it.type, it.name, it.iconKey, it.colorArgb) }
-            ?: CategoryDraft(initialType)
+        source?.let {
+            CategoryDraft(
+                it.type,
+                it.name,
+                it.iconKey,
+                it.colorArgb,
+                it.monthlyAmountMinor
+                    ?.let { amount -> editableMinorAmount(amount, currency) }
+                    .orEmpty(),
+            )
+        } ?: CategoryDraft(initialType)
     private val mutableState =
         MutableStateFlow(
             CategoryFormState(savedState.get<Bundle>("draft")?.toCategoryDraft() ?: initialDraft)
@@ -82,6 +103,15 @@ internal class CategoryFormViewModel(
 
     fun save() =
         submit(R.string.category_save_failed) { draft ->
+            val monthly =
+                draft.monthlyAmount
+                    .takeIf { it.isNotBlank() }
+                    ?.let {
+                        requireNotNull(
+                            parseOpeningBalance(it, currency)?.takeIf { value -> value >= 0 }
+                        )
+                    }
+            require(draft.iconKey.isNotEmpty() && draft.colorArgb != 0L)
             if (source == null) {
                 repository.createCategory(
                     id,
@@ -89,9 +119,10 @@ internal class CategoryFormViewModel(
                     draft.name,
                     draft.iconKey,
                     draft.colorArgb,
+                    monthly,
                 )
             } else {
-                repository.updateCategory(id, draft.name, draft.iconKey, draft.colorArgb)
+                repository.updateCategory(id, draft.name, draft.iconKey, draft.colorArgb, monthly)
             }
         }
 

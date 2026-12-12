@@ -55,13 +55,14 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
@@ -77,7 +78,7 @@ import io.github.welel.fintracker.feature.EntryHeader
 import io.github.welel.fintracker.feature.ScreenGutter
 import io.github.welel.fintracker.feature.TrackerIconButton
 import io.github.welel.fintracker.feature.accounts.AccountMenuItems
-import io.github.welel.fintracker.feature.categories.categoryIcon
+import io.github.welel.fintracker.feature.categories.CategoryItem
 import io.github.welel.fintracker.feature.trackerActionButtonColors
 import java.time.Instant
 import java.time.LocalDate
@@ -104,6 +105,7 @@ internal fun TransactionScreen(
     onRecalculate: (TransactionAmountSide) -> Unit,
     onAccount: (String?) -> Unit,
     onCategory: (CategoryEntity) -> Unit,
+    onAddCategory: () -> Unit,
     onDate: (LocalDate) -> Unit,
     showComment: Boolean,
     tags: (@Composable (enabled: Boolean) -> Unit)?,
@@ -115,10 +117,21 @@ internal fun TransactionScreen(
     onDiscard: () -> Unit,
 ) {
     var showAllCategories by rememberSaveable { mutableStateOf(false) }
+    var pickedId by rememberSaveable(state.type) { mutableStateOf<String?>(null) }
     val typeCategories = categories.filter { it.type == state.type }
-    val visibleCategories = typeCategories.take(if (state.type == EXPENSE) 7 else 4)
-    val selectedHiddenCategory =
-        typeCategories.firstOrNull { it.id == state.categoryId && it !in visibleCategories }
+    val categoryLimit = 7
+    val defaultCategories = typeCategories.take(categoryLimit)
+    val promotedCategory =
+        typeCategories.firstOrNull {
+            it.id == state.categoryId && (it.id == pickedId || it !in defaultCategories)
+        }
+    val visibleCategories =
+        if (promotedCategory == null) defaultCategories
+        else
+            listOf(promotedCategory) +
+                (defaultCategories - promotedCategory).take(categoryLimit - 1)
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val active = !state.isSaving && !state.isSaved
     val amountFocus = remember { FocusRequester() }
     // Keep this across calculator round trips so returning to the form leaves the IME hidden.
@@ -286,16 +299,13 @@ internal fun TransactionScreen(
                         categories = visibleCategories,
                         categoryId = state.categoryId,
                         onCategory = onCategory,
-                        onMore = { showAllCategories = true },
+                        onMore = {
+                            keyboard?.hide()
+                            focus.clearFocus()
+                            showAllCategories = true
+                        },
                         enabled = active,
-                        moreSelected = selectedHiddenCategory != null,
                     )
-                    if (selectedHiddenCategory != null) {
-                        Text(
-                            text = selectedHiddenCategory.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
                     if (state.error == TransactionError.SELECT_CATEGORY) {
                         TransactionErrorText(R.string.transaction_select_category)
                     }
@@ -323,27 +333,19 @@ internal fun TransactionScreen(
     }
 
     if (showAllCategories) {
-        AlertDialog(
-            onDismissRequest = { showAllCategories = false },
-            title = { Text(stringResource(R.string.transaction_category_title)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    CategoryChoices(
-                        typeCategories,
-                        state.categoryId,
-                        onCategory = {
-                            onCategory(it)
-                            showAllCategories = false
-                        },
-                        columns = 3,
-                    )
-                }
+        TransactionCategoryPicker(
+            categories = typeCategories,
+            selectedId = state.categoryId,
+            onCategory = {
+                pickedId = it.id
+                onCategory(it)
+                showAllCategories = false
             },
-            confirmButton = {
-                TextButton(onClick = { showAllCategories = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
+            onAdd = {
+                showAllCategories = false
+                onAddCategory()
             },
+            onClose = { showAllCategories = false },
         )
     }
     if (state.confirmExit) {
@@ -504,84 +506,38 @@ private fun CategoryChoices(
     categories: List<CategoryEntity>,
     categoryId: String?,
     onCategory: (CategoryEntity) -> Unit,
-    onMore: (() -> Unit)? = null,
-    enabled: Boolean = true,
-    moreSelected: Boolean = false,
-    columns: Int = 4,
+    onMore: () -> Unit,
+    enabled: Boolean,
 ) {
-    val cells: List<CategoryEntity?> = if (onMore == null) categories else categories + listOf(null)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        cells.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val cells = categories + listOf(null)
+    Column {
+        cells.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { category ->
                     val modifier = Modifier.weight(1f)
-                    if (category == null && onMore != null) {
-                        TransactionCategory(
+                    if (category == null) {
+                        CategoryItem(
                             name = stringResource(R.string.transaction_more_categories),
                             icon = R.drawable.symbol_more,
-                            color = MaterialTheme.colorScheme.outline,
-                            modifier =
-                                modifier.clickable(
-                                    enabled = enabled,
-                                    role = Role.Button,
-                                    onClick = onMore,
-                                ),
-                            selected = moreSelected,
+                            color = Color(0xFFA3B8B1),
+                            modifier = modifier,
+                            enabled = enabled,
+                            onClick = onMore,
                         )
-                    } else if (category != null) {
-                        val selected = category.id == categoryId
-                        TransactionCategory(
-                            name = category.name,
-                            icon = categoryIcon(category.iconKey),
-                            color = Color(category.colorArgb.toInt()),
-                            selected = selected,
-                            modifier =
-                                modifier.selectable(selected, enabled, Role.RadioButton) {
-                                    onCategory(category)
-                                },
-                        )
+                    } else {
+                        CategoryItem(
+                            category,
+                            modifier = modifier,
+                            selected = category.id == categoryId,
+                            enabled = enabled,
+                        ) {
+                            onCategory(category)
+                        }
                     }
                 }
-                repeat(columns - row.size) { Box(Modifier.weight(1f)) }
+                repeat(4 - row.size) { Box(Modifier.weight(1f)) }
             }
         }
-    }
-}
-
-@Composable
-private fun TransactionCategory(
-    name: String,
-    icon: Int,
-    color: Color,
-    modifier: Modifier,
-    selected: Boolean,
-) {
-    val shape = RoundedCornerShape(7.dp)
-    Column(
-        modifier =
-            modifier
-                .clip(shape)
-                .background(if (selected) color else Color.Transparent)
-                .heightIn(min = 84.dp)
-                .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            Modifier.size(56.dp).background(color, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(icon), null, Modifier.size(34.dp), tint = Color.White)
-        }
-        Text(
-            name,
-            modifier = Modifier.padding(horizontal = 2.dp),
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 

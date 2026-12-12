@@ -1,18 +1,21 @@
 package io.github.welel.fintracker.feature.transactions
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,6 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -30,7 +35,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.TagEntity
@@ -78,31 +85,38 @@ internal fun TransactionTags(
             Text(
                 stringResource(R.string.transaction_tags),
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TrackerIconButton(
-                icon = if (searching) R.drawable.symbol_close else R.drawable.symbol_search,
-                label = if (searching) R.string.cancel else R.string.tag_search,
-                enabled = enabled,
-                onClick = {
-                    if (searching) {
+            if (!searching) {
+                TrackerIconButton(
+                    icon = R.drawable.symbol_search,
+                    label = R.string.tag_search,
+                    enabled = enabled,
+                    onClick = { searching = true },
+                )
+            }
+        }
+        if (searching) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PickerSearchField(
+                    query = query,
+                    enabled = enabled,
+                    onQuery = { query = it },
+                    modifier = Modifier.weight(1f),
+                    label = stringResource(R.string.tag_create_search),
+                )
+                TrackerIconButton(
+                    icon = R.drawable.symbol_close,
+                    label = R.string.cancel,
+                    onClick = {
                         keyboard?.hide()
                         focus.clearFocus()
                         query = ""
-                    }
-                    searching = !searching
-                },
-            )
-        }
-        if (searching) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.tag_search)) },
-                enabled = enabled,
-                singleLine = true,
-            )
+                        searching = false
+                    },
+                )
+            }
         }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -112,59 +126,75 @@ internal fun TransactionTags(
                 .filter { it.name.contains(query.trim(), ignoreCase = true) }
                 .forEach { tag ->
                     val selected = tag.id in selectedIds
-                    TagLabel(
-                        name = tag.name,
-                        selected = selected,
-                        modifier =
-                            Modifier.combinedClickable(
-                                    enabled = enabled,
-                                    role = Role.Checkbox,
-                                    onLongClickLabel = stringResource(R.string.tag_actions),
-                                    onClick = { model.toggleTag(tag.id) },
-                                    onLongClick = { openActions(tag) },
+                    Box {
+                        TagLabel(
+                            name = tag.name,
+                            selected = selected,
+                            modifier =
+                                Modifier.combinedClickable(
+                                        enabled = enabled,
+                                        role = Role.Checkbox,
+                                        onLongClickLabel = stringResource(R.string.tag_actions),
+                                        onClick = { model.toggleTag(tag.id) },
+                                        onLongClick = { openActions(tag) },
+                                    )
+                                    .semantics { toggleableState = ToggleableState(selected) }
+                                    .heightIn(min = 32.dp),
+                        )
+                        if (editedId == tag.id && action == TagAction.MENU) {
+                            DropdownMenu(expanded = true, onDismissRequest = closeActions) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.edit)) },
+                                    onClick = { action = TagAction.EDIT },
                                 )
-                                .semantics { toggleableState = ToggleableState(selected) }
-                                .heightIn(min = 40.dp),
-                    )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            stringResource(R.string.transaction_delete),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    onClick = { action = TagAction.DELETE },
+                                )
+                            }
+                        }
+                    }
                 }
-            OutlinedButton(
-                enabled = enabled,
-                onClick = {
-                    keyboard?.hide()
-                    focus.clearFocus()
-                    name = ""
-                    model.clearTagError()
-                    creating = true
-                },
-            ) {
-                Text(stringResource(R.string.tag_add))
-            }
+            TagLabel(
+                name = stringResource(R.string.tag_add),
+                selected = false,
+                modifier =
+                    Modifier.clickable(enabled = enabled, role = Role.Button) {
+                            keyboard?.hide()
+                            focus.clearFocus()
+                            name = query.take(TAG_NAME_LIMIT)
+                            model.clearTagError()
+                            creating = true
+                        }
+                        .heightIn(min = 32.dp),
+            )
         }
     }
 
-    if (edited != null) {
+    if (edited != null && action != TagAction.MENU) {
         val dismiss = { if (!save.saving) closeActions() }
         val title =
             when (action) {
                 TagAction.MENU -> edited.name
-                TagAction.EDIT,
+                TagAction.EDIT -> stringResource(R.string.tag_edit_heading)
                 TagAction.RENAME -> stringResource(R.string.tag_edit_title, edited.name)
                 TagAction.DELETE -> stringResource(R.string.tag_delete_title, edited.name)
             }
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text(title) },
+            shape = RoundedCornerShape(8.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            title = { Text(title, style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column {
                     when (action) {
-                        TagAction.MENU -> {
-                            TextButton(onClick = { action = TagAction.EDIT }) {
-                                Text(stringResource(R.string.edit))
-                            }
-                            TextButton(onClick = { action = TagAction.DELETE }) {
-                                Text(stringResource(R.string.transaction_delete))
-                            }
-                        }
+                        TagAction.MENU -> Unit
                         TagAction.EDIT -> TagNameField(name, save.saving) { name = it }
                         TagAction.RENAME ->
                             Text(stringResource(R.string.tag_rename_message, name.trim()))
@@ -214,7 +244,15 @@ internal fun TransactionTags(
         }
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text(stringResource(R.string.tag_add_title)) },
+            shape = RoundedCornerShape(8.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            title = {
+                Text(
+                    stringResource(R.string.tag_create_heading),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TagNameField(name, save.saving) {
@@ -235,7 +273,7 @@ internal fun TransactionTags(
                         }
                     },
                 ) {
-                    Text(stringResource(R.string.save))
+                    Text(stringResource(R.string.transaction_add))
                 }
             },
             dismissButton = {
@@ -247,16 +285,24 @@ internal fun TransactionTags(
     }
 }
 
+private const val TAG_NAME_LIMIT = 20
+
 @Composable
 private fun TagNameField(name: String, saving: Boolean, onName: (String) -> Unit) {
-    OutlinedTextField(
-        value = name,
-        onValueChange = onName,
-        modifier = Modifier.fillMaxWidth(),
-        enabled = !saving,
-        label = { Text(stringResource(R.string.tag_name)) },
-        singleLine = true,
-    )
+    Column {
+        PickerSearchField(
+            query = name,
+            enabled = !saving,
+            onQuery = { if (it.length <= TAG_NAME_LIMIT) onName(it) },
+            label = stringResource(R.string.tag_name),
+        )
+        Text(
+            stringResource(R.string.tag_name_counter, name.length, TAG_NAME_LIMIT),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            textAlign = TextAlign.End,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }
 
 @Composable
@@ -275,19 +321,21 @@ internal fun TransactionTagLabels(tags: List<TagEntity>) {
 }
 
 @Composable
-private fun TagLabel(name: String, modifier: Modifier = Modifier, selected: Boolean = true) {
+internal fun TagLabel(name: String, modifier: Modifier = Modifier, selected: Boolean = true) {
     val colors = MaterialTheme.colorScheme
+    val accent = if (colors.surface.luminance() > 0.5f) Color(0xFF639E88) else colors.primary
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = if (selected) colors.secondaryContainer else colors.surface,
-        border = if (selected) null else BorderStroke(1.dp, colors.outline),
+        shape = RoundedCornerShape(7.dp),
+        color = if (selected) accent else Color.Transparent,
+        contentColor = if (selected) colors.onPrimary else colors.primary,
+        border = if (selected) null else BorderStroke(1.dp, accent),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 name,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.sp),
             )
         }
     }

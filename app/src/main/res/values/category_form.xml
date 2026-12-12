@@ -1,0 +1,14 @@
+<resources>
+    <string name="category_create">Create Category</string>
+    <string name="category_plan_expense">Planned outlay</string>
+    <string name="category_plan_income">Projected income</string>
+    <string name="category_monthly">%1$s per month</string>
+    <string name="category_unset">Not selected</string>
+    <string name="category_invalid_plan">Enter a valid amount</string>
+    <string name="category_palette">Select Color</string>
+    <string name="category_yellow">Yellow</string>
+    <string name="category_shade">Color #%1$s</string>
+    <string name="category_plans">Limits and averages</string>
+    <string name="category_average">Monthly average over the last 3 full months</string>
+    <string name="category_average_value">Average: %1$s</string>
+</resources>

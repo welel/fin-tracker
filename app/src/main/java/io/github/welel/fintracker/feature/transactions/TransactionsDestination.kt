@@ -240,13 +240,14 @@ private fun TransactionsRoute(
 
     LaunchedEffect(selectedId, type, checkingScope) {
         if (checkingScope) {
-            if (selections.categoryIds.isNotEmpty() || selections.tagIds.isNotEmpty()) {
+            if (selections.categoryIds.isNotEmpty() || selections.hasTagFilter) {
                 // The period and search do not determine compatibility with the account and type.
                 val rows = repository.observeTransactions(selectedId, type, null, null).first()
                 selections =
                     selections.retain(
                         rows.map { it.transaction.categoryId }.toSet(),
                         rows.flatMap { row -> row.tags.map { it.id } }.toSet(),
+                        hasUntagged = rows.any { it.tags.isEmpty() },
                     )
             }
             checkingScope = false
@@ -280,7 +281,7 @@ private fun TransactionsRoute(
                 ?.takeIf { ready }
                 ?.filter { row ->
                     val transaction = row.transaction
-                    selections.matches(transaction.categoryId) { id ->
+                    selections.matches(transaction.categoryId, row.tags.isEmpty()) { id ->
                         row.tags.any { it.id == id }
                     } &&
                         (query.isEmpty() ||
@@ -348,6 +349,7 @@ private fun TransactionsRoute(
         categories = categoriesById,
         categoryFilters = selections.categoryIds.mapNotNull { categoriesById[it] },
         tagFilters = selections.tagIds.mapNotNull { tagsById[it] },
+        includeUntagged = selections.includeUntagged,
         searching = searching,
         search = search,
         onSearchChange = {
@@ -394,7 +396,12 @@ private fun TransactionsRoute(
                 selections.copy(categoryIds = id?.let { selections.categoryIds - it }.orEmpty())
         },
         onRemoveTag = { id ->
-            selections = selections.withTags(id?.let { selections.tagIds - it }.orEmpty())
+            selections =
+                when (id) {
+                    null -> selections.withTags(emptySet()).copy(includeUntagged = false)
+                    UNTAGGED_OPTION -> selections.copy(includeUntagged = false)
+                    else -> selections.withTags(selections.tagIds - id)
+                }
         },
         onPeriodSelected = { selection ->
             if (selection == PeriodKind.CUSTOM) {
