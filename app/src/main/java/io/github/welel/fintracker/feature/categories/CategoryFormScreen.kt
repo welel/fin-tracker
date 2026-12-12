@@ -480,14 +480,11 @@ private fun CategoryReplacementDialog(
     onCancel: () -> Unit,
     onReplace: (String) -> Unit,
 ) {
-    var selectedId by
-        rememberSaveable(source.id) {
-            mutableStateOf(
-                alternatives.firstOrNull { it.id == "${source.type}-other" }?.id
-                    ?: alternatives.firstOrNull { it.iconKey == "other" }?.id
-                    ?: alternatives.first().id
-            )
-        }
+    val defaultCategory =
+        alternatives.firstOrNull { it.id == "${source.type}-other" }
+            ?: alternatives.firstOrNull { it.iconKey == "other" }
+            ?: alternatives.first()
+    var selectedId by rememberSaveable(source.id) { mutableStateOf(defaultCategory.id) }
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.category_replace_title)) },
@@ -495,7 +492,8 @@ private fun CategoryReplacementDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.category_replace_prompt, source.name))
                 LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
-                    items(alternatives, key = { it.id }) { category ->
+                    items(alternatives.sortedBy { it.id != defaultCategory.id }, key = { it.id }) {
+                        category ->
                         val selected = category.id == selectedId
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(

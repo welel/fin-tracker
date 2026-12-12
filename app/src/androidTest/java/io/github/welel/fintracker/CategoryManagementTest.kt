@@ -236,6 +236,7 @@ class CategoryManagementTest {
         dialogButton("Continue").performClick()
         waitForText("Replace category")
         dialogText("Paycheck").assertDoesNotExist()
+        dialogButton("Other").assertIsDisplayed().assertIsSelected()
         dialogButton("Leisure").performScrollTo().performClick().assertIsSelected()
     }
 
