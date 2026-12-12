@@ -573,6 +573,7 @@ internal fun LedgerNavigation(
                 CategoryFormRoute(model, onExit) { savedType ->
                     if (navController.currentBackStackEntry == formEntry) {
                         navController.previousBackStackEntry
+                            ?.takeIf { it.destination.route == LedgerDestination.CATEGORIES.name }
                             ?.savedStateHandle
                             ?.set(CATEGORY_TAB, if (savedType == EXPENSE) 0 else 1)
                         onExit()
@@ -850,6 +851,7 @@ internal fun LedgerNavigation(
                     onTransactionHintShown,
                     exchangeRates,
                     onRefreshExchangeRates,
+                    onAddCategory = { type -> navController.navigate("$CATEGORY_FORM/$type") },
                     onExit = onExit,
                     onSaved = {
                         if (navController.currentBackStackEntry == transactionEntry) {
@@ -951,6 +953,7 @@ private fun TransactionRoute(
     onHintShown: () -> Unit,
     exchangeRates: StateFlow<ExchangeRateState>,
     onRefreshExchangeRates: () -> Unit,
+    onAddCategory: (String) -> Unit,
     onExit: () -> Unit,
     onSaved: () -> Unit,
 ) {
@@ -1051,6 +1054,10 @@ private fun TransactionRoute(
                 model.selectAccount(id, accountCurrency, newCurrency)
             },
             onCategory = model::selectCategory,
+            onAddCategory = {
+                dismissKeyboard()
+                onAddCategory(state.type)
+            },
             onDate = model::selectDate,
             showComment = currentFields.showComment,
             tags =

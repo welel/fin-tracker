@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,6 +49,8 @@ import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.TagEntity
 import io.github.welel.fintracker.domain.TagMatch
 import io.github.welel.fintracker.domain.TransactionSelections
+import io.github.welel.fintracker.feature.categories.CategoryBadge
+import io.github.welel.fintracker.feature.categories.categoryIcon
 
 internal val TransactionSelectionsSaver =
     listSaver<TransactionSelections, Any>(
@@ -82,6 +85,7 @@ internal fun TransactionFiltersDialog(
     var categorySearch by rememberSaveable { mutableStateOf("") }
     var tagSearch by rememberSaveable { mutableStateOf("") }
     var section by rememberSaveable { mutableStateOf(FilterSection.CATEGORIES) }
+    val categoriesById = categories.associateBy { it.id }
 
     Dialog(
         onDismissRequest = onCancel,
@@ -155,6 +159,15 @@ internal fun TransactionFiltersDialog(
                                     onSelectionChange = { draft = draft.copy(categoryIds = it) },
                                     search = categorySearch,
                                     onSearchChange = { categorySearch = it },
+                                    optionContent = { id, label, _ ->
+                                        val category = categoriesById.getValue(id)
+                                        CategoryBadge(
+                                            categoryIcon(category.iconKey),
+                                            Color(category.colorArgb.toInt()),
+                                            32.dp,
+                                        )
+                                        Text(label)
+                                    },
                                 )
                             FilterSection.TAGS ->
                                 filterSection(
@@ -169,6 +182,9 @@ internal fun TransactionFiltersDialog(
                                     onSelectionChange = { draft = draft.withTags(it) },
                                     search = tagSearch,
                                     onSearchChange = { tagSearch = it },
+                                    optionContent = { _, label, checked ->
+                                        TagLabel(label, selected = checked)
+                                    },
                                     extraOptions = {
                                         if (draft.tagIds.size > 1) {
                                             Row(
@@ -213,6 +229,7 @@ private fun LazyListScope.filterSection(
     onSelectionChange: (Set<String>) -> Unit,
     search: String,
     onSearchChange: (String) -> Unit,
+    optionContent: @Composable (String, String, Boolean) -> Unit,
     extraOptions: @Composable () -> Unit = {},
 ) {
     item {
@@ -255,7 +272,7 @@ private fun LazyListScope.filterSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(checked = checked, onCheckedChange = null)
-                Text(label)
+                optionContent(id, label, checked)
             }
         }
     }

@@ -275,12 +275,13 @@ internal fun TransactionTagLabels(tags: List<TagEntity>) {
 }
 
 @Composable
-private fun TagLabel(name: String, modifier: Modifier = Modifier, selected: Boolean = true) {
+internal fun TagLabel(name: String, modifier: Modifier = Modifier, selected: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.small,
-        color = if (selected) colors.secondaryContainer else colors.surface,
+        color = if (selected) colors.primary else colors.surface,
+        contentColor = if (selected) colors.onPrimary else colors.onSurface,
         border = if (selected) null else BorderStroke(1.dp, colors.outline),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
