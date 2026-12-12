@@ -34,7 +34,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,8 +64,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.AccountFolderEntity
@@ -79,12 +76,8 @@ import io.github.welel.fintracker.domain.TransactionError
 import io.github.welel.fintracker.feature.AmountField
 import io.github.welel.fintracker.feature.EntryHeader
 import io.github.welel.fintracker.feature.ScreenGutter
-import io.github.welel.fintracker.feature.TrackerEmptyState
 import io.github.welel.fintracker.feature.TrackerIconButton
-import io.github.welel.fintracker.feature.TrackerTopBar
 import io.github.welel.fintracker.feature.accounts.AccountMenuItems
-import io.github.welel.fintracker.feature.categories.AddCategoryButton
-import io.github.welel.fintracker.feature.categories.CategoryGrid
 import io.github.welel.fintracker.feature.categories.CategoryItem
 import io.github.welel.fintracker.feature.trackerActionButtonColors
 import java.time.Instant
@@ -124,14 +117,19 @@ internal fun TransactionScreen(
     onDiscard: () -> Unit,
 ) {
     var showAllCategories by rememberSaveable { mutableStateOf(false) }
+    var pickedId by rememberSaveable(state.type) { mutableStateOf<String?>(null) }
     val typeCategories = categories.filter { it.type == state.type }
-    val categoryLimit = if (state.type == EXPENSE) 7 else 4
+    val categoryLimit = 7
     val defaultCategories = typeCategories.take(categoryLimit)
-    val selectedHiddenCategory =
-        typeCategories.firstOrNull { it.id == state.categoryId && it !in defaultCategories }
+    val promotedCategory =
+        typeCategories.firstOrNull {
+            it.id == state.categoryId && (it.id == pickedId || it !in defaultCategories)
+        }
     val visibleCategories =
-        if (selectedHiddenCategory == null) defaultCategories
-        else listOf(selectedHiddenCategory) + defaultCategories.take(categoryLimit - 1)
+        if (promotedCategory == null) defaultCategories
+        else
+            listOf(promotedCategory) +
+                (defaultCategories - promotedCategory).take(categoryLimit - 1)
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val active = !state.isSaving && !state.isSaved
@@ -339,6 +337,7 @@ internal fun TransactionScreen(
             categories = typeCategories,
             selectedId = state.categoryId,
             onCategory = {
+                pickedId = it.id
                 onCategory(it)
                 showAllCategories = false
             },
@@ -511,16 +510,16 @@ private fun CategoryChoices(
     enabled: Boolean,
 ) {
     val cells = categories + listOf(null)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column {
         cells.chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { category ->
                     val modifier = Modifier.weight(1f)
                     if (category == null) {
                         CategoryItem(
                             name = stringResource(R.string.transaction_more_categories),
                             icon = R.drawable.symbol_more,
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            color = Color(0xFFA3B8B1),
                             modifier = modifier,
                             enabled = enabled,
                             onClick = onMore,
@@ -537,62 +536,6 @@ private fun CategoryChoices(
                     }
                 }
                 repeat(4 - row.size) { Box(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TransactionCategoryPicker(
-    categories: List<CategoryEntity>,
-    selectedId: String?,
-    onCategory: (CategoryEntity) -> Unit,
-    onAdd: () -> Unit,
-    onClose: () -> Unit,
-) {
-    var search by rememberSaveable { mutableStateOf("") }
-    val matching = categories.filter { it.name.contains(search.trim(), ignoreCase = true) }
-    Dialog(
-        onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Scaffold(
-            modifier = Modifier.imePadding(),
-            topBar = {
-                TrackerTopBar(
-                    R.string.transaction_category_title,
-                    R.drawable.symbol_back,
-                    R.string.back,
-                    onClose,
-                )
-            },
-        ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding)) {
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    modifier =
-                        Modifier.fillMaxWidth().padding(horizontal = ScreenGutter, vertical = 8.dp),
-                    label = { Text(stringResource(R.string.search_categories)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.symbol_search), null) },
-                    singleLine = true,
-                )
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (matching.isEmpty()) {
-                        TrackerEmptyState(
-                            if (categories.isEmpty()) R.string.category_directory_empty
-                            else R.string.category_search_empty,
-                            R.drawable.symbol_search,
-                            Modifier.align(Alignment.Center),
-                        )
-                    } else {
-                        CategoryGrid(matching, selectedId = selectedId, onCategory = onCategory)
-                    }
-                }
-                AddCategoryButton(
-                    onAdd,
-                    Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp),
-                )
             }
         }
     }

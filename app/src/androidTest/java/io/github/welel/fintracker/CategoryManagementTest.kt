@@ -3,9 +3,11 @@ package io.github.welel.fintracker
 import android.view.KeyEvent
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -54,9 +57,11 @@ class CategoryManagementTest {
             text("Income").performClick()
             waitForText("No categories yet")
             description("Add category").performClick()
-            waitForText("Add category")
+            waitForText("Create Category")
             text("Income").assertIsSelected()
-            field("Name").performTextReplacement("Bonus")
+            categoryName().performTextReplacement("Bonus")
+            description("Other").performClick()
+            description("Blue").performScrollTo().performClick()
             button("Add").performClick()
             waitForDirectory()
             button("Bonus").assertIsDisplayed()
@@ -67,25 +72,46 @@ class CategoryManagementTest {
     fun createsBothTypesAndSelectsEachFromMore() = withLedger {
         openCategories()
         description("Add category").performClick()
-        waitForText("Add category")
+        waitForText("Create Category")
         text("Expenses").assertIsSelected()
-        field("Name").performTextReplacement("   ")
-        button("Add").performClick()
-        waitForText("Enter a name.")
-        field("Name").performTextReplacement(" hEaLtH ")
+        categoryName().performTextReplacement("   ")
+        button("Add").assertIsNotEnabled()
+        waitForText("Enter a category name")
+        categoryName().performTextReplacement(" hEaLtH ")
+        button("Add").assertIsNotEnabled()
+        description("Bills").performClick()
+        button("Add").assertIsNotEnabled()
+        description("Blue").performScrollTo().performClick()
         button("Add").performClick()
         waitForText("A category with this name already exists.")
-        field("Name").performTextReplacement(" Fuel ")
+        categoryName().performTextReplacement(" Fuel ")
+        compose
+            .onNode(hasContentDescription("Not selected") and hasSetTextAction())
+            .performTextReplacement("125.50")
         button("Add").performClick()
         waitForDirectory()
         button("Fuel").assertIsDisplayed()
+        description("Limits and averages").performClick()
+        waitForText("Limits and averages")
+        compose
+            .onNode(androidx.compose.ui.test.hasScrollToIndexAction())
+            .performScrollToNode(hasText("Fuel"))
+        waitForText("126 RUB")
+        description("Back").performClick()
+        waitForDirectory()
+        readLedger {
+            assertEquals(12550L, categories.first().single { it.name == "Fuel" }.monthlyAmountMinor)
+        }
 
         description("Add category").performClick()
-        waitForText("Add category")
+        waitForText("Create Category")
         text("Expenses").assertIsSelected()
-        field("Name").performTextReplacement("Bonus")
-        text("Income").performClick()
+        categoryName().performTextReplacement("Bonus")
+        description("Bills").performClick()
+        description("Blue").performScrollTo().performClick()
+        text("Income").performScrollTo().performClick()
         text("Income").assertIsSelected()
+        categoryName().performScrollTo()
         button("Add").performClick()
         waitForDirectory()
         button("Bonus").assertIsDisplayed()
@@ -115,13 +141,19 @@ class CategoryManagementTest {
         button("More").performScrollTo().performClick()
         waitForText("Select Category")
         description("Add category").performClick()
-        waitForText("Add category")
-        field("Name").performTextReplacement("Travel")
+        waitForText("Create Category")
+        categoryName().performTextReplacement("Travel")
+        description("Icon Catalog").performScrollTo().performClick()
+        dialogButton("Select").assertIsNotEnabled()
+        description("Bank").performClick()
+        dialogButton("Select").performClick()
+        description("Blue").performScrollTo().performClick()
         button("Add").performClick()
         waitForText("Add Transactions")
         text("123").assertIsDisplayed()
         button("More").performScrollTo().performClick()
-        field("Search categories").performTextReplacement("Travel")
+        description("Search categories").performClick()
+        searchField().performTextReplacement("Travel")
         dialogButton("Travel").performClick()
         button("Travel").performScrollTo().assertIsSelected()
         description("Back").performClick()
@@ -129,12 +161,12 @@ class CategoryManagementTest {
         openCategories()
         button("Travel").performClick()
         waitForText("Edit category")
-        field("Name").performTextReplacement("Trip")
+        categoryName().performTextReplacement("Trip")
         description("Back").performClick()
         waitForText("Category was changed")
         dialogButton("No").performClick()
         text("Trip").assertIsDisplayed()
-        button("Delete").performScrollTo().performClick()
+        button("DELETE").performScrollTo().performClick()
         dialogText("Travel", substring = true).assertIsDisplayed()
         dialogButton("Delete").performClick()
         waitForDirectory()
@@ -147,20 +179,24 @@ class CategoryManagementTest {
             openCategories()
             button("Health").performClick()
             waitForText("Edit category")
-            field("Name").performTextReplacement("Medical")
+            categoryName().performTextReplacement("Medical")
             description("Leisure").performScrollTo().performClick().assertIsSelected()
             description("Blue").performScrollTo().performClick().assertIsSelected()
             description("Custom color").performScrollTo().performClick()
-            waitForText("Custom color")
-            field("Hex color (RRGGBB)").performTextReplacement("#936DE0")
-            dialogButton("Save").performClick()
+            waitForText("Select Color")
+            description("Color #969C00").performClick().assertIsSelected()
+            button("Select").performClick()
+            description("Custom color").performScrollTo().performClick()
+            description("Color #969C00").assertIsSelected()
+            description("Color #B9C000").performClick()
+            description("Back").performClick()
             button("Save").performClick()
             waitForDirectory()
             button("Medical").assertIsDisplayed()
             readLedger {
                 val medical = checkNotNull(getCategory("expense-health"))
                 assertEquals("leisure", medical.iconKey)
-                assertEquals(0xFF936DE0L, medical.colorArgb)
+                assertEquals(0xFF969C00L, medical.colorArgb)
             }
             pressBack()
 
@@ -215,13 +251,14 @@ class CategoryManagementTest {
         description("Add transaction").performScrollTo().performClick()
         waitForText("Add Transactions")
         text(tab).assertIsSelected()
-        text(category).assertDoesNotExist()
+        if (tab == "Expenses") text(category).assertDoesNotExist()
         button("More").performScrollTo().performClick()
         waitForText("Select Category")
         dialogText(otherCategory).assertDoesNotExist()
-        field("Search categories").performTextReplacement("missing category")
-        waitForText("No categories match your search")
-        field("Search categories").performTextReplacement(category)
+        description("Search categories").performClick()
+        searchField().performTextReplacement("missing category")
+        waitForText("Nothing found")
+        searchField().performTextReplacement(category)
         dialogButton(category).performClick()
         button(category).performScrollTo().assertIsSelected()
         field("Amount").performScrollTo().performTextReplacement(amount)
@@ -230,11 +267,11 @@ class CategoryManagementTest {
     }
 
     private fun selectReplacement() {
-        button("Delete").performScrollTo().performClick()
-        waitForText("Delete category")
+        button("DELETE").performScrollTo().performClick()
+        waitForText("Delete category “Medical”?")
         dialogText("Medical", substring = true).assertIsDisplayed()
-        dialogButton("Continue").performClick()
-        waitForText("Replace category")
+        dialogButton("Delete").performClick()
+        waitForText("Select a category")
         dialogText("Paycheck").assertDoesNotExist()
         dialogButton("Other").assertIsDisplayed().assertIsSelected()
         dialogButton("Leisure").performScrollTo().performClick().assertIsSelected()
@@ -294,6 +331,12 @@ class CategoryManagementTest {
     private fun text(label: String) = compose.onNodeWithText(label, ignoreCase = true)
 
     private fun description(label: String) = compose.onNodeWithContentDescription(label)
+
+    private fun categoryName() =
+        compose.onNode(hasSetTextAction() and hasContentDescription("Category Name"))
+
+    private fun searchField() =
+        compose.onNode(hasSetTextAction() and hasContentDescription("Search categories"))
 
     private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label))
 

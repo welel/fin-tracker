@@ -11,6 +11,7 @@ import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.SummaryEntry
 import io.github.welel.fintracker.domain.TransactionFilter
+import io.github.welel.fintracker.domain.monthlyCategoryAverages
 import io.github.welel.fintracker.domain.summarizeCategories
 import java.math.BigInteger
 import java.time.LocalDate
@@ -21,6 +22,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CategorySummaryTest {
+    @Test
+    fun averagesUseFullMonthsIncludingMonthsWithNoActivity() {
+        val today = LocalDate.of(2026, 1, 16)
+        val end = today.withDayOfMonth(1)
+        val entries =
+            listOf(
+                entry("fuel", 1000, end.minusMonths(3).minusDays(1)),
+                entry("fuel", 100, end.minusMonths(3)),
+                entry("fuel", 100, end.minusDays(1)),
+                entry("fuel", 1000, end),
+                entry("foreign", 900, end.minusDays(1), currency = Currency.EUR),
+            )
+        val averages = monthlyCategoryAverages(entries, today, Currency.RUB, null)
+        assertEquals(67.toBigInteger(), averages.getValue("fuel"))
+        assertNull(averages.getValue("foreign"))
+    }
+
     @Test
     fun groupsAndSortsWeeklyExpensesAndLeavesTheNextWeekEmpty() {
         val sunday = LocalDate.of(2026, 11, 29)

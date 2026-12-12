@@ -190,6 +190,7 @@ internal data class CategoryEntity(
     val name: String,
     val colorArgb: Long,
     val iconKey: String,
+    val monthlyAmountMinor: Long? = null,
 )
 
 @Entity(
@@ -625,7 +626,7 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 21,
+    version = 22,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -656,8 +657,16 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_18_19,
                     MIGRATION_19_20,
                     migrateToAccountFolders(context.getString(R.string.archive_folder_name)),
+                    MIGRATION_21_22,
                 )
                 .build()
+
+        private val MIGRATION_21_22 =
+            object : Migration(21, 22) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE categories ADD COLUMN monthlyAmountMinor INTEGER")
+                }
+            }
 
         private fun migrateToAccountFolders(archiveFolderName: String): Migration =
             object : Migration(20, 21) {

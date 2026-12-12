@@ -73,7 +73,7 @@ class TransactionTagsTest {
             button("T1").performScrollTo().assertIsDisplayed().assertIsOff()
             button("T2").performScrollTo().assertIsDisplayed().assertIsOff()
             description("Search tags").performScrollTo().performClick()
-            field("Search tags").performScrollTo().performTextReplacement("t1")
+            description("Search and create tags").performScrollTo().performTextReplacement("t1")
             button("T2").assertDoesNotExist()
             button("T1").performScrollTo().performClick().assertIsOn()
             description("Cancel").performScrollTo().performClick()
@@ -110,11 +110,11 @@ class TransactionTagsTest {
 
             openAdd()
             longClickTag("TR")
-            dialogButton("Delete").performClick()
+            button("Delete").performClick()
             dialogButton("Cancel").performClick()
             button("TR").performScrollTo().assertIsDisplayed()
             longClickTag("TR")
-            dialogButton("Delete").performClick()
+            button("Delete").performClick()
             dialogButton("Delete").performClick()
             compose.waitUntil(10_000L) {
                 compose
@@ -251,12 +251,16 @@ class TransactionTagsTest {
             field("Amount").performTextReplacement("30")
             button("Paycheck").performScrollTo().performClick()
             button("+ Add tag").performScrollTo().performClick()
-            waitFor(field("Tag name"))
-            field("Tag name").performTextReplacement(" t1 ")
-            dialogButton("Save").performClick()
+            waitFor(description("Tag name"))
+            description("Tag name").performTextReplacement("12345678901234567890")
+            text("20/20").assertIsDisplayed()
+            description("Tag name").performTextReplacement("123456789012345678901")
+            description("Tag name").assertTextContains("12345678901234567890")
+            description("Tag name").performTextReplacement(" t1 ")
+            dialogButton("Add").performClick()
             waitFor(text("A tag with this name already exists."))
-            field("Tag name").performTextReplacement(" Bonus ")
-            dialogButton("Save").performClick()
+            description("Tag name").performTextReplacement(" Bonus ")
+            dialogButton("Add").performClick()
             compose.waitUntil(10_000L) {
                 compose
                     .onAllNodes(hasText("Bonus") and hasClickAction())
@@ -339,8 +343,8 @@ class TransactionTagsTest {
 
     private fun editTag(original: String, name: String) {
         longClickTag(original)
-        dialogButton("Edit").performClick()
-        field("Tag name").performTextReplacement(name)
+        button("Edit").performClick()
+        description("Tag name").performTextReplacement(name)
         dialogButton("Save").performClick()
         waitFor(dialogButton("Change"))
     }

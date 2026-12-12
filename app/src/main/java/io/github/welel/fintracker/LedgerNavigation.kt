@@ -90,6 +90,8 @@ import io.github.welel.fintracker.feature.calculator.LedgerCalculator
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.categories.CategoryFormRoute
 import io.github.welel.fintracker.feature.categories.CategoryFormViewModel
+import io.github.welel.fintracker.feature.categories.CategoryHeader
+import io.github.welel.fintracker.feature.categories.CategoryPlans
 import io.github.welel.fintracker.feature.charts.ChartCurrencyMenu
 import io.github.welel.fintracker.feature.charts.ChartsRoute
 import io.github.welel.fintracker.feature.home.HomeRoute
@@ -500,7 +502,27 @@ internal fun LedgerNavigation(
                         .getStateFlow(CATEGORY_TAB, 0)
                         .collectAsStateWithLifecycle()
                 val type = if (tab == 0) EXPENSE else INCOME
-                LedgerPage(LedgerDestination.CATEGORIES, openMenu) { padding ->
+                var plans by rememberSaveable { mutableStateOf(false) }
+                if (plans) {
+                    val ledger by
+                        repository.homeLedger.collectAsStateWithLifecycle(initialValue = null)
+                    val rateState by exchangeRates.collectAsStateWithLifecycle()
+                    CategoryPlans(
+                        items.orEmpty().filter { it.type == type },
+                        ledger,
+                        baseCurrency(),
+                        rateState.snapshot?.rates,
+                        onBack = { plans = false },
+                    )
+                    return@composable
+                }
+                Scaffold(
+                    topBar = {
+                        CategoryHeader(tab, openMenu, { plans = true }) {
+                            categoriesEntry.savedStateHandle[CATEGORY_TAB] = it
+                        }
+                    }
+                ) { padding ->
                     val currentCategories = items
                     if (currentCategories == null) LedgerLoading()
                     else
@@ -508,7 +530,6 @@ internal fun LedgerNavigation(
                             currentCategories.filter { it.type == type },
                             tab,
                             padding,
-                            onSelectTab = { categoriesEntry.savedStateHandle[CATEGORY_TAB] = it },
                             onAdd = {
                                 navController.navigate("$CATEGORY_FORM/$type") {
                                     launchSingleTop = true
@@ -565,6 +586,7 @@ internal fun LedgerNavigation(
                                         repository,
                                         createSavedStateHandle(),
                                         requireNotNull(arguments.getString(CATEGORY_TYPE)),
+                                        baseCurrency(),
                                         source,
                                     )
                                 }

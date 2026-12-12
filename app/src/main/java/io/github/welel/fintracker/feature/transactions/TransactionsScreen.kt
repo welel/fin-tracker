@@ -85,6 +85,7 @@ internal fun TransactionsScreen(
     categories: Map<String, CategoryEntity>,
     categoryFilters: List<CategoryEntity>,
     tagFilters: List<TagEntity>,
+    includeUntagged: Boolean,
     searching: Boolean,
     search: String,
     onSearchChange: (String) -> Unit,
@@ -235,10 +236,13 @@ internal fun TransactionsScreen(
                     )
                 }
             }
-            if (tagFilters.isNotEmpty()) {
+            if (tagFilters.isNotEmpty() || includeUntagged) {
                 item {
                     TransactionFilterChips(
-                        tagFilters.map { it.id to it.name },
+                        tagFilters.map { it.id to it.name } +
+                            if (includeUntagged)
+                                listOf(UNTAGGED_OPTION to stringResource(R.string.filter_no_tags))
+                            else emptyList(),
                         R.string.clear_tag_filters,
                         R.string.remove_tag_filter,
                         onRemoveTag,
@@ -255,8 +259,9 @@ internal fun TransactionsScreen(
                             message =
                                 when {
                                     search.isNotBlank() -> R.string.transaction_search_empty
-                                    categoryFilters.isNotEmpty() || tagFilters.isNotEmpty() ->
-                                        R.string.filtered_transactions_empty
+                                    categoryFilters.isNotEmpty() ||
+                                        tagFilters.isNotEmpty() ||
+                                        includeUntagged -> R.string.filtered_transactions_empty
                                     else -> R.string.transactions_empty
                                 },
                             icon = R.drawable.symbol_receipt,
