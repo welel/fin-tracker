@@ -3,7 +3,6 @@ package io.github.welel.fintracker
 import android.view.KeyEvent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -694,9 +693,7 @@ class TransactionsHistoryTest {
     }
 
     private fun assertTotal(amount: String) {
-        val total = compose.onNode(hasText("Total") and !hasClickAction())
-        waitFor(total)
-        total.assert(hasText(amount))
+        waitFor(compose.onNode(hasText("Total") and hasText(amount) and !hasClickAction()))
     }
 
     private fun assertAbove(first: SemanticsNodeInteraction, second: SemanticsNodeInteraction) {
