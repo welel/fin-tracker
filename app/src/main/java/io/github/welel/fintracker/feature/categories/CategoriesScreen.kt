@@ -7,30 +7,38 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.feature.ScreenGutter
+import io.github.welel.fintracker.feature.TrackerEmptyState
 import io.github.welel.fintracker.feature.TrackerTabs
 import io.github.welel.fintracker.feature.contrastingContentColor
 
@@ -55,26 +63,53 @@ internal fun CategoriesScreen(
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(padding)) {
         TransactionTypeTabs(selectedTab, onSelect = onSelectTab)
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            items(categories, key = { it.id }) { category ->
-                CategoryItem(category, Modifier.clickable(role = Role.Button) { onEdit(category) })
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (categories.isEmpty()) {
+                TrackerEmptyState(
+                    R.string.category_directory_empty,
+                    R.drawable.symbol_other,
+                    Modifier.align(Alignment.Center),
+                )
+            } else {
+                key(selectedTab) { CategoryGrid(categories, onCategory = onEdit) }
             }
         }
-        FloatingActionButton(
-            onClick = onAdd,
-            modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp),
-            shape = CircleShape,
-        ) {
-            Icon(
-                painterResource(R.drawable.symbol_add),
-                contentDescription = stringResource(R.string.category_add),
-            )
+        AddCategoryButton(
+            onAdd,
+            Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp),
+        )
+    }
+}
+
+@Composable
+internal fun AddCategoryButton(onAdd: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    FloatingActionButton(
+        onClick = onAdd,
+        modifier = modifier,
+        shape = CircleShape,
+        containerColor = colors.tertiaryContainer,
+        contentColor = colors.onTertiaryContainer,
+    ) {
+        Icon(painterResource(R.drawable.symbol_add), stringResource(R.string.category_add))
+    }
+}
+
+@Composable
+internal fun CategoryGrid(
+    categories: List<CategoryEntity>,
+    selectedId: String? = null,
+    onCategory: (CategoryEntity) -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(4),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = ScreenGutter, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(categories, key = { it.id }) { category ->
+            CategoryItem(category, selected = category.id == selectedId) { onCategory(category) }
         }
     }
 }
@@ -84,6 +119,8 @@ internal fun CategoryItem(
     category: CategoryEntity,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
 ) {
     CategoryItem(
         name = category.name,
@@ -91,6 +128,8 @@ internal fun CategoryItem(
         color = Color(category.colorArgb.toInt()),
         modifier = modifier,
         selected = selected,
+        enabled = enabled,
+        onClick = onClick,
     )
 }
 
@@ -101,24 +140,51 @@ internal fun CategoryItem(
     color: Color,
     modifier: Modifier,
     selected: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    val shape = MaterialTheme.shapes.medium
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier =
+            modifier
+                .clip(shape)
+                .clickable(enabled, role = Role.Button, onClick = onClick)
+                .semantics { this.selected = selected },
+        shape = shape,
+        color = if (selected) colors.secondaryContainer else Color.Transparent,
+        contentColor = if (selected) colors.onSecondaryContainer else colors.onSurface,
     ) {
-        Surface(
-            color = if (selected) color else color.copy(alpha = 0.16f),
-            contentColor =
-                if (selected) color.contrastingContentColor()
-                else MaterialTheme.colorScheme.onSurface,
-            shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+        Column(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 88.dp)
+                    .padding(horizontal = 2.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                Icon(painterResource(icon), contentDescription = null)
-            }
+            CategoryBadge(icon, color)
+            Text(
+                name,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.sp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Text(text = name, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+internal fun CategoryBadge(icon: Int, color: Color, size: Dp = 56.dp) {
+    Surface(color = color, contentColor = color.contrastingContentColor(), shape = CircleShape) {
+        Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.size(size * 0.6f),
+            )
+        }
     }
 }
 

@@ -76,6 +76,12 @@
     <string name="category_add">Add category</string>
     <string name="category_edit">Edit category</string>
     <string name="category_name">Name</string>
+    <string name="category_type">Type</string>
+    <string name="category_changed">Category was changed</string>
+    <string name="category_directory_empty">No categories yet</string>
+    <string name="category_search_empty">No categories match your search</string>
+    <string name="category_continue">Continue</string>
+    <string name="category_select">Select</string>
     <string name="category_icon_label">Icon</string>
     <string name="category_color_orange">Orange</string>
     <string name="category_color_gray">Gray</string>
@@ -88,7 +94,7 @@
     <string name="category_replace_title">Replace category</string>
     <string name="category_replace_prompt">Choose a category for the transactions in “%1$s”.</string>
     <string name="category_delete_empty">Delete “%1$s”?</string>
-    <string name="category_delete_replace">Delete “%1$s” and move all its transactions to “%2$s”?</string>
+    <string name="category_delete_used">To delete “%1$s”, move its transactions to another category of the same type.</string>
     <string name="category_delete_failed">Couldn’t delete this category. Try again.</string>
     <string name="settings_title">Settings</string>
     <string name="settings_periods">Periods</string>
