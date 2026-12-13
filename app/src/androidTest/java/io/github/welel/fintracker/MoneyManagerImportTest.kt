@@ -14,6 +14,7 @@ import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.data.TransactionTagEntity
 import io.github.welel.fintracker.data.TransferEntity
+import io.github.welel.fintracker.data.exchange.LedgerExchange
 import io.github.welel.fintracker.data.imports.BackupReadException
 import io.github.welel.fintracker.data.imports.BackupReadFailure
 import io.github.welel.fintracker.data.imports.MoneyManagerBackupReader
@@ -242,6 +243,26 @@ class MoneyManagerImportTest {
             assertEquals("wallet", transfer.transfer.fromAccountId)
             assertEquals("rub", transfer.transfer.toAccountId)
             assertTrue(transfer.hasDeletedAccount)
+        }
+    }
+
+    @Test
+    fun exportsAndRestoresAnUneditedMoneyManagerLedger() = runBlocking {
+        database().useDatabase { database ->
+            val repository = TrackerRepository(database)
+            repository.initialize(Currency.USD, 4321)
+            repository.replaceLedger(read(backup(context)))
+            val original = repository.exportLedger()
+            val archive = ByteArrayOutputStream()
+            val exchange = LedgerExchange(context)
+            exchange.write(original) { archive }
+            val validated = exchange.read { archive.toByteArray().inputStream() }
+            assertEquals(original, validated)
+
+            repository.replaceLedger(validated.ledger)
+
+            assertEquals(original.ledger, repository.exportLedger().ledger)
+            assertFalse(repository.restoreAccount("old-usd"))
         }
     }
 

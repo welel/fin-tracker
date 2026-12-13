@@ -42,9 +42,11 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.room.runtime)
+    implementation(libs.gson)
     ksp(libs.room.compiler)
 
     testImplementation(libs.junit)
+    testImplementation(libs.json.schema.validator)
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.androidx.test.runner)

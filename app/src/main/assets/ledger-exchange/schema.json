@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "fin-tracker ledger exchange v1",
+  "description": "Portable ledger snapshot. See docs/labels.md and docs/finance.md for rules across records.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format", "version", "exportedAt", "baseCurrency", "accountFolders",
+    "accounts", "categories", "tags", "transactions", "transfers", "balanceAdjustments"
+  ],
+  "properties": {
+    "format": { "const": "fin-tracker" },
+    "version": { "const": 1 },
+    "exportedAt": { "$ref": "#/$defs/utcInstant" },
+    "baseCurrency": { "$ref": "#/$defs/currency" },
+    "accountFolders": { "type": "array", "items": { "$ref": "#/$defs/accountFolder" } },
+    "accounts": { "type": "array", "items": { "$ref": "#/$defs/account" } },
+    "categories": { "type": "array", "items": { "$ref": "#/$defs/category" } },
+    "tags": { "type": "array", "items": { "$ref": "#/$defs/tag" } },
+    "transactions": { "type": "array", "items": { "$ref": "#/$defs/transaction" } },
+    "transfers": { "type": "array", "items": { "$ref": "#/$defs/transfer" } },
+    "balanceAdjustments": { "type": "array", "items": { "$ref": "#/$defs/balanceAdjustment" } },
+    "legacy": {
+      "description": "Opaque fingerprints for exact inherited exceptions. Preserve the array when editing.",
+      "type": ["array", "null"],
+      "uniqueItems": true,
+      "default": [],
+      "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "description": "Opaque ID unique within its collection." },
+    "currency": { "enum": ["RUB", "USD", "EUR", "USDT"] },
+    "decimal": {
+      "description": "Exact decimal string within signed 64-bit minor units. RUB, USD and EUR allow up to two fractional digits, USDT up to eight.",
+      "type": "string",
+      "pattern": "^-?[0-9]+(\\.[0-9]{1,8})?$"
+    },
+    "date": { "type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "utcInstant": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-5][0-9](\\.[0-9]{1,9})?Z$" },
+    "transactionType": { "enum": ["income", "expense"] },
+    "colorArgb": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "iconKey": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Choose a key from the entity catalog in docs/icons.json for new styling."
+    },
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["currency", "amount"],
+      "properties": {
+        "currency": { "$ref": "#/$defs/currency" },
+        "amount": { "$ref": "#/$defs/decimal" }
+      }
+    },
+    "accountFolder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" }
+      }
+    },
+    "account": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id", "name", "currency", "openingBalance", "balance", "note",
+        "excludeFromTotal", "deleted", "hasPostedMovements", "deletedByUser"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "currency": { "$ref": "#/$defs/currency" },
+        "openingBalance": { "$ref": "#/$defs/decimal" },
+        "balance": { "$ref": "#/$defs/decimal", "description": "Recorded control balance in account currency." },
+        "iconKey": { "anyOf": [{ "$ref": "#/$defs/iconKey" }, { "type": "null" }], "default": "bills" },
+        "colorArgb": { "anyOf": [{ "$ref": "#/$defs/colorArgb" }, { "type": "null" }], "default": 4284845433 },
+        "note": { "type": "string" },
+        "excludeFromTotal": { "type": "boolean" },
+        "openingDate": { "anyOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }], "default": null },
+        "deleted": { "type": "boolean" },
+        "hasPostedMovements": { "type": "boolean" },
+        "folderId": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }], "default": null },
+        "deletedByUser": { "type": "boolean" }
+      },
+      "if": { "properties": { "deleted": { "const": false } } },
+      "then": { "properties": { "deletedByUser": { "const": false } } }
+    },
+    "category": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "$ref": "#/$defs/transactionType" },
+        "name": { "type": "string" },
+        "colorArgb": { "anyOf": [{ "$ref": "#/$defs/colorArgb" }, { "type": "null" }], "default": 4284845433 },
+        "iconKey": { "anyOf": [{ "$ref": "#/$defs/iconKey" }, { "type": "null" }], "default": "other" },
+        "monthlyAmount": { "anyOf": [{ "$ref": "#/$defs/decimal" }, { "type": "null" }], "default": null }
+      }
+    },
+    "tag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" }
+      }
+    },
+    "transaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "accountId", "categoryId", "amount", "date", "createdAt", "comment", "tagIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "$ref": "#/$defs/transactionType" },
+        "accountId": { "$ref": "#/$defs/id" },
+        "categoryId": { "$ref": "#/$defs/id" },
+        "amount": { "$ref": "#/$defs/decimal", "description": "Positive for a new movement, in the account currency." },
+        "date": { "$ref": "#/$defs/date" },
+        "createdAt": {
+          "$ref": "#/$defs/utcInstant",
+          "pattern": ":[0-9]{2}(\\.[0-9]{1,3}0{0,6})?Z$"
+        },
+        "comment": { "type": "string" },
+        "operation": { "anyOf": [{ "$ref": "#/$defs/money" }, { "type": "null" }], "default": null },
+        "baseAmount": { "anyOf": [{ "$ref": "#/$defs/money" }, { "type": "null" }], "default": null },
+        "tagIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } }
+      }
+    },
+    "transfer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "fromAccountId", "toAccountId", "fromAmount", "toAmount", "date", "comment"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "fromAccountId": { "$ref": "#/$defs/id" },
+        "toAccountId": { "$ref": "#/$defs/id" },
+        "fromAmount": { "$ref": "#/$defs/decimal", "description": "Amount in source account currency." },
+        "toAmount": { "$ref": "#/$defs/decimal", "description": "Amount in destination account currency." },
+        "date": { "$ref": "#/$defs/date" },
+        "comment": { "type": "string" }
+      }
+    },
+    "balanceAdjustment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "accountId", "amount", "date"],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807,
+          "not": { "const": 0 }
+        },
+        "accountId": { "$ref": "#/$defs/id" },
+        "amount": { "$ref": "#/$defs/decimal", "description": "Signed amount in account currency." },
+        "date": { "$ref": "#/$defs/date" }
+      }
+    }
+  }
+}

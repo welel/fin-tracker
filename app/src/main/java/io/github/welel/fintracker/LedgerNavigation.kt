@@ -104,6 +104,7 @@ import io.github.welel.fintracker.feature.settings.AppearanceViewModel
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityPreference
 import io.github.welel.fintracker.feature.settings.BalanceVisibilityViewModel
 import io.github.welel.fintracker.feature.settings.DataSettings
+import io.github.welel.fintracker.feature.settings.DataSettingsViewModel
 import io.github.welel.fintracker.feature.settings.DefaultAccountPreference
 import io.github.welel.fintracker.feature.settings.DefaultAccountViewModel
 import io.github.welel.fintracker.feature.settings.DefaultDisplayAccountPreference
@@ -114,7 +115,6 @@ import io.github.welel.fintracker.feature.settings.ExclusionScopeViewModel
 import io.github.welel.fintracker.feature.settings.ExtraSettings
 import io.github.welel.fintracker.feature.settings.ExtraSettingsLink
 import io.github.welel.fintracker.feature.settings.FirstDayOfWeekSetting
-import io.github.welel.fintracker.feature.settings.ImportViewModel
 import io.github.welel.fintracker.feature.settings.LauncherIcons
 import io.github.welel.fintracker.feature.settings.MinorExpenseGroupingPreference
 import io.github.welel.fintracker.feature.settings.MinorExpenseGroupingViewModel
@@ -683,12 +683,12 @@ internal fun LedgerNavigation(
                 }
             }
             composable(DATA_SETTINGS) {
-                val model: ImportViewModel =
+                val model: DataSettingsViewModel =
                     viewModel(
                         factory =
                             viewModelFactory {
                                 initializer {
-                                    ImportViewModel(
+                                    DataSettingsViewModel(
                                         checkNotNull(this[APPLICATION_KEY]),
                                         repository,
                                         createSavedStateHandle(),

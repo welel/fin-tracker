@@ -1,6 +1,7 @@
 package io.github.welel.fintracker.data
 
 import androidx.room.withTransaction
+import io.github.welel.fintracker.data.exchange.LedgerSnapshot
 import io.github.welel.fintracker.data.imports.ImportedLedger
 import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.Currency
@@ -102,6 +103,26 @@ internal class TrackerRepository(
     private val dao = database.trackerDao()
 
     fun observeSetup() = dao.observeSetup().distinctUntilChanged()
+
+    suspend fun exportLedger(): LedgerSnapshot =
+        database.withTransaction {
+            val setup = checkNotNull(dao.getSetup())
+            LedgerSnapshot(
+                exportedAt = clock.instant(),
+                ledger =
+                    ImportedLedger(
+                        baseCurrency = Currency.valueOf(setup.currencyCode),
+                        accountFolders = dao.getAccountFolders(),
+                        accounts = dao.getAllAccountsInOrder(),
+                        categories = dao.getAllCategoriesInOrder(),
+                        tags = dao.getTags(),
+                        transactions = dao.getTransactions(),
+                        transfers = dao.getTransfersInInsertionOrder(),
+                        balanceAdjustments = dao.getBalanceAdjustments(),
+                        transactionTags = dao.getTransactionTags(),
+                    ),
+            )
+        }
 
     suspend fun replaceLedger(ledger: ImportedLedger) {
         database.withTransaction {
