@@ -79,13 +79,14 @@ internal fun List<HomeLedger>.summaryEntries(
             else !it.excludeFromAllStatistics || !it.account.excludeFromTotal
         }
         .flatMap { ledger ->
-            ledger.transactions.map {
+            ledger.transactions.map { (transaction, tags) ->
                 SummaryEntry(
-                    it.accountId,
-                    it.type,
-                    it.categoryId,
-                    it.reportAmount(ledger.account.currency, baseCurrency),
-                    LocalDate.ofEpochDay(it.bookingEpochDay),
+                    transaction.accountId,
+                    transaction.type,
+                    transaction.categoryId,
+                    transaction.reportAmount(ledger.account.currency, baseCurrency),
+                    LocalDate.ofEpochDay(transaction.bookingEpochDay),
+                    tags.map { it.name }.toSet(),
                 )
             }
         }

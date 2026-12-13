@@ -89,6 +89,119 @@ class HomeSummaryTest {
         }
 
     @Test
+    fun expenseTagsExpandInPlaceAndFollowTheSelectedAccountAndPeriod() =
+        withMainAccount(
+            seed = {
+                markTransactionHintSeen()
+                setDefaultPeriod(PeriodKind.MONTH)
+                saveAccount(
+                    "other",
+                    isNew = true,
+                    AccountDetails("Other account", 50_000, "wallet", 0xFF2474C7, "", false),
+                )
+                createCategory("help", EXPENSE, "Help", "gift", 0xFFA888E9)
+                val family = createTag("Family").id
+                val donations = createTag("Donations").id
+                addTransaction(
+                    "both-tags",
+                    EXPENSE,
+                    MAIN_ACCOUNT_ID,
+                    "help",
+                    10_000,
+                    today,
+                    "Gift with both tags",
+                    setOf(family, donations),
+                )
+                addTransaction(
+                    "family-tag",
+                    EXPENSE,
+                    MAIN_ACCOUNT_ID,
+                    "help",
+                    6_000,
+                    today,
+                    "",
+                    setOf(family),
+                )
+                addTransaction("untagged", EXPENSE, MAIN_ACCOUNT_ID, "help", 5_000, today, "")
+                addTransaction(
+                    "other-account-tag",
+                    EXPENSE,
+                    "other",
+                    "help",
+                    3_000,
+                    today,
+                    "",
+                    setOf(donations),
+                )
+                addTransaction(
+                    "previous-month-untagged",
+                    EXPENSE,
+                    "other",
+                    "help",
+                    2_000,
+                    today.minusMonths(1),
+                    "",
+                )
+                record("expense-leisure", EXPENSE, 30_000, today)
+                record("expense-groceries", EXPENSE, 12_000, today)
+            }
+        ) {
+            waitForText("660 RUB")
+            val expand = compose.onNodeWithContentDescription("Show tags for Help")
+            val collapse = compose.onNodeWithContentDescription("Hide tags for Help")
+            val family = compose.onNodeWithText("Family")
+            val donations = compose.onNodeWithText("Donations")
+            val ring = compose.onNodeWithTag("category-ring")
+
+            expand.assertIsDisplayed()
+            compose.onNodeWithContentDescription("Show tags for Leisure").assertDoesNotExist()
+            family.assertDoesNotExist()
+            savePreview("issue-133-collapsed")
+
+            expand.performTouchInput { click() }
+            collapse.assertIsDisplayed()
+            compose.onNode(hasText("Family") and hasText("160 RUB")).assertIsDisplayed()
+            compose.onNode(hasText("Donations") and hasText("130 RUB")).assertIsDisplayed()
+            assertCategory("Help", "36%", "240 RUB")
+            waitForText("660 RUB")
+            ring.assertIsDisplayed()
+            savePreview("issue-133-expanded")
+
+            collapse.performClick()
+            family.assertDoesNotExist()
+            donations.assertDoesNotExist()
+            expand.assertIsDisplayed()
+            expand.performClick()
+
+            compose.onNodeWithContentDescription("Select account").performClick()
+            compose.onNodeWithText("Other account").performClick()
+            expand.assertIsDisplayed().performClick()
+            family.assertDoesNotExist()
+            compose.onNode(hasText("Donations") and hasText("30 RUB")).assertIsDisplayed()
+
+            compose.onNodeWithContentDescription("Previous period").performClick()
+            assertCategory("Help", "100%", "20 RUB")
+            expand.assertDoesNotExist()
+            collapse.assertDoesNotExist()
+            donations.assertDoesNotExist()
+
+            compose.onNodeWithText("Help").performClick()
+            waitForText("Transactions")
+            compose.onNodeWithContentDescription("Remove category filter Help").assertIsDisplayed()
+            compose
+                .onNode(hasContentDescription("Select account") and hasText("Other account"))
+                .assertIsDisplayed()
+            pressBack()
+
+            ring.performTouchInput { click(Offset(width * 0.05f, center.y)) }
+            waitForText("Transactions")
+            compose.onNodeWithContentDescription("Remove category filter Help").assertIsDisplayed()
+            compose
+                .onNode(hasContentDescription("Select account") and hasText("Other account"))
+                .assertIsDisplayed()
+        }
+
+    @Test
     fun scrollingCategoriesCollapsesTheRingAndReturningToTheTopExpandsIt() {
         var turnover = 0
         withMainAccount(
