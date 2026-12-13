@@ -268,8 +268,8 @@ internal data class HomeLedger(
     val hasRecordedTransactions: Boolean,
     val defaultAccountId: String?,
     val excludeFromAllStatistics: Boolean,
-    @Relation(parentColumn = "id", entityColumn = "accountId")
-    val transactions: List<TransactionEntity>,
+    @Relation(entity = TransactionEntity::class, parentColumn = "id", entityColumn = "accountId")
+    val transactions: List<TaggedTransaction>,
 )
 
 @Dao

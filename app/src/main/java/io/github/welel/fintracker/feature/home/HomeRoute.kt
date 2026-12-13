@@ -119,6 +119,7 @@ internal fun HomeRoute(
                 filter,
                 displayCurrency,
                 rates,
+                includeTags = filter.type == EXPENSE,
                 groupingThreshold = groupingThreshold,
             )
         }
