@@ -368,7 +368,7 @@ internal interface TrackerDao {
     @Query("SELECT * FROM tags ORDER BY name COLLATE NOCASE, id")
     fun observeTags(): Flow<List<TagEntity>>
 
-    @Query("SELECT * FROM tags") suspend fun getTags(): List<TagEntity>
+    @Query("SELECT * FROM tags ORDER BY id") suspend fun getTags(): List<TagEntity>
 
     @Insert suspend fun insertTag(tag: TagEntity)
 
@@ -383,6 +383,16 @@ internal interface TrackerDao {
     suspend fun getExistingTagIds(ids: Collection<String>): List<String>
 
     @Insert suspend fun insertTransactionTags(links: List<TransactionTagEntity>)
+
+    @Query(
+        """
+        SELECT transaction_tags.* FROM transaction_tags
+        JOIN transactions ON transactions.id = transaction_tags.transactionId
+        ORDER BY transactions.bookingEpochDay DESC, transactions.createdAtEpochMillis DESC,
+            transactions.id, transaction_tags.tagId
+        """
+    )
+    suspend fun getTransactionTags(): List<TransactionTagEntity>
 
     @Query("SELECT defaultAccountId FROM setup WHERE id = 1")
     fun observeDefaultAccountId(): Flow<String?>
@@ -415,6 +425,9 @@ internal interface TrackerDao {
 
     @Insert suspend fun insertBalanceAdjustments(adjustments: List<BalanceAdjustmentEntity>)
 
+    @Query("SELECT * FROM balance_adjustments ORDER BY id")
+    suspend fun getBalanceAdjustments(): List<BalanceAdjustmentEntity>
+
     @Query(
         """
         SELECT accountId, accountName, currencyCode, amountMinor, bookingEpochDay, isInitial,
@@ -438,6 +451,9 @@ internal interface TrackerDao {
 
     @Query(TRANSFER_HISTORY_QUERY + " ORDER BY bookingEpochDay DESC, transfers.rowid DESC")
     fun observeTransfers(): Flow<List<TransferHistoryEntry>>
+
+    @Query("SELECT * FROM transfers ORDER BY rowid")
+    suspend fun getTransfersInInsertionOrder(): List<TransferEntity>
 
     @Query(TRANSFER_HISTORY_QUERY + " WHERE transfers.id = :id")
     fun observeTransfer(id: String): Flow<TransferHistoryEntry?>
@@ -465,6 +481,9 @@ internal interface TrackerDao {
     @Query("SELECT * FROM accounts ORDER BY position, id")
     fun observeAllAccounts(): Flow<List<AccountEntity>>
 
+    @Query("SELECT * FROM accounts ORDER BY position, id")
+    suspend fun getAllAccountsInOrder(): List<AccountEntity>
+
     @Query("SELECT * FROM accounts WHERE deleted = 1 ORDER BY position, id")
     fun observeDeletedAccounts(): Flow<List<AccountEntity>>
 
@@ -473,6 +492,9 @@ internal interface TrackerDao {
 
     @Query("SELECT * FROM account_folders ORDER BY name COLLATE NOCASE, id")
     fun observeAccountFolders(): Flow<List<AccountFolderEntity>>
+
+    @Query("SELECT * FROM account_folders ORDER BY name COLLATE NOCASE, id")
+    suspend fun getAccountFolders(): List<AccountFolderEntity>
 
     @Insert suspend fun insertAccountFolder(folder: AccountFolderEntity)
 
@@ -519,6 +541,9 @@ internal interface TrackerDao {
     @Query("SELECT * FROM categories ORDER BY type, position")
     fun observeCategories(): Flow<List<CategoryEntity>>
 
+    @Query("SELECT * FROM categories ORDER BY type, position")
+    suspend fun getAllCategoriesInOrder(): List<CategoryEntity>
+
     @Insert suspend fun insertCategories(categories: List<CategoryEntity>)
 
     @Insert suspend fun insertCategory(category: CategoryEntity)
@@ -546,6 +571,11 @@ internal interface TrackerDao {
         "SELECT * FROM transactions ORDER BY bookingEpochDay DESC, createdAtEpochMillis DESC, id"
     )
     fun observeTransactions(): Flow<List<TransactionEntity>>
+
+    @Query(
+        "SELECT * FROM transactions ORDER BY bookingEpochDay DESC, createdAtEpochMillis DESC, id"
+    )
+    suspend fun getTransactions(): List<TransactionEntity>
 
     @Transaction
     @Query(

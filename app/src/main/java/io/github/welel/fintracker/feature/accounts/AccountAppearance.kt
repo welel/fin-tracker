@@ -57,6 +57,8 @@ private val accountIcons =
         AccountIcon("other", R.string.account_icon_other, R.drawable.symbol_other),
     )
 
+internal val accountIconKeys = accountIcons.mapTo(mutableSetOf()) { it.key }
+
 private val accountColors =
     listOf(
         AccountColor(0xFFC43540, R.string.account_color_red),
