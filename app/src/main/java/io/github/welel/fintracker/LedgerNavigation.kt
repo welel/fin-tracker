@@ -990,7 +990,9 @@ private fun TransactionRoute(
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = null)
     val folders by repository.accountFolders.collectAsStateWithLifecycle(initialValue = emptyList())
     val categories by repository.categories.collectAsStateWithLifecycle(initialValue = null)
-    val tags by repository.tags.collectAsStateWithLifecycle(initialValue = emptyList())
+    val limitExpenseTags = model.mode == TransactionFormMode.ADD && state.type == EXPENSE
+    val tagFlow = if (limitExpenseTags) repository.tagsByExpenseUsage else repository.tags
+    val tags by tagFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val fields by repository.additionalFields.collectAsStateWithLifecycle(initialValue = null)
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -1091,7 +1093,9 @@ private fun TransactionRoute(
             showComment = currentFields.showComment,
             tags =
                 if (currentFields.showTags) {
-                    { enabled -> TransactionTags(tags, state.tagIds, enabled, model) }
+                    { enabled ->
+                        TransactionTags(tags, state.tagIds, enabled, model, limitExpenseTags)
+                    }
                 } else null,
             onComment = model::changeComment,
             onDismissHint = { hintVisible = false },

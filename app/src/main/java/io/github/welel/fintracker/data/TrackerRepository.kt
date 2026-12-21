@@ -162,6 +162,7 @@ internal class TrackerRepository(
     val deletedAccounts = dao.observeDeletedAccounts()
     val categories = dao.observeCategories()
     val tags = dao.observeTags()
+    val tagsByExpenseUsage = dao.observeTagsByExpenseUsage(EXPENSE)
     val additionalFields = dao.observeAdditionalFields()
     val additionalBalanceCurrencies =
         observeSetup()
