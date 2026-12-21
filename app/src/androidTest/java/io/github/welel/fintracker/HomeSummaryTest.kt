@@ -353,7 +353,14 @@ class HomeSummaryTest {
                 )
             }
         ) {
-            compose.onNodeWithContentDescription("Select account").performClick()
+            val accountSelector = hasContentDescription("Select account")
+            compose.waitUntil(10_000) {
+                compose
+                    .onAllNodes(accountSelector)
+                    .fetchSemanticsNodes(atLeastOneRootRequired = false)
+                    .size == 1
+            }
+            compose.onNode(accountSelector).performClick()
             compose.onNodeWithText("Main").performClick()
             compose.onNodeWithText("Income", ignoreCase = true).performClick()
             assertCategory("Interest", "30%", "3 RUB")
