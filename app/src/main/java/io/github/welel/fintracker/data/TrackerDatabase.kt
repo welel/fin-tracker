@@ -368,6 +368,21 @@ internal interface TrackerDao {
     @Query("SELECT * FROM tags ORDER BY name COLLATE NOCASE, id")
     fun observeTags(): Flow<List<TagEntity>>
 
+    @Query(
+        """
+        SELECT tags.* FROM tags
+        LEFT JOIN (
+            SELECT transaction_tags.tagId, COUNT(*) AS expenseCount
+            FROM transaction_tags
+            JOIN transactions ON transactions.id = transaction_tags.transactionId
+            WHERE transactions.type = :expenseType
+            GROUP BY transaction_tags.tagId
+        ) AS usage ON usage.tagId = tags.id
+        ORDER BY COALESCE(usage.expenseCount, 0) DESC, tags.name COLLATE NOCASE, tags.id
+        """
+    )
+    fun observeTagsByExpenseUsage(expenseType: String): Flow<List<TagEntity>>
+
     @Query("SELECT * FROM tags ORDER BY id") suspend fun getTags(): List<TagEntity>
 
     @Insert suspend fun insertTag(tag: TagEntity)

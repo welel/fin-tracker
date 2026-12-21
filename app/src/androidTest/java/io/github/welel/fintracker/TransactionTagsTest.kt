@@ -72,6 +72,7 @@ class TransactionTagsTest {
             field("Comment").performScrollTo().performTextReplacement("Second expense")
             button("T1").performScrollTo().assertIsDisplayed().assertIsOff()
             button("T2").performScrollTo().assertIsDisplayed().assertIsOff()
+            button("Show more").assertDoesNotExist()
             description("Search tags").performScrollTo().performClick()
             description("Search and create tags").performScrollTo().performTextReplacement("t1")
             button("T2").assertDoesNotExist()
@@ -139,6 +140,83 @@ class TransactionTagsTest {
     }
 
     @Test
+    fun ranksNewExpenseTagsAndSavesSelectionsFromTheHiddenList() = withLedger {
+        val tagNames =
+            listOf("alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Zulu")
+        readLedger {
+            val tags = tagNames.associateWith { createTag(it).id }
+            addTransaction(
+                "expense-1",
+                EXPENSE,
+                MAIN_ACCOUNT_ID,
+                "expense-health",
+                100L,
+                LocalDate.now(),
+                "",
+                setOf(tags.getValue("Zulu"), tags.getValue("Delta"), tags.getValue("Bravo")),
+            )
+            addTransaction(
+                "expense-2",
+                EXPENSE,
+                MAIN_ACCOUNT_ID,
+                "expense-health",
+                100L,
+                LocalDate.now(),
+                "",
+                setOf(tags.getValue("Zulu")),
+            )
+            addTransaction(
+                "income-1",
+                INCOME,
+                MAIN_ACCOUNT_ID,
+                "income-paycheck",
+                100L,
+                LocalDate.now(),
+                "",
+                setOf(tags.getValue("alpha")),
+            )
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            openAdd()
+            field("Amount").performTextReplacement("25")
+            hideAmountKeyboard(activity)
+            button("Health").performScrollTo().performClick()
+
+            val collapsed = listOf("Zulu", "Bravo", "Delta", "alpha", "Charlie", "Echo")
+            button("Show more").performScrollTo().assertIsDisplayed()
+            assertTagOrder(tagNames, collapsed)
+            button("Show more").performClick()
+            assertTagOrder(tagNames, collapsed + listOf("Foxtrot", "Golf"))
+            button("Foxtrot").performScrollTo().performClick().assertIsOn()
+            button("Show less").performScrollTo().performClick()
+            button("Foxtrot").assertDoesNotExist()
+            button("Show more").performScrollTo().performClick()
+            button("Foxtrot").performScrollTo().assertIsOn()
+            button("Show less").performScrollTo().performClick()
+
+            description("Search tags").performScrollTo().performClick()
+            description("Search and create tags").performScrollTo().performTextReplacement("golf")
+            assertTagOrder(tagNames, listOf("Golf"))
+            button("Golf").performScrollTo().performClick().assertIsOn()
+            description("Cancel").performScrollTo().performClick()
+            assertTagOrder(tagNames, collapsed)
+            button("Add").performClick()
+            waitFor(description("Add transaction"))
+
+            readLedger {
+                val saved = transactions.first().single { it.amountMinor == 2_500L }
+                assertEquals(
+                    setOf("Foxtrot", "Golf"),
+                    getTaggedTransaction(saved.id)?.tags?.map { it.name }?.toSet(),
+                )
+            }
+            openAdd()
+            button("Show more").performScrollTo().assertIsDisplayed()
+            assertTagOrder(tagNames, listOf("Zulu", "Bravo", "Delta", "Foxtrot", "Golf", "alpha"))
+        }
+    }
+
+    @Test
     fun visibilityPersistsAndHiddenFieldsSurviveEditAndCopy() = withLedger {
         readLedger {
             val t1 = createTag("T1")
@@ -187,7 +265,9 @@ class TransactionTagsTest {
             text("T1").performScrollTo().assertIsDisplayed()
             button("Copy").performScrollTo().performClick()
             waitFor(text("Add Transactions"))
-            button("Add").performClick()
+            val addCopy = button("Add")
+            waitFor(addCopy)
+            addCopy.performSemanticsAction(SemanticsActions.OnClick)
             waitFor(text("Transactions"))
             back()
 
@@ -373,6 +453,15 @@ class TransactionTagsTest {
     private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label))
 
     private fun button(label: String) = compose.onNode(hasClickAction() and hasText(label))
+
+    private fun assertTagOrder(tagNames: List<String>, expected: List<String>) {
+        val tagChip = hasClickAction() and tagNames.map { hasText(it) }.reduce { a, b -> a or b }
+        val shown =
+            compose.onAllNodes(tagChip).fetchSemanticsNodes().map {
+                it.config[SemanticsProperties.Text].single().text
+            }
+        assertEquals(expected, shown)
+    }
 
     private fun dialogButton(label: String) =
         compose.onNode(hasClickAction() and hasText(label) and hasAnyAncestor(isDialog()))

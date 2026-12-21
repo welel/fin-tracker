@@ -410,6 +410,8 @@
     <string name="transaction_tags">Tags</string>
     <string name="tag_add">+ Add tag</string>
     <string name="tag_search">Search tags</string>
+    <string name="tag_show_more">Show more</string>
+    <string name="tag_show_less">Show less</string>
     <string name="tag_name">Tag name</string>
     <string name="tag_actions">Tag actions</string>
     <string name="tag_edit_title">Edit tag “%1$s”</string>

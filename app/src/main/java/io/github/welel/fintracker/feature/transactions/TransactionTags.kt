@@ -57,16 +57,25 @@ internal fun TransactionTags(
     selectedIds: Set<String>,
     enabled: Boolean,
     model: TransactionViewModel,
+    limitTags: Boolean,
 ) {
     val save by model.tagSave.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var creating by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var action by rememberSaveable { mutableStateOf(TagAction.MENU) }
     var editedId by rememberSaveable { mutableStateOf<String?>(null) }
     var name by rememberSaveable { mutableStateOf("") }
+    val showToggle = limitTags && !searching && tags.size > COLLAPSED_TAG_COUNT
+    val visibleTags =
+        when {
+            searching -> tags.filter { it.name.contains(query.trim(), ignoreCase = true) }
+            showToggle && !expanded -> tags.take(COLLAPSED_TAG_COUNT)
+            else -> tags
+        }
     val edited = tags.firstOrNull { it.id == editedId }
     val openActions: (TagEntity) -> Unit = {
         keyboard?.hide()
@@ -123,44 +132,42 @@ internal fun TransactionTags(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            tags
-                .filter { it.name.contains(query.trim(), ignoreCase = true) }
-                .forEach { tag ->
-                    val selected = tag.id in selectedIds
-                    Box {
-                        TagLabel(
-                            name = tag.name,
-                            selected = selected,
-                            modifier =
-                                Modifier.combinedClickable(
-                                        enabled = enabled,
-                                        role = Role.Checkbox,
-                                        onLongClickLabel = stringResource(R.string.tag_actions),
-                                        onClick = { model.toggleTag(tag.id) },
-                                        onLongClick = { openActions(tag) },
+            visibleTags.forEach { tag ->
+                val selected = tag.id in selectedIds
+                Box {
+                    TagLabel(
+                        name = tag.name,
+                        selected = selected,
+                        modifier =
+                            Modifier.combinedClickable(
+                                    enabled = enabled,
+                                    role = Role.Checkbox,
+                                    onLongClickLabel = stringResource(R.string.tag_actions),
+                                    onClick = { model.toggleTag(tag.id) },
+                                    onLongClick = { openActions(tag) },
+                                )
+                                .semantics { toggleableState = ToggleableState(selected) }
+                                .heightIn(min = 32.dp),
+                    )
+                    if (editedId == tag.id && action == TagAction.MENU) {
+                        DropdownMenu(expanded = true, onDismissRequest = closeActions) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.edit)) },
+                                onClick = { action = TagAction.EDIT },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(R.string.transaction_delete),
+                                        color = MaterialTheme.colorScheme.error,
                                     )
-                                    .semantics { toggleableState = ToggleableState(selected) }
-                                    .heightIn(min = 32.dp),
-                        )
-                        if (editedId == tag.id && action == TagAction.MENU) {
-                            DropdownMenu(expanded = true, onDismissRequest = closeActions) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.edit)) },
-                                    onClick = { action = TagAction.EDIT },
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            stringResource(R.string.transaction_delete),
-                                            color = MaterialTheme.colorScheme.error,
-                                        )
-                                    },
-                                    onClick = { action = TagAction.DELETE },
-                                )
-                            }
+                                },
+                                onClick = { action = TagAction.DELETE },
+                            )
                         }
                     }
                 }
+            }
             TagLabel(
                 name = stringResource(R.string.tag_add),
                 selected = false,
@@ -174,6 +181,13 @@ internal fun TransactionTags(
                         }
                         .heightIn(min = 32.dp),
             )
+        }
+        if (showToggle) {
+            TextButton(enabled = enabled, onClick = { expanded = !expanded }) {
+                Text(
+                    stringResource(if (expanded) R.string.tag_show_less else R.string.tag_show_more)
+                )
+            }
         }
     }
 
@@ -268,6 +282,7 @@ internal fun TransactionTags(
                     enabled = !save.saving && name.isNotBlank(),
                     onClick = {
                         model.createTag(name) {
+                            if (limitTags) expanded = true
                             creating = false
                             searching = false
                             query = ""
@@ -287,6 +302,7 @@ internal fun TransactionTags(
 }
 
 private const val TAG_NAME_LIMIT = 20
+private const val COLLAPSED_TAG_COUNT = 6
 
 @Composable
 private fun TagNameField(name: String, saving: Boolean, onName: (String) -> Unit) {
