@@ -312,6 +312,13 @@ internal fun LedgerNavigation(
                 baseCurrency = baseCurrency,
                 exchangeRates = exchangeRates,
                 onRefreshExchangeRates = onRefreshExchangeRates,
+                onAddTransaction = { type, accountId ->
+                    navController.navigate(
+                        transactionFormRoute(TransactionFormMode.ADD, type, accountId)
+                    ) {
+                        launchSingleTop = true
+                    }
+                },
                 onDetails = { id ->
                     navController.navigate(transactionDetailsRoute(id)) { launchSingleTop = true }
                 },
