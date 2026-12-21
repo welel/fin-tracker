@@ -2,6 +2,7 @@ package io.github.welel.fintracker.feature.accounts
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ButtonDefaults
@@ -40,6 +41,7 @@ internal fun LedgerAccountSelector(
     modifier: Modifier = Modifier,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     showAccountIcon: Boolean = false,
+    compact: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val total = stringResource(R.string.total)
@@ -51,7 +53,10 @@ internal fun LedgerAccountSelector(
             contentPadding =
                 if (showAccountIcon) PaddingValues(horizontal = 8.dp)
                 else ButtonDefaults.TextButtonContentPadding,
-            modifier = Modifier.semantics { contentDescription = selectAccount },
+            modifier =
+                (if (compact) Modifier.height(26.dp) else Modifier).semantics {
+                    contentDescription = selectAccount
+                },
         ) {
             if (showAccountIcon) {
                 Icon(

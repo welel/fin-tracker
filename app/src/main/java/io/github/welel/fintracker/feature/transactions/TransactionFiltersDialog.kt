@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,7 +33,6 @@ import androidx.compose.material3.CheckboxColors
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -53,9 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
@@ -399,7 +401,18 @@ private fun FilterSearch(
             BasicTextField(
                 query,
                 onSearch,
-                Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = label },
+                Modifier.weight(1f)
+                    .drawBehind {
+                        drawLine(
+                            actionColor,
+                            Offset(0f, size.height),
+                            Offset(size.width, size.height),
+                            1.dp.toPx(),
+                        )
+                    }
+                    .padding(bottom = 3.dp)
+                    .focusRequester(focus)
+                    .semantics { contentDescription = label },
                 singleLine = true,
                 textStyle = LocalTextStyle.current.copy(color = LocalContentColor.current),
                 decorationBox = { field ->
@@ -495,34 +508,52 @@ internal fun TransactionFilterChips(
     @StringRes clearGroup: Int,
     @StringRes removeOption: Int,
     onRemove: (String?) -> Unit,
+    categories: List<CategoryEntity> = emptyList(),
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        IconButton(onClick = { onRemove(null) }) {
+    val accent =
+        if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color(0xFF639E88)
+        else MaterialTheme.colorScheme.primary
+    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onRemove(null) }, modifier = Modifier.size(36.dp)) {
             Icon(
                 painterResource(R.drawable.symbol_close),
-                contentDescription = stringResource(clearGroup),
+                stringResource(clearGroup),
+                Modifier.size(20.dp),
+                tint = accent,
             )
         }
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             options.forEach { (id, label) ->
-                InputChip(
-                    selected = true,
+                val category = categories.firstOrNull { it.id == id }
+                val color = category?.let { Color(it.colorArgb.toInt()) } ?: accent
+                Surface(
                     onClick = { onRemove(id) },
-                    label = { Text(label) },
-                    trailingIcon = {
+                    shape = RoundedCornerShape(8.dp),
+                    color = color,
+                    contentColor = if (color.luminance() > 0.55f) Color.Black else Color.White,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (category != null)
+                            Icon(
+                                painterResource(categoryIcon(category.iconKey)),
+                                null,
+                                Modifier.size(14.dp),
+                            )
+                        Text(label, style = MaterialTheme.typography.bodySmall)
                         Icon(
                             painterResource(R.drawable.symbol_close),
-                            contentDescription = stringResource(removeOption, label),
-                            modifier = Modifier.padding(2.dp),
+                            stringResource(removeOption, label),
+                            Modifier.size(14.dp),
                         )
-                    },
-                )
+                    }
+                }
             }
         }
     }

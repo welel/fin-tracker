@@ -447,7 +447,7 @@ private fun HomeCategoryRow(
 }
 
 @Composable
-private fun HomeTabs(
+internal fun HomeTabs(
     labels: List<String>,
     selected: Int,
     accent: Color,

@@ -34,7 +34,6 @@ import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
 import io.github.welel.fintracker.data.reportAmount
-import io.github.welel.fintracker.data.totalBalanceMinor
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
@@ -42,7 +41,6 @@ import io.github.welel.fintracker.domain.PeriodPreferences
 import io.github.welel.fintracker.domain.TransactionFilter
 import io.github.welel.fintracker.domain.TransactionSelections
 import io.github.welel.fintracker.domain.totalMinorIn
-import io.github.welel.fintracker.feature.LocalMoneyDisplay
 import io.github.welel.fintracker.feature.home.CustomPeriodDialog
 import io.github.welel.fintracker.feature.home.displayLabel
 import java.time.LocalDate
@@ -81,6 +79,7 @@ internal fun NavGraphBuilder.transactionsDestination(
     baseCurrency: () -> Currency,
     exchangeRates: StateFlow<ExchangeRateState>,
     onRefreshExchangeRates: () -> Unit,
+    onAddTransaction: (String, String?) -> Unit,
     onDetails: (String) -> Unit,
     onEdit: (String) -> Unit,
     onCopy: (String) -> Unit,
@@ -123,6 +122,7 @@ internal fun NavGraphBuilder.transactionsDestination(
             initialAnchorDay = arguments.getLong(ANCHOR_DAY),
             initialEndDay = arguments.getLong(END_DAY),
             initialCategoryIds = arguments.getStringArray(CATEGORY_IDS).orEmpty().toSet(),
+            onAddTransaction = onAddTransaction,
             onDetails = onDetails,
             onBack = { onBack(entry) },
         )
@@ -183,6 +183,7 @@ private fun TransactionsRoute(
     initialAnchorDay: Long,
     initialEndDay: Long,
     initialCategoryIds: Set<String>,
+    onAddTransaction: (String, String?) -> Unit,
     onDetails: (String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -295,14 +296,6 @@ private fun TransactionsRoute(
     val rateState by exchangeRates.collectAsStateWithLifecycle()
     val rates = rateState.snapshot?.rates
     val displayCurrency = selectedAccount?.currency ?: currency
-    val roundToWhole = !LocalMoneyDisplay.current.dontRound
-    val balance =
-        selectedAccount?.balanceMinor?.toBigInteger()
-            ?: accounts?.totalBalanceMinor(
-                displayCurrency,
-                rates = rates,
-                roundToWhole = roundToWhole,
-            )
     val movements =
         remember(transactions, accountsById, selectedAccount?.id, currency) {
             val baseCurrency = currency.takeIf { selectedAccount == null }
@@ -341,7 +334,7 @@ private fun TransactionsRoute(
         listState = listState,
         account = selectedAccount,
         displayCurrency = displayCurrency,
-        balance = balance,
+        onAdd = { onAddTransaction(type, selectedAccount?.id) },
         total = total,
         accounts = accounts,
         folders = folders,

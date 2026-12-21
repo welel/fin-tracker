@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -311,12 +312,37 @@ private fun TagSaveError(save: TagSaveState) {
 }
 
 @Composable
-internal fun TransactionTagLabels(tags: List<TagEntity>) {
+internal fun TransactionTagLabels(
+    tags: List<TagEntity>,
+    selectedTags: List<TagEntity> = emptyList(),
+    modifier: Modifier = Modifier,
+    inline: Boolean = false,
+) {
     FlowRow(
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
+        maxLines = if (inline) 1 else Int.MAX_VALUE,
     ) {
-        tags.sortedBy { it.name.lowercase() }.forEach { TagLabel(it.name) }
+        tags
+            .sortedBy { it.name.lowercase() }
+            .forEach { tag ->
+                val selected = tag in selectedTags
+                val colors = MaterialTheme.colorScheme
+                Surface(
+                    shape = RoundedCornerShape(5.dp),
+                    color = if (selected) colors.primary else colors.secondaryContainer,
+                    contentColor = if (selected) colors.onPrimary else colors.onSecondaryContainer,
+                ) {
+                    Text(
+                        tag.name,
+                        Modifier.padding(horizontal = 5.dp, vertical = if (inline) 0.dp else 1.dp),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        maxLines = if (inline) 1 else Int.MAX_VALUE,
+                        overflow = if (inline) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    )
+                }
+            }
     }
 }
 

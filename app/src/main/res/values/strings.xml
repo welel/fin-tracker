@@ -423,4 +423,6 @@
     <string name="additional_fields_title">Additional fields</string>
     <string name="additional_fields_all">All</string>
     <string name="additional_fields_save_failed">Could not save additional fields. Try again.</string>
+    <string name="transaction_created">Created %1$s at %2$s</string>
+    <string name="transaction_total">%1$s:</string>
 </resources>

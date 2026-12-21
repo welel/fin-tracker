@@ -7,6 +7,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -150,6 +151,66 @@ class TransactionsHistoryTest {
         compose.onNodeWithText(previousDayLabel).assertIsDisplayed()
         assertAbove(leisure, health)
         assertAbove(health, older)
+    }
+
+    @Test
+    fun addFromHistoryUsesSelectedAccountAndType() = withLedger {
+        selectWeekOnHome()
+        openHistory()
+        accountSelection("Total").performClick()
+        accountOption("Reserve").performClick()
+        compose.onNodeWithText("Income").performClick()
+        compose.onNodeWithContentDescription("Add transaction").performClick()
+        waitForText("Add Transactions")
+        compose.onNodeWithText("Income").assertIsSelected()
+        compose.onNodeWithText("Reserve").assertIsDisplayed()
+    }
+
+    @Test
+    fun tagsShareAccountLineWithOrWithoutComment() {
+        val account = "Personal account with a long name for everyday expenses"
+        val comment = "A receipt from the pharmacy"
+        val tags = listOf("Daily", "Family", "Travel and other long tag names")
+        withLedger(
+            seed = { database ->
+                database.trackerDao().insertAccount(AccountEntity("personal", account, "RUB", 0))
+                val tagIds = tags.map { createTag(it).id }.toSet()
+                for (index in 1..5) {
+                    addTransaction(
+                        "layout-$index",
+                        EXPENSE,
+                        "personal",
+                        "expense-health",
+                        index * 100L,
+                        bookingDate,
+                        if (index >= 4) comment else "",
+                        if (index == 3 || index == 5) tagIds else emptySet(),
+                    )
+                }
+            }
+        ) {
+            selectWeekOnHome()
+            openHistory()
+            val taggedWithComment = row(account, "Health", "5 RUB", comment)
+            val untaggedWithComment = row(account, "Health", "4 RUB", comment)
+            val taggedWithoutComment = row(account, "Health", "3 RUB", "")
+            val untaggedWithoutComment = row(account, "Health", "2 RUB", "")
+            waitFor(taggedWithComment)
+            taggedWithComment.assertTextContains("Daily")
+            taggedWithoutComment.assertTextContains("Daily")
+
+            val withComment = taggedWithComment.fetchSemanticsNode().size.height
+            val withoutComment = taggedWithoutComment.fetchSemanticsNode().size.height
+            assertEquals(withComment, untaggedWithComment.fetchSemanticsNode().size.height)
+            assertEquals(withoutComment, untaggedWithoutComment.fetchSemanticsNode().size.height)
+            assertTrue(withComment > withoutComment)
+
+            taggedWithComment.performClick()
+            waitForText("Transaction details")
+            tags.forEach { tag ->
+                compose.onNodeWithText(tag).performScrollTo().assertIsDisplayed()
+            }
+        }
     }
 
     @Test
@@ -421,8 +482,8 @@ class TransactionsHistoryTest {
 
             selectSort(from = "Date", to = "Amount")
             assertTotal("1,000 RUB")
-            wednesday.assertDoesNotExist()
-            monday.assertDoesNotExist()
+            health.assertTextContains(bookingDayLabel)
+            leisure.assertTextContains("November 23, 2026 (Mon)")
             assertAbove(leisure, health)
             assertAbove(health, groceries)
 
@@ -496,6 +557,7 @@ class TransactionsHistoryTest {
                 .performTextReplacement("bATCH")
             selectSort(from = "Date", to = "Amount")
             fun equalAmount(comment: String) = row("Main", "Health", "25 RUB", comment)
+            waitFor(equalAmount("Batch Older"))
             assertAbove(equalAmount("Batch New"), equalAmount("Batch Z"))
             assertAbove(equalAmount("Batch Z"), equalAmount("Batch A"))
             assertAbove(equalAmount("Batch A"), equalAmount("Batch Older"))
