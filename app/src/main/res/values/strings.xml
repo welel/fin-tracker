@@ -217,7 +217,7 @@
     <string name="category_details_collapsed">Collapsed</string>
     <string name="home_expand_category_tags">Show tags for %1$s</string>
     <string name="home_collapse_category_tags">Hide tags for %1$s</string>
-    <string name="home_tag_marker" translatable="false">#</string>
+    <string name="home_no_tag">No tag</string>
     <string name="previous_period">Previous period</string>
     <string name="next_period">Next period</string>
     <string name="period_dialog_title">Select Period</string>

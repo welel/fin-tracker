@@ -123,6 +123,7 @@ class HomeSummaryTest {
                     setOf(family),
                 )
                 addTransaction("untagged", EXPENSE, MAIN_ACCOUNT_ID, "help", 5_000, today, "")
+                addTransaction("also-untagged", EXPENSE, MAIN_ACCOUNT_ID, "help", 9_000, today, "")
                 addTransaction(
                     "other-account-tag",
                     EXPENSE,
@@ -146,30 +147,43 @@ class HomeSummaryTest {
                 record("expense-groceries", EXPENSE, 12_000, today)
             }
         ) {
-            waitForText("660 RUB")
+            waitForText("750 RUB")
             val expand = compose.onNodeWithContentDescription("Show tags for Help")
             val collapse = compose.onNodeWithContentDescription("Hide tags for Help")
             val family = compose.onNodeWithText("Family")
             val donations = compose.onNodeWithText("Donations")
+            val noTag = compose.onNodeWithText("No tag")
             val ring = compose.onNodeWithTag("category-ring")
 
             expand.assertIsDisplayed()
             compose.onNodeWithContentDescription("Show tags for Leisure").assertDoesNotExist()
             family.assertDoesNotExist()
+            noTag.assertDoesNotExist()
             savePreview("issue-133-collapsed")
 
             expand.performTouchInput { click() }
             collapse.assertIsDisplayed()
-            compose.onNode(hasText("Family") and hasText("160 RUB")).assertIsDisplayed()
-            compose.onNode(hasText("Donations") and hasText("130 RUB")).assertIsDisplayed()
-            assertCategory("Help", "36%", "240 RUB")
-            waitForText("660 RUB")
+            compose
+                .onNode(hasText("Family") and hasText("48%") and hasText("160 RUB"))
+                .assertIsDisplayed()
+            compose
+                .onNode(hasText("No tag") and hasText("42%") and hasText("140 RUB"))
+                .assertIsDisplayed()
+            compose
+                .onNode(hasText("Donations") and hasText("39%") and hasText("130 RUB"))
+                .assertIsDisplayed()
+            val rowTops =
+                listOf(family, noTag, donations).map { it.fetchSemanticsNode().boundsInRoot.top }
+            assertTrue(rowTops[0] < rowTops[1] && rowTops[1] < rowTops[2])
+            assertCategory("Help", "44%", "330 RUB")
+            waitForText("750 RUB")
             ring.assertIsDisplayed()
             savePreview("issue-133-expanded")
 
             collapse.performClick()
             family.assertDoesNotExist()
             donations.assertDoesNotExist()
+            noTag.assertDoesNotExist()
             expand.assertIsDisplayed()
             expand.performClick()
 
@@ -177,13 +191,17 @@ class HomeSummaryTest {
             compose.onNodeWithText("Other account").performClick()
             expand.assertIsDisplayed().performClick()
             family.assertDoesNotExist()
-            compose.onNode(hasText("Donations") and hasText("30 RUB")).assertIsDisplayed()
+            compose
+                .onNode(hasText("Donations") and hasText("100%") and hasText("30 RUB"))
+                .assertIsDisplayed()
+            noTag.assertDoesNotExist()
 
             compose.onNodeWithContentDescription("Previous period").performClick()
             assertCategory("Help", "100%", "20 RUB")
             expand.assertDoesNotExist()
             collapse.assertDoesNotExist()
             donations.assertDoesNotExist()
+            noTag.assertDoesNotExist()
 
             compose.onNodeWithText("Help").performClick()
             waitForText("Transactions")
@@ -335,7 +353,14 @@ class HomeSummaryTest {
                 )
             }
         ) {
-            compose.onNodeWithContentDescription("Select account").performClick()
+            val accountSelector = hasContentDescription("Select account")
+            compose.waitUntil(10_000) {
+                compose
+                    .onAllNodes(accountSelector)
+                    .fetchSemanticsNodes(atLeastOneRootRequired = false)
+                    .size == 1
+            }
+            compose.onNode(accountSelector).performClick()
             compose.onNodeWithText("Main").performClick()
             compose.onNodeWithText("Income", ignoreCase = true).performClick()
             assertCategory("Interest", "30%", "3 RUB")

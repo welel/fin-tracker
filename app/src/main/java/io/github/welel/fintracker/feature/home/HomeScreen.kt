@@ -27,7 +27,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
@@ -44,6 +43,7 @@ import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.domain.CategorySummary
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.PeriodKind
+import io.github.welel.fintracker.domain.TagTotal
 import io.github.welel.fintracker.feature.accounts.LedgerAccountSelector
 import io.github.welel.fintracker.feature.categories.categoryIcon
 import io.github.welel.fintracker.feature.displayMinorAmount
@@ -58,7 +58,7 @@ internal data class SummaryItem(
     val percent: Int,
     val fraction: Float,
     val categoryIds: Set<String>,
-    val tags: List<Pair<String, BigInteger>> = emptyList(),
+    val tags: List<TagTotal> = emptyList(),
 )
 
 @Composable
@@ -109,7 +109,7 @@ internal fun HomeScreen(
                 total.percent,
                 total.fraction,
                 setOf(category.id),
-                total.tags.mapNotNull { tag -> tag.name?.let { it to tag.amountMinor } },
+                total.tags.takeIf { tags -> tags.any { it.name != null } }.orEmpty(),
             )
         } + listOfNotNull(miscellaneous)
 
@@ -369,32 +369,20 @@ private fun HomeCategoryCard(
             }
             if (hasTags && expanded) {
                 Column(Modifier.fillMaxWidth().background(colors.surface)) {
-                    item.tags.forEach { (name, amountMinor) ->
+                    item.tags.forEach { (name, amountMinor, percent) ->
                         Row(
                             Modifier.fillMaxWidth()
                                 .semantics(mergeDescendants = true) {}
-                                .padding(start = 16.dp, end = 56.dp, top = 8.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                .padding(start = 44.dp, end = 56.dp, top = 8.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                stringResource(R.string.home_tag_marker),
-                                Modifier.clearAndSetSemantics { hideFromAccessibility() },
-                                color = colors.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                name,
+                                name ?: stringResource(R.string.home_no_tag),
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                            Text(
-                                homeMoneyLabel(amountMinor, currency),
-                                Modifier.moneySemantics(moneyLabel(amountMinor, currency))
-                                    .widthIn(max = 120.dp),
-                                textAlign = TextAlign.End,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+                            HomeCategoryValues(percent, amountMinor, currency)
                         }
                     }
                 }
@@ -431,19 +419,24 @@ private fun HomeCategoryRow(
             )
         }
         Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Text(
-            stringResource(R.string.category_share, item.percent),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            homeMoneyLabel(item.amountMinor, currency),
-            Modifier.moneySemantics(moneyLabel(item.amountMinor, currency))
-                .widthIn(min = 84.dp, max = 120.dp),
-            textAlign = TextAlign.End,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        HomeCategoryValues(item.percent, item.amountMinor, currency)
     }
+}
+
+@Composable
+private fun HomeCategoryValues(percent: Int, amountMinor: BigInteger, currency: Currency) {
+    Text(
+        stringResource(R.string.category_share, percent),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+        homeMoneyLabel(amountMinor, currency),
+        Modifier.moneySemantics(moneyLabel(amountMinor, currency))
+            .widthIn(min = 84.dp, max = 120.dp),
+        textAlign = TextAlign.End,
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 @Composable

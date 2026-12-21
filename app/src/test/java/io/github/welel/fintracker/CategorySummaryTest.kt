@@ -10,6 +10,7 @@ import io.github.welel.fintracker.domain.MinorExpenseGrouping
 import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.SummaryEntry
+import io.github.welel.fintracker.domain.TagTotal
 import io.github.welel.fintracker.domain.TransactionFilter
 import io.github.welel.fintracker.domain.monthlyCategoryAverages
 import io.github.welel.fintracker.domain.summarizeCategories
@@ -190,6 +191,32 @@ class CategorySummaryTest {
         assertEquals(
             listOf(BigInteger.ONE, BigInteger.ZERO),
             summary.categories.map { it.amountMinor },
+        )
+    }
+
+    @Test
+    fun tagSharesUseCategoryTotalBeforeCurrencyRounding() {
+        val date = LocalDate.of(2026, 11, 29)
+        val entries =
+            listOf(
+                entry("health", 1, date),
+                entry("health", 1, date, currency = Currency.EUR).copy(tags = setOf("Dentist")),
+                entry("leisure", 2, date),
+            )
+        val summary =
+            checkNotNull(
+                summarizeCategories(
+                    entries,
+                    TransactionFilter(null, EXPENSE, DateRange(date, date)),
+                    Currency.RUB,
+                    ExchangeRates("1", "2.5", "1"),
+                    includeTags = true,
+                )
+            )
+        val health = summary.categories.single { it.categoryId == "health" }
+        assertEquals(
+            listOf(TagTotal(null, BigInteger.ONE, 71), TagTotal("Dentist", BigInteger.ZERO, 29)),
+            health.tags,
         )
     }
 

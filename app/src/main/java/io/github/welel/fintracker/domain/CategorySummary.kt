@@ -22,7 +22,7 @@ internal data class SummaryEntry(
     val tags: Set<String> = emptySet(),
 )
 
-internal data class TagTotal(val name: String?, val amountMinor: BigInteger)
+internal data class TagTotal(val name: String?, val amountMinor: BigInteger, val percent: Int)
 
 internal data class CategoryTotal(
     val categoryId: String,
@@ -77,16 +77,16 @@ internal fun summarizeCategories(
 
     val turnover = total(matching) ?: return null
     val groups = matching.groupBy { it.categoryId }
-    val weights =
-        groups.mapValues { (_, group) ->
-            group.sumOf { entry ->
-                rates?.proportionalWeight(entry.money) ?: entry.money.amountMinor.toBigDecimal()
-            }
+    fun weightOf(group: List<SummaryEntry>): BigDecimal =
+        group.sumOf { entry ->
+            rates?.proportionalWeight(entry.money) ?: entry.money.amountMinor.toBigDecimal()
         }
+
+    val weights = groups.mapValues { (_, group) -> weightOf(group) }
     val totalWeight = weights.values.fold(BigDecimal.ZERO, BigDecimal::add)
-    fun percent(weight: BigDecimal): Int =
-        if (totalWeight.signum() == 0) 0
-        else weight.movePointRight(2).divide(totalWeight, 0, RoundingMode.HALF_UP).toInt()
+    fun percent(weight: BigDecimal, denominator: BigDecimal = totalWeight): Int =
+        if (denominator.signum() == 0) 0
+        else weight.movePointRight(2).divide(denominator, 0, RoundingMode.HALF_UP).toInt()
 
     fun fraction(weight: BigDecimal): Float =
         if (totalWeight.signum() == 0) 0f
@@ -124,7 +124,13 @@ internal fun summarizeCategories(
                                 else entry.tags.map { it to entry }
                             }
                             .groupBy({ it.first }, { it.second })
-                            .map { (name, tagged) -> TagTotal(name, checkNotNull(total(tagged))) }
+                            .map { (name, tagged) ->
+                                TagTotal(
+                                    name,
+                                    checkNotNull(total(tagged)),
+                                    percent(weightOf(tagged), weight),
+                                )
+                            }
                             .sortedWith(
                                 compareByDescending<TagTotal> { it.amountMinor }.thenBy { it.name }
                             )
