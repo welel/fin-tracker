@@ -63,7 +63,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.AccountFolderEntity
@@ -458,29 +460,34 @@ private fun TransactionAccount(
     modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    Column(modifier) {
-        TransactionSectionTitle(R.string.transaction_account)
-        Box(Modifier.fillMaxWidth()) {
-            Row(
-                modifier =
-                    Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable(
-                        enabled = enabled,
-                        role = Role.Button,
-                    ) {
-                        expanded = true
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text =
-                        accounts.firstOrNull { it.id == state.accountId }?.name
-                            ?: stringResource(R.string.transaction_account_unselected),
-                    modifier = Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                DropdownChevron()
+    val focus = LocalFocusManager.current
+    Column(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(enabled = enabled, role = Role.Button) {
+                focus.clearFocus()
+                expanded = true
             }
+            .padding(horizontal = 2.dp)
+    ) {
+        Text(
+            stringResource(R.string.transaction_account),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+        )
+        Box(Modifier.fillMaxWidth()) {
+            Text(
+                text =
+                    accounts.firstOrNull { it.id == state.accountId }?.name
+                        ?: stringResource(R.string.transaction_account_unselected),
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 18.sp,
+                lineHeight = 28.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (expanded) {
                 AccountSelectionDialog(
                     accounts = accounts,
