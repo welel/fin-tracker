@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,9 +19,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -130,6 +134,16 @@ internal fun AccountsRoute(
 
     BackHandler(enabled = order != null) { if (!saving) cancelReorder() }
     Scaffold(
+        floatingActionButton = {
+            if (order == null && current != null) {
+                FloatingActionButton(onClick = onAdd) {
+                    Icon(
+                        painterResource(R.drawable.symbol_add),
+                        contentDescription = stringResource(R.string.account_add_title),
+                    )
+                }
+            }
+        },
         topBar = {
             TopAppBar(
                 colors = trackerTopAppBarColors(),
@@ -162,12 +176,6 @@ internal fun AccountsRoute(
                         ) {
                             Text(stringResource(R.string.account_folder_new))
                         }
-                        IconButton(onClick = onAdd, enabled = current != null) {
-                            Icon(
-                                painterResource(R.drawable.symbol_add),
-                                contentDescription = stringResource(R.string.account_add_title),
-                            )
-                        }
                     } else {
                         TextButton(
                             enabled = !saving && current != null,
@@ -193,7 +201,7 @@ internal fun AccountsRoute(
                     }
                 },
             )
-        }
+        },
     ) { padding ->
         if (current == null || currentFolders == null) {
             loading()
@@ -214,6 +222,7 @@ internal fun AccountsRoute(
                         else showBalanceDetails = true
                     }
                 },
+                onBalanceDetails = { showBalanceDetails = true },
                 padding = padding,
                 reorganizing = order != null,
                 saving = saving,
@@ -296,7 +305,7 @@ internal fun AccountsRoute(
                 }
             },
         )
-    } else if (showBalanceDetails && current != null && !selected.isNullOrEmpty()) {
+    } else if (showBalanceDetails && current != null && selected != null) {
         BalanceDetailsSheet(
             accounts = current,
             base = currency,
@@ -318,6 +327,7 @@ private fun AccountsScreen(
     rates: ExchangeRates?,
     canOpenBalanceCurrencies: Boolean,
     onBalanceCurrencies: () -> Unit,
+    onBalanceDetails: () -> Unit,
     padding: PaddingValues,
     reorganizing: Boolean,
     saving: Boolean,
@@ -347,155 +357,159 @@ private fun AccountsScreen(
             onDelete = if (accounts.size > 1) ({ onDelete(account.id) }) else null,
         )
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val total =
-                    accounts.totalBalanceMinor(currency, rates = rates, roundToWhole = roundToWhole)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(
-                        modifier = Modifier.weight(1f, fill = false),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            stringResource(R.string.total),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                        Text(
-                            moneyLabel(total, currency),
-                            style = MaterialTheme.typography.headlineMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    if (!reorganizing) {
-                        IconButton(
-                            onClick = onBalanceCurrencies,
-                            enabled = canOpenBalanceCurrencies,
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.symbol_currency_exchange),
-                                contentDescription = stringResource(R.string.balance_currencies),
-                            )
-                        }
-                    }
-                }
-                if (accounts.any { it.excludeFromTotal }) {
+    Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val total =
+                accounts.totalBalanceMinor(currency, rates = rates, roundToWhole = roundToWhole)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    modifier = Modifier.weight(1f, fill = false),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(
-                        stringResource(R.string.account_including_excluded),
-                        style = MaterialTheme.typography.labelMedium,
+                        stringResource(R.string.total),
+                        style = MaterialTheme.typography.labelLarge,
                     )
                     Text(
-                        moneyLabel(
-                            accounts.totalBalanceMinor(
-                                currency,
-                                includeExcluded = true,
-                                rates = rates,
-                                roundToWhole = roundToWhole,
-                            ),
-                            currency,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
+                        moneyLabel(total, currency),
+                        style = MaterialTheme.typography.headlineMedium,
+                        textAlign = TextAlign.Center,
                     )
                 }
                 if (!reorganizing) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onTransferHistory) {
-                            Text(stringResource(R.string.transfer_history_title))
-                        }
-                        TextButton(
-                            onClick = onNewTransfer,
-                            enabled = accounts.transferSourceAccounts().isNotEmpty(),
-                        ) {
-                            Text(stringResource(R.string.transfer_new))
-                        }
+                    IconButton(onClick = onBalanceDetails, enabled = canOpenBalanceCurrencies) {
+                        Icon(
+                            painterResource(R.drawable.symbol_receipt),
+                            contentDescription = stringResource(R.string.balance_details),
+                        )
+                    }
+                    IconButton(onClick = onBalanceCurrencies, enabled = canOpenBalanceCurrencies) {
+                        Icon(
+                            painterResource(R.drawable.symbol_currency_exchange),
+                            contentDescription = stringResource(R.string.balance_currencies),
+                        )
                     }
                 }
-                if (saveError) {
-                    Text(
-                        stringResource(R.string.account_order_failed),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+            }
+            if (accounts.any { it.excludeFromTotal }) {
+                Text(
+                    stringResource(R.string.account_including_excluded),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Text(
+                    moneyLabel(
+                        accounts.totalBalanceMinor(
+                            currency,
+                            includeExcluded = true,
+                            rates = rates,
+                            roundToWhole = roundToWhole,
+                        ),
+                        currency,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (!reorganizing) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onTransferHistory, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.transfer_history_title))
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = onNewTransfer,
+                        enabled = accounts.transferSourceAccounts().isNotEmpty(),
+                    ) {
+                        Text(stringResource(R.string.transfer_new))
+                    }
                 }
-                if (folderError && !reorganizing) {
-                    Text(
-                        stringResource(R.string.account_folder_failed),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+            }
+            if (saveError) {
+                Text(
+                    stringResource(R.string.account_order_failed),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (folderError && !reorganizing) {
+                Text(
+                    stringResource(R.string.account_folder_failed),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
-        if (reorganizing) {
-            itemsIndexed(orderedAccounts, key = { _, account -> "account:${account.id}" }) {
-                index,
-                account ->
-                AccountRow(account = account, reorganizing = true) {
-                    MoveAccountButton(account.name, up = true, enabled = !saving && index > 0) {
-                        onMove(index, index - 1)
-                    }
-                    MoveAccountButton(
-                        account.name,
-                        up = false,
-                        enabled = !saving && index < orderedAccounts.lastIndex,
-                    ) {
-                        onMove(index, index + 1)
-                    }
-                }
-            }
-        } else {
-            items(byFolder[null].orEmpty(), key = { "account:${it.id}" }) { accountRow(it) }
-            folders.forEach { folder ->
-                val expanded = folder.id in expandedFolders
-                item(key = "folder:${folder.id}") {
-                    AccountFolderHeader(
-                        name = folder.name,
-                        expanded = expanded,
-                        onToggle = {
-                            expandedFolders =
-                                if (expanded) expandedFolders - folder.id
-                                else expandedFolders + folder.id
-                        },
-                        onRename = { onRenameFolder(folder.id) },
-                        onDelete = { onDeleteFolder(folder.id) },
-                    )
-                }
-                if (expanded) {
-                    items(byFolder[folder.id].orEmpty(), key = { "account:${it.id}" }) {
-                        accountRow(it)
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (reorganizing) {
+                itemsIndexed(orderedAccounts, key = { _, account -> "account:${account.id}" }) {
+                    index,
+                    account ->
+                    AccountRow(account = account, reorganizing = true) {
+                        MoveAccountButton(account.name, up = true, enabled = !saving && index > 0) {
+                            onMove(index, index - 1)
+                        }
+                        MoveAccountButton(
+                            account.name,
+                            up = false,
+                            enabled = !saving && index < orderedAccounts.lastIndex,
+                        ) {
+                            onMove(index, index + 1)
+                        }
                     }
                 }
-            }
-            if (deleted != null) {
-                item(key = "deleted-folder") {
-                    AccountFolderHeader(
-                        name = stringResource(R.string.account_deleted_folder),
-                        expanded = deletedExpanded,
-                        onToggle = { deletedExpanded = !deletedExpanded },
-                    )
-                    if (deletedExpanded && deleted.isEmpty()) {
-                        Text(
-                            stringResource(R.string.account_deleted_empty),
-                            modifier = Modifier.padding(12.dp),
+            } else {
+                items(byFolder[null].orEmpty(), key = { "account:${it.id}" }) { accountRow(it) }
+                folders.forEach { folder ->
+                    val expanded = folder.id in expandedFolders
+                    item(key = "folder:${folder.id}") {
+                        AccountFolderHeader(
+                            name = folder.name,
+                            expanded = expanded,
+                            onToggle = {
+                                expandedFolders =
+                                    if (expanded) expandedFolders - folder.id
+                                    else expandedFolders + folder.id
+                            },
+                            onRename = { onRenameFolder(folder.id) },
+                            onDelete = { onDeleteFolder(folder.id) },
                         )
                     }
+                    if (expanded) {
+                        items(byFolder[folder.id].orEmpty(), key = { "account:${it.id}" }) {
+                            accountRow(it)
+                        }
+                    }
                 }
-                if (deletedExpanded) {
-                    items(deleted, key = { "account:${it.id}" }) { account ->
-                        AccountRow(
-                            account = account,
-                            onRestore =
-                                if (account.deletedByUser) {
-                                    { onRestore(account.id) }
-                                } else null,
+                if (deleted != null) {
+                    item(key = "deleted-folder") {
+                        AccountFolderHeader(
+                            name = stringResource(R.string.account_deleted_folder),
+                            expanded = deletedExpanded,
+                            onToggle = { deletedExpanded = !deletedExpanded },
                         )
+                        if (deletedExpanded && deleted.isEmpty()) {
+                            Text(
+                                stringResource(R.string.account_deleted_empty),
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+                    if (deletedExpanded) {
+                        items(deleted, key = { "account:${it.id}" }) { account ->
+                            AccountRow(
+                                account = account,
+                                onRestore =
+                                    if (account.deletedByUser) {
+                                        { onRestore(account.id) }
+                                    } else null,
+                            )
+                        }
                     }
                 }
             }
@@ -532,14 +546,28 @@ private fun AccountRow(
                 modifier =
                     Modifier.fillMaxWidth()
                         .then(rowAction)
+                        .heightIn(min = 60.dp)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AccountBadge(account.iconKey, Color(account.colorArgb), Modifier.size(36.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(account.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        account.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     if (reorganizing) AccountBalance(account)
+                }
+                if (account.excludeFromTotal) {
+                    Icon(
+                        painterResource(R.drawable.symbol_visibility_off),
+                        contentDescription = stringResource(R.string.balance_excluded),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 if (reorganizing) moveActions() else AccountBalance(account)
                 if (onRestore != null) {

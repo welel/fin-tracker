@@ -46,6 +46,7 @@ import io.github.welel.fintracker.R
 import io.github.welel.fintracker.feature.CurrencyChoices
 import io.github.welel.fintracker.feature.TrackerActionButton
 import io.github.welel.fintracker.feature.moneyInputTransformation
+import io.github.welel.fintracker.feature.trackerTopAppBarColors
 
 private enum class Picker(val title: Int) {
     ICON(R.string.account_more_icons),
@@ -111,6 +112,7 @@ private fun AccountFormScreen(
             modifier = Modifier.imePadding(),
             topBar = {
                 TopAppBar(
+                    colors = trackerTopAppBarColors(),
                     title = { Text(stringResource(R.string.account_currency)) },
                     navigationIcon = { AccountBackButton(close) },
                 )
@@ -148,6 +150,7 @@ private fun AccountFormScreen(
         modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
+                colors = trackerTopAppBarColors(),
                 title = {
                     Text(
                         stringResource(
@@ -198,32 +201,62 @@ private fun AccountFormScreen(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedTextField(
-                value = draft.amount,
-                onValueChange = { amount -> onChange { it.copy(amount = amount) } },
-                visualTransformation = moneyInputTransformation(),
-                label = {
-                    Text(
-                        stringResource(
-                            if (isNew) R.string.balance_label else R.string.current_balance_label
-                        )
-                    )
-                },
-                placeholder = { Text(stringResource(R.string.zero_amount)) },
-                suffix = { Text(draft.currency.name) },
-                isError = state.error == AccountFormError.AMOUNT,
-                supportingText =
-                    if (state.error == AccountFormError.AMOUNT) {
-                        {
-                            Text(
-                                stringResource(R.string.balance_invalid, draft.currency.minorDigits)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedTextField(
+                    value = draft.amount,
+                    onValueChange = { amount -> onChange { it.copy(amount = amount) } },
+                    visualTransformation = moneyInputTransformation(),
+                    label = {
+                        Text(
+                            stringResource(
+                                if (isNew) R.string.balance_label
+                                else R.string.current_balance_label
                             )
+                        )
+                    },
+                    placeholder = { Text(stringResource(R.string.zero_amount)) },
+                    isError = state.error == AccountFormError.AMOUNT,
+                    supportingText =
+                        if (state.error == AccountFormError.AMOUNT) {
+                            {
+                                Text(
+                                    stringResource(
+                                        R.string.balance_invalid,
+                                        draft.currency.minorDigits,
+                                    )
+                                )
+                            }
+                        } else null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    modifier = Modifier.weight(1f).bringIntoViewRequester(amountPosition),
+                )
+                Column(
+                    Modifier.bringIntoViewRequester(currencyPosition)
+                        .clickable(
+                            enabled = canChangeCurrency && !state.saving,
+                            role = Role.Button,
+                        ) {
+                            keyboard?.hide()
+                            focus.clearFocus()
+                            currencyPickerOpen = true
                         }
-                    } else null,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                modifier = Modifier.fillMaxWidth().bringIntoViewRequester(amountPosition),
-            )
+                        .padding(vertical = 8.dp)
+                ) {
+                    SectionLabel(R.string.account_currency)
+                    Text(draft.currency.name, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            if (!canChangeCurrency || state.error == AccountFormError.CURRENCY) {
+                Text(
+                    stringResource(R.string.account_currency_locked),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             OutlinedTextField(
                 value = draft.name,
                 onValueChange = { name -> onChange { it.copy(name = name) } },
@@ -257,25 +290,6 @@ private fun AccountFormScreen(
                 )
                 if (state.error == AccountFormError.COLOR)
                     ErrorText(stringResource(R.string.account_color_required))
-            }
-            Column(
-                Modifier.fillMaxWidth()
-                    .bringIntoViewRequester(currencyPosition)
-                    .clickable(enabled = canChangeCurrency && !state.saving, role = Role.Button) {
-                        keyboard?.hide()
-                        focus.clearFocus()
-                        currencyPickerOpen = true
-                    }
-                    .padding(vertical = 8.dp)
-            ) {
-                SectionLabel(R.string.account_currency)
-                Text(draft.currency.name, color = MaterialTheme.colorScheme.primary)
-                if (!canChangeCurrency || state.error == AccountFormError.CURRENCY) {
-                    Text(
-                        stringResource(R.string.account_currency_locked),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
             }
             Row(
                 modifier =

@@ -77,7 +77,7 @@ import io.github.welel.fintracker.feature.AmountField
 import io.github.welel.fintracker.feature.EntryHeader
 import io.github.welel.fintracker.feature.ScreenGutter
 import io.github.welel.fintracker.feature.TrackerIconButton
-import io.github.welel.fintracker.feature.accounts.AccountMenuItems
+import io.github.welel.fintracker.feature.accounts.AccountSelectionDialog
 import io.github.welel.fintracker.feature.categories.CategoryItem
 import io.github.welel.fintracker.feature.trackerActionButtonColors
 import java.time.Instant
@@ -481,18 +481,17 @@ private fun TransactionAccount(
                 )
                 DropdownChevron()
             }
-            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.transaction_account_unselected)) },
-                    onClick = {
-                        onAccount(null)
+            if (expanded) {
+                AccountSelectionDialog(
+                    accounts = accounts,
+                    folders = folders,
+                    selectedId = state.accountId,
+                    onDismiss = { expanded = false },
+                    onSelect = {
+                        onAccount(it)
                         expanded = false
                     },
                 )
-                AccountMenuItems(accounts, folders) { id ->
-                    onAccount(id)
-                    expanded = false
-                }
             }
         }
         if (state.error == TransactionError.SELECT_ACCOUNT) {

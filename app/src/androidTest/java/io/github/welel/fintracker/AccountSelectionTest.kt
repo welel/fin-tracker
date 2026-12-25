@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isHeading
@@ -263,7 +264,7 @@ class AccountSelectionTest {
 
     private fun selectMenuItem(label: String) {
         compose
-            .onNode(hasText(label) and hasClickAction() and hasAnyAncestor(isPopup()))
+            .onNode(hasText(label) and hasClickAction() and hasAnyAncestor(isPopup() or isDialog()))
             .performClick()
     }
 

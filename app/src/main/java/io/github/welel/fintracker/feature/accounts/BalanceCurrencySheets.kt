@@ -150,48 +150,76 @@ internal fun BalanceDetailsSheet(
             )
             Text(
                 moneyLabel(
-                    accounts.totalBalanceMinor(base, rates = rates, roundToWhole = roundToWhole),
+                    accounts.totalBalanceMinor(base, includeExcluded = true, rates = rates),
                     base,
+                    exact = true,
                 ),
                 style = MaterialTheme.typography.titleLarge,
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    stringResource(R.string.balance_amount),
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.labelLarge,
+            Text(
+                stringResource(R.string.balance_included),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(moneyLabel(accounts.totalBalanceMinor(base, rates = rates), base, exact = true))
+            Text(
+                stringResource(R.string.balance_excluded),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                moneyLabel(
+                    accounts
+                        .filter { it.excludeFromTotal }
+                        .totalBalanceMinor(base, includeExcluded = true, rates = rates),
+                    base,
+                    exact = true,
                 )
-                Text(
-                    stringResource(R.string.balance_rate),
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-            additionalCurrencies.forEach { currency ->
-                HorizontalDivider()
-                val amount =
-                    accounts.totalBalanceMinor(currency, rates = rates, roundToWhole = roundToWhole)
-                val rate = rates?.unitRate(currency, base)
+            )
+            if (additionalCurrencies.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        if (amount == null)
-                            stringResource(R.string.balance_amount_unavailable, currency.name)
-                        else moneyLabel(amount, currency),
-                        modifier = Modifier.weight(1f),
+                        stringResource(R.string.balance_amount),
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.labelLarge,
                     )
                     Text(
-                        if (rate == null) stringResource(R.string.balance_rate_unavailable)
-                        else
-                            stringResource(
-                                R.string.money_with_currency,
-                                rate
-                                    .stripTrailingZeros()
-                                    .toPlainString()
-                                    .replace('.', moneyDecimalSymbol()),
-                                base.name,
-                            ),
-                        modifier = Modifier.weight(1f),
+                        stringResource(R.string.balance_rate),
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.labelLarge,
                     )
+                }
+                additionalCurrencies.forEach { currency ->
+                    HorizontalDivider()
+                    val amount =
+                        accounts.totalBalanceMinor(
+                            currency,
+                            rates = rates,
+                            roundToWhole = roundToWhole,
+                        )
+                    val rate = rates?.unitRate(currency, base)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            if (amount == null)
+                                stringResource(R.string.balance_amount_unavailable, currency.name)
+                            else moneyLabel(amount, currency),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            if (rate == null) stringResource(R.string.balance_rate_unavailable)
+                            else
+                                stringResource(
+                                    R.string.money_with_currency,
+                                    rate
+                                        .stripTrailingZeros()
+                                        .toPlainString()
+                                        .replace('.', moneyDecimalSymbol()),
+                                    base.name,
+                                ),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
             Text(

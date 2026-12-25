@@ -231,6 +231,7 @@ internal fun TransferFormScreen(
         TransferAccountDialog(
             side = side,
             choices = if (side == TransferSide.SOURCE) sourceChoices else recipients,
+            selectedId = if (side == TransferSide.SOURCE) source?.id else recipient?.id,
             folders = folders,
             onCancel = { choosingSide = null },
             onSelect = { account ->
@@ -325,32 +326,19 @@ private fun TransferAccountField(
 private fun TransferAccountDialog(
     side: TransferSide,
     choices: List<AccountEntity>,
+    selectedId: String?,
     folders: List<AccountFolderEntity>,
     onCancel: () -> Unit,
     onSelect: (AccountEntity) -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(stringResource(side.label)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                AccountMenuItems(
-                    choices,
-                    folders,
-                    accountLabel = { account ->
-                        Column {
-                            Text(account.name)
-                            Text(
-                                account.transferBalanceText(),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    },
-                    onSelect = { id -> onSelect(choices.first { it.id == id }) },
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+    AccountSelectionDialog(
+        accounts = choices,
+        folders = folders,
+        selectedId = selectedId,
+        title = side.label,
+        allowClear = false,
+        onDismiss = onCancel,
+        onSelect = { id -> choices.firstOrNull { it.id == id }?.let(onSelect) },
     )
 }
 

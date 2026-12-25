@@ -252,7 +252,9 @@ class AccountFoldersTest {
         compose.onNode(hasClickAction() and hasText(name) and hasText(balance))
 
     private fun menuItem(label: String) =
-        compose.onNode(hasClickAction() and hasText(label) and hasAnyAncestor(isPopup()))
+        compose.onNode(
+            hasClickAction() and hasText(label) and hasAnyAncestor(isPopup() or isDialog())
+        )
 
     private fun text(label: String) = compose.onNodeWithText(label)
 

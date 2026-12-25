@@ -57,6 +57,10 @@ class BalanceValuationsTest {
                 waitFor(hasText("Hidden savings") and hasText("10 EUR"))
                 waitFor(hasText("Empty dollar account") and hasText("0 USD"))
 
+                button("Balance details").performClick()
+                waitFor(hasText("Included in total balance"))
+                waitFor(hasText("Excluded from total balance"))
+                pressBack()
                 button("Balance currencies").performClick()
                 text("Currency selection").assertExists()
                 text("Russian Rouble").assertDoesNotExist()
