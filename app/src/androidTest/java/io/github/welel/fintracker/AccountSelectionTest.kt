@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isHeading
@@ -149,11 +150,11 @@ class AccountSelectionTest {
 
             description("Back").performClick()
             waitFor(accountSelection("Total"))
-            waitFor(text("11,200 RUB"))
+            waitFor(compose.onNode(hasText("Total") and hasText("300 RUB")))
             assertExpense("B", "300 RUB")
 
             selectAccount("A")
-            waitFor(text("11,000 RUB"))
+            waitFor(accountSelection("A"))
             waitFor(text("There were no transactions in the selected period"))
             compose.onAllNodes(hasClickAction() and hasText("Health")).assertCountEquals(0)
             text("Income").performClick()
@@ -161,7 +162,7 @@ class AccountSelectionTest {
             text("Expenses").performClick()
 
             selectAccount("B")
-            waitFor(text("200 RUB"))
+            waitFor(accountSelection("B"))
             assertExpense("B", "300 RUB")
             selectAccount("Total")
             assertExpense("B", "300 RUB")
@@ -263,7 +264,7 @@ class AccountSelectionTest {
 
     private fun selectMenuItem(label: String) {
         compose
-            .onNode(hasText(label) and hasClickAction() and hasAnyAncestor(isPopup()))
+            .onNode(hasText(label) and hasClickAction() and hasAnyAncestor(isPopup() or isDialog()))
             .performClick()
     }
 

@@ -1,0 +1,10 @@
+<resources>
+    <string name="account_note_hint">Enter a note</string>
+    <string name="account_color_coral">Coral</string>
+    <string name="account_color_grey">Grey</string>
+    <string name="account_color_yellow">Yellow</string>
+    <string name="account_color_lavender">Lavender</string>
+    <string name="account_color_lime">Lime</string>
+    <string name="account_color_lilac">Lilac</string>
+    <string name="account_color_dark_blue">Dark blue</string>
+</resources>

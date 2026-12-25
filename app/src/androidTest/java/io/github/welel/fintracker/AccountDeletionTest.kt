@@ -49,11 +49,11 @@ class AccountDeletionTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             openAccounts()
             waitFor(accountRow("Main", "-30 RUB")).performClick()
-            waitFor(text("Edit account"))
-            waitFor(action("Delete")).performClick()
+            waitFor(text("Account name"))
+            action("Delete").performScrollTo().performClick()
             waitFor(dialogText("Delete account Main?"))
             dialogAction("Cancel").performClick()
-            waitFor(text("Edit account"))
+            waitFor(action("Delete"))
             description("Back").performClick()
 
             openDeletion()
@@ -79,7 +79,7 @@ class AccountDeletionTest {
             text("Deleted").assertDoesNotExist()
             openDeletion()
             dialogAction("Delete").performClick()
-            waitFor(text("Total"))
+            waitFor(text("Total:"))
             text("Main").assertDoesNotExist()
             text("Deleted").assertDoesNotExist()
 
@@ -90,7 +90,7 @@ class AccountDeletionTest {
             InstrumentationRegistry.getInstrumentation()
                 .sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             waitFor(accountRow("B", "40 RUB")).performClick()
-            waitFor(text("Edit account"))
+            waitFor(text("Account name"))
             text("Delete").assertDoesNotExist()
             description("Back").performClick()
 

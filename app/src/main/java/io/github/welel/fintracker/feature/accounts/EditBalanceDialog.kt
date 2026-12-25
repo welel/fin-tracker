@@ -2,14 +2,22 @@ package io.github.welel.fintracker.feature.accounts
 
 import android.database.sqlite.SQLiteException
 import android.os.Bundle
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.os.bundleOf
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -107,10 +115,26 @@ internal fun EditBalanceDialog(model: EditBalanceViewModel) {
     val draft by model.draft.collectAsStateWithLifecycle()
     val current = draft ?: return
     AlertDialog(
+        shape = RoundedCornerShape(6.dp),
+        containerColor =
+            if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color(0xFFFAF9F4)
+            else MaterialTheme.colorScheme.surfaceContainerHigh,
         onDismissRequest = model::cancel,
-        title = { Text(stringResource(R.string.edit_balance_title)) },
+        title = {
+            Text(
+                stringResource(R.string.edit_balance_title),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        },
         text = {
-            OutlinedTextField(
+            TextField(
+                colors =
+                    TextFieldDefaults.colors(
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                    ),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp),
                 value = current.amount,
                 onValueChange = model::changeAmount,
                 visualTransformation = moneyInputTransformation(),

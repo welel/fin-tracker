@@ -1,5 +1,6 @@
 package io.github.welel.fintracker.feature.accounts
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,7 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -27,6 +30,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,22 +55,54 @@ internal fun AccountFolderHeader(
     name: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    balance: String? = null,
+    allBalance: String? = null,
     onRename: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val description = folderStateDescription(expanded)
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val shape = RoundedCornerShape(8.dp)
+    val color =
+        if (MaterialTheme.colorScheme.surface.luminance() > .5f) Color.White
+        else MaterialTheme.colorScheme.surfaceContainerLow
+    Row(
+        modifier =
+            Modifier.fillMaxWidth().shadow(3.dp, shape).background(color).heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Row(
             modifier =
                 Modifier.weight(1f)
                     .semantics { stateDescription = description }
                     .clickable(role = Role.Button, onClick = onToggle)
-                    .padding(12.dp),
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Icon(
+                painterResource(R.drawable.symbol_archive),
+                null,
+                Modifier.size(32.dp),
+                tint = MaterialTheme.colorScheme.outline,
+            )
+            Text(
+                name,
+                Modifier.weight(1f).padding(horizontal = 10.dp),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Column(Modifier.padding(end = 8.dp), horizontalAlignment = Alignment.End) {
+                if (balance != null) Text(balance)
+                if (allBalance != null)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        BalanceCoins()
+                        Text(allBalance, style = MaterialTheme.typography.bodyMedium)
+                    }
+            }
             FolderArrow(expanded)
         }
         if (onRename != null && onDelete != null) {

@@ -59,10 +59,10 @@ class AccountFoldersTest {
 
             openFromMenu("Accounts")
             waitFor(accountRow("C", "780 RUB")).performClick()
-            waitFor(text("Edit account"))
+            waitFor(text("Account name"))
             text(EXCLUDE_ACCOUNT).performScrollTo().assertIsOff().performClick()
-            text("Save").performClick()
-            waitFor(text("Including excluded accounts"))
+            text("Save").performScrollTo().performClick()
+            waitFor(compose.onNode(hasContentDescription("Including excluded accounts")))
             waitFor(text("880 RUB"))
             compose.onAllNodes(hasText("100 RUB")).assertCountEquals(2)
             openFromMenu("Home")
@@ -95,9 +95,9 @@ class AccountFoldersTest {
 
             openFromMenu("Accounts")
             waitFor(accountRow("C", "780 RUB")).performClick()
-            waitFor(text("Edit account"))
+            waitFor(text("Account name"))
             text(EXCLUDE_ACCOUNT).performScrollTo().assertIsOn().performClick()
-            text("Save").performClick()
+            text("Save").performScrollTo().performClick()
             waitFor(text("880 RUB"))
             createFolder("Archive")
             createFolder("Travel")
@@ -147,10 +147,10 @@ class AccountFoldersTest {
             waitFor(dialogAction("Delete")).performClick()
             waitFor(accountRow("C", "773 RUB"))
             accountRow("C", "773 RUB").performClick()
-            waitFor(text("Edit account"))
+            waitFor(text("Account name"))
             text(EXCLUDE_ACCOUNT).performScrollTo().assertIsOff().performClick()
-            text("Save").performClick()
-            waitFor(text("Including excluded accounts"))
+            text("Save").performScrollTo().performClick()
+            waitFor(compose.onNode(hasContentDescription("Including excluded accounts")))
             openFromMenu("Home")
             assertHomeBalance("100 RUB")
             openAdd("C")
@@ -164,7 +164,7 @@ class AccountFoldersTest {
             waitFor(text("There were no expenses in this week"))
             openFromMenu("Accounts")
             waitFor(accountRow("C", "773 RUB")).performClick()
-            waitFor(text("Edit account"))
+            waitFor(text("Account name"))
             text(EXCLUDE_ACCOUNT).performScrollTo().assertIsOn()
         }
 
@@ -183,7 +183,7 @@ class AccountFoldersTest {
     }
 
     private fun createFolder(name: String) {
-        waitFor(text("New folder")).performClick()
+        waitFor(compose.onNode(hasContentDescription("New folder"))).performClick()
         waitFor(compose.onNode(hasSetTextAction() and hasText("Folder name")))
             .performTextReplacement(name)
         waitFor(dialogAction("Save")).performClick()
@@ -252,7 +252,9 @@ class AccountFoldersTest {
         compose.onNode(hasClickAction() and hasText(name) and hasText(balance))
 
     private fun menuItem(label: String) =
-        compose.onNode(hasClickAction() and hasText(label) and hasAnyAncestor(isPopup()))
+        compose.onNode(
+            hasClickAction() and hasText(label) and hasAnyAncestor(isPopup() or isDialog())
+        )
 
     private fun text(label: String) = compose.onNodeWithText(label)
 

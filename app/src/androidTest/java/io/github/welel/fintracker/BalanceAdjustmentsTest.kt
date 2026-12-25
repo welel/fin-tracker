@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -160,10 +161,10 @@ class BalanceAdjustmentsTest {
 
     private fun editMainBalance(rowAmount: String, current: String, input: String, result: String) {
         waitFor(accountRow("Main", rowAmount)).performClick()
-        waitFor(text("Edit account"))
+        waitFor(text("Account name"))
         field("Balance").assertTextContains(current)
         field("Balance").performScrollTo().performTextReplacement(input)
-        text("Save").performClick()
+        text("Save").performScrollTo().performClick()
         waitFor(accountRow("Main", result))
     }
 
@@ -213,7 +214,8 @@ class BalanceAdjustmentsTest {
     private fun accountRow(name: String, amount: String) =
         compose.onNode(hasClickAction() and hasText(name) and hasText(amount))
 
-    private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label))
+    private fun field(label: String) =
+        compose.onNode(hasSetTextAction() and (hasText(label) or hasContentDescription(label)))
 
     private fun text(label: String) = compose.onNodeWithText(label)
 

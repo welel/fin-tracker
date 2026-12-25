@@ -325,9 +325,11 @@
     <string name="money_total_unavailable">Unavailable without exchange rates</string>
     <string name="balance_currencies">Balance currencies</string>
     <string name="currency_selection">Currency selection</string>
-    <string name="balance_currency_selection_description">Choose up to three additional currencies for the total balance.</string>
+    <string name="balance_currency_selection_description">Total amounts will also be displayed in the selected currencies (up to 3) using the saved exchange rates.</string>
     <string name="balance_currency_save_error">Couldn’t save the currency selection. Try again.</string>
     <string name="balance_details">Balance details</string>
+    <string name="balance_included">Included in total balance</string>
+    <string name="balance_excluded">Not included in total balance</string>
     <string name="balance_summary">Summary</string>
     <string name="balance_amount">Amount</string>
     <string name="balance_rate">Rate</string>
