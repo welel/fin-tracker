@@ -54,18 +54,18 @@ class AccountsTest {
                 openAccounts()
                 openAddAccount()
 
-                text("Add").performClick()
+                text("Add").performScrollTo().performClick()
                 text("Enter account name").assertExists()
                 fillField("Account name", "Zero account")
-                text("Add").performClick()
+                text("Add").performScrollTo().performClick()
                 text("Select account icon").assertExists()
                 select("Bills")
-                text("Add").performClick()
+                text("Add").performScrollTo().performClick()
                 text("Select account color").assertExists()
                 select("Blue")
                 select("Select currency")
                 option("RUB").assertIsSelected().performClick()
-                text("Add").performClick()
+                text("Add").performScrollTo().performClick()
 
                 waitForText("Zero account")
                 row("Zero account", "0 RUB").assertIsDisplayed()
@@ -100,13 +100,13 @@ class AccountsTest {
                 field("Search").performTextReplacement("eUr")
                 option("EUR").performClick()
                 fillField("Opening balance", "-4.25")
-                text("Add").performClick()
+                text("Add").performScrollTo().performClick()
                 waitForText("Travel")
                 row("Travel", "-4 EUR").assertIsDisplayed()
                 text("Unavailable without exchange rates").assertIsDisplayed()
 
                 row("Travel", "-4 EUR").performClick()
-                waitForText("Edit account")
+                waitForText("Account name")
                 text(
                         "Currency can only be changed for a zero-balance account with no posted movements."
                     )
@@ -122,10 +122,10 @@ class AccountsTest {
                 field("Search").performTextReplacement("usdt")
                 option("USDT").performClick()
                 fillField("Opening balance", "0.000000001")
-                text("Add").performClick()
+                text("Add").performScrollTo().performClick()
                 waitForText("Enter a valid amount with up to 8 decimal places.")
                 fillField("Opening balance", "0.00000001")
-                text("Add").performClick()
+                text("Add").performScrollTo().performClick()
                 waitForText("Tether savings")
                 row("Tether savings", "0 USDT").assertIsDisplayed()
             }
@@ -173,26 +173,36 @@ class AccountsTest {
             recordTransactionsOnB()
 
             row("B", "500 RUB").performClick()
-            waitForText("Edit account")
+            waitForText("Account name")
             fillField("Account name", "Savings")
             select("More icons")
-            option("Cafe").performClick()
+            option("Cafe").performScrollTo().performClick()
             compose.waitUntil(10_000L) { !compose.onNode(isDialog()).isDisplayed() }
             option("Cafe").assertIsSelected()
             field("Account name").assertTextContains("Savings")
             select("More colors")
-            compose.waitUntil(10_000L) { option("Purple").isDisplayed() }
-            option("Purple").performClick()
+            val purple =
+                compose.onNode(hasContentDescription("Purple") and hasAnyAncestor(isDialog()))
+            purple.performScrollTo().performClick()
+            compose.waitUntil(10_000L) { !compose.onNode(isDialog()).isDisplayed() }
             option("Purple").assertIsSelected()
             fillField("Note", ACCOUNT_NOTE)
             text("Do not include in total balance").performScrollTo().performClick()
-            text("Save").performClick()
+            text("Save").performScrollTo().performClick()
             assertRows("Savings", excluded = true)
 
             row("Savings", "500 RUB").performTouchInput { longClick() }
             text("Reorganize").performClick()
-            description("Move Savings up").performClick()
-            text("Save").performClick()
+            waitForText("Reorganize")
+            text("Savings").performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(700)
+            text("Savings").performTouchInput {
+                repeat(10) { step ->
+                    moveTo(center.copy(y = center.y - height * (step + 1) / 10f), delayMillis = 24)
+                }
+                up()
+            }
+            description("Save").performClick()
             assertRows("Savings", excluded = true)
             assertOrder()
         }
@@ -206,7 +216,7 @@ class AccountsTest {
             assertOrder()
 
             row("Savings", "500 RUB").performClick()
-            waitForText("Edit account")
+            waitForText("Account name")
             field("Balance").performScrollTo().assertTextContains("500")
             field("Account name").performScrollTo().assertTextContains("Savings")
             text("Do not include in total balance").performScrollTo().assertIsOn()
@@ -247,11 +257,11 @@ class AccountsTest {
     private fun assertRows(secondAccount: String, excluded: Boolean = false) {
         waitForText("10,500 RUB")
         if (excluded) {
-            waitForText("Including excluded accounts")
+            description("Including excluded accounts").assertIsDisplayed()
             compose.onAllNodesWithText("10,000 RUB").assertCountEquals(2)
         }
         waitForText(secondAccount)
-        text("Total").assertIsDisplayed()
+        text("Total:").assertIsDisplayed()
         row("Main", "0 RUB").assertIsDisplayed()
         row("A", "10,000 RUB").assertIsDisplayed()
         row(secondAccount, "500 RUB").assertIsDisplayed()
@@ -275,7 +285,7 @@ class AccountsTest {
         fillField("Account name", name)
         select("Gift")
         select("Blue")
-        text("Add").performClick()
+        text("Add").performScrollTo().performClick()
         waitForText(name)
     }
 
@@ -316,7 +326,8 @@ class AccountsTest {
     private fun option(label: String) =
         compose.onNode(hasClickAction() and (hasContentDescription(label) or hasText(label)))
 
-    private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label))
+    private fun field(label: String) =
+        compose.onNode(hasSetTextAction() and (hasText(label) or hasContentDescription(label)))
 
     private fun select(label: String) = option(label).performScrollTo().performClick()
 

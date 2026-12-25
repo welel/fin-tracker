@@ -2,6 +2,7 @@ package io.github.welel.fintracker
 
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -59,18 +60,23 @@ class BalanceValuationsTest {
 
                 button("Balance details").performClick()
                 waitFor(hasText("Included in total balance"))
-                waitFor(hasText("Excluded from total balance"))
+                waitFor(hasText("Not included in total balance"))
                 pressBack()
                 button("Balance currencies").performClick()
                 text("Currency selection").assertExists()
                 text("Russian Rouble").assertDoesNotExist()
                 text("Euro").performClick()
-                text("Cancel").performClick()
+                text("CANCEL").performClick()
                 button("Balance currencies").performClick()
                 text("Currency selection").assertExists()
 
+                text("Tether").performClick()
+                button("Cancel").performClick()
+                button("Balance currencies").performClick()
+                text("Tether").assertIsOff()
+                text("Euro").assertIsOff()
                 selectThreeCurrencies()
-                text("Save").performClick()
+                text("SAVE").performClick()
                 compose.waitUntil(10_000L) { !text("Currency selection").isDisplayed() }
                 button("Balance currencies").performClick()
                 waitFor(hasText("Balance details"))
@@ -95,7 +101,7 @@ class BalanceValuationsTest {
                 waitFor(hasText("90 RUB"))
                 button("Currency selection").performClick()
                 text("United States Dollar").performClick()
-                text("Cancel").performClick()
+                text("CANCEL").performClick()
                 waitFor(hasText("Balance details"))
                 button("Currency selection").performClick()
                 listOf("Euro", "United States Dollar", "Tether").forEach { text(it).assertIsOn() }
