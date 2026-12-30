@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -135,9 +136,11 @@ import io.github.welel.fintracker.feature.transactions.transactionDetailsRoute
 import io.github.welel.fintracker.feature.transactions.transactionsDestination
 import io.github.welel.fintracker.feature.transactions.transactionsRoute
 import io.github.welel.fintracker.feature.update.UpdateViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val PERSONALIZATION = "personalization"
 private const val APPEARANCE = "appearance"
@@ -232,6 +235,7 @@ internal fun LedgerNavigation(
     LaunchedEffect(widgetExpenseRequested, entry) {
         val currentEntry = entry ?: return@LaunchedEffect
         if (widgetExpenseRequested) {
+            currentEntry.lifecycle.currentStateFlow.first { it == Lifecycle.State.RESUMED }
             if (drawer.isOpen || drawer.targetValue == DrawerValue.Open) drawer.close()
             if (currentEntry.arguments?.getBoolean(WIDGET_EXPENSE) != true) {
                 val preferences = repository.getSetup() ?: setup
@@ -243,9 +247,13 @@ internal fun LedgerNavigation(
                     )
                 val route = transactionFormRoute(TransactionFormMode.ADD, EXPENSE, account?.id)
                 val separator = if (account == null) "?" else "&"
-                navController.navigate("$route$separator$WIDGET_EXPENSE=true")
+                withContext(Dispatchers.Main.immediate) {
+                    navController.navigate("$route$separator$WIDGET_EXPENSE=true")
+                    onWidgetExpenseHandled()
+                }
+            } else {
+                onWidgetExpenseHandled()
             }
-            onWidgetExpenseHandled()
         }
     }
 

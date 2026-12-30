@@ -44,7 +44,7 @@ class WidgetExpenseNavigationTest {
             ActivityScenario.launch<MainActivity>(expenseIntent()).use {
                 assertExpenseForm()
                 dismissHint()
-                compose.onNodeWithText("Main").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Main").assertIsDisplayed()
                 amount().performScrollTo().performTextReplacement("2")
                 pressWidget()
                 assertExpenseForm()
@@ -59,7 +59,7 @@ class WidgetExpenseNavigationTest {
                 compose.onNodeWithText("Got it").assertDoesNotExist()
                 pressWidget()
                 assertExpenseForm()
-                compose.onNodeWithText("Main").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Main").assertIsDisplayed()
                 amount().performScrollTo().performTextReplacement("3")
                 compose.onNodeWithText("Health").performScrollTo().performClick()
                 compose.onNodeWithText("Add").performClick()
@@ -116,11 +116,14 @@ class WidgetExpenseNavigationTest {
 
     private fun assertExpenseForm() {
         waitForText("Add Transactions")
+        waitForText("Main")
+        compose.waitForIdle()
         compose.onNodeWithText("Expenses", ignoreCase = true).assertIsSelected()
     }
 
     private fun dismissHint() {
-        compose.onNodeWithText("Got it").performScrollTo().performClick()
+        waitForText("Got it")
+        compose.onNodeWithText("Got it").performClick()
     }
 
     private fun amount() = compose.onNode(hasSetTextAction() and hasText("Amount"))
