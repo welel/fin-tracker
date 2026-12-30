@@ -59,6 +59,7 @@ internal fun AccountFolderHeader(
     allBalance: String? = null,
     onRename: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    onReorganize: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val description = folderStateDescription(expanded)
@@ -114,6 +115,15 @@ internal fun AccountFolderHeader(
                     )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (onReorganize != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.account_reorganize)) },
+                            onClick = {
+                                menuOpen = false
+                                onReorganize()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.account_folder_rename)) },
                         onClick = {

@@ -34,7 +34,10 @@ internal fun readLedgerJson(input: Reader, checkpoint: () -> Unit = {}): LedgerS
             value.textAt(path).also { if (!HASH.matches(it)) invalid(path) }
         }
     if (legacy.size != legacy.toSet().size) invalid("legacy")
-    val folders = root.records("accountFolders") { AccountFolderEntity(id(), text("name")) }
+    val folders =
+        root.records("accountFolders") { position ->
+            AccountFolderEntity(id(), text("name"), position)
+        }
     val folderIds = folders.index("accountFolders") { it.id }
     val accounts =
         root.records("accounts") { position ->

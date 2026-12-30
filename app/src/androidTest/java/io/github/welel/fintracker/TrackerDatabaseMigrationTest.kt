@@ -24,7 +24,7 @@ class TrackerDatabaseMigrationTest {
 
     @Test
     fun upgradesDatabasesFromPreviousReleases() = runBlocking {
-        for (version in listOf(9, 15, 17, 19, 20, 22)) {
+        for (version in listOf(9, 15, 17, 19, 20, 22, 23)) {
             val name = "migration-from-$version.db"
             context.deleteDatabase(name)
             try {
@@ -85,7 +85,7 @@ class TrackerDatabaseMigrationTest {
 
                 SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READONLY).use { db
                     ->
-                    assertEquals(23, db.version)
+                    assertEquals(24, db.version)
                     db.rawQuery("PRAGMA foreign_key_check", null).use {
                         assertFalse(it.moveToFirst())
                     }
@@ -96,7 +96,52 @@ class TrackerDatabaseMigrationTest {
         }
     }
 
-    private fun createOldLedger(db: SQLiteDatabase, version: Int) {
+    @Test
+    fun folderOrderStartsAlphabeticallyAndSurvivesRenamingAndReopening() = runBlocking {
+        val name = "folder-order-migration.db"
+        context.deleteDatabase(name)
+        try {
+            val path = context.getDatabasePath(name)
+            path.parentFile?.mkdirs()
+            SQLiteDatabase.openOrCreateDatabase(path, null).use { db ->
+                createSchema(db, 22)
+                db.execSQL(
+                    "INSERT INTO account_folders VALUES ('z', 'Travel'), ('b', 'archive'), ('a', 'Archive')"
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO accounts (id, name, currencyCode, openingBalanceMinor, balanceMinor, folderId, position)
+                    VALUES ('first', 'First', 'RUB', 100, 100, 'a', 0),
+                           ('second', 'Second', 'RUB', 200, 200, 'a', 1)
+                    """
+                        .trimIndent()
+                )
+            }
+            TrackerDatabase.open(context, name).useDatabase { db ->
+                val repository = TrackerRepository(db)
+                assertEquals(listOf("a", "b", "z"), repository.accountFolders.first().map { it.id })
+                repository.reorderAccounts(listOf("first", "second"), listOf("z", "a", "b"))
+                repository.renameAccountFolder("z", "Zoo")
+                repository.createAccountFolder("Abacus")
+            }
+            TrackerDatabase.open(context, name).useDatabase { db ->
+                val repository = TrackerRepository(db)
+                assertEquals(
+                    listOf("Zoo", "Archive", "archive", "Abacus"),
+                    repository.accountFolders.first().map { it.name },
+                )
+                val accounts = repository.accounts.first()
+                assertEquals(listOf("first", "second"), accounts.map { it.id })
+                assertEquals(listOf("a", "a"), accounts.map { it.folderId })
+                assertEquals(listOf(100L, 200L), accounts.map { it.balanceMinor })
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+        Unit
+    }
+
+    private fun createSchema(db: SQLiteDatabase, version: Int) {
         val schema =
             instrumentation.context.assets
                 .open("io.github.welel.fintracker.data.TrackerDatabase/$version.json")
@@ -119,6 +164,10 @@ class TrackerDatabaseMigrationTest {
             db.execSQL(queries.getString(index))
         }
         db.version = version
+    }
+
+    private fun createOldLedger(db: SQLiteDatabase, version: Int) {
+        createSchema(db, version)
 
         db.execSQL(
             """

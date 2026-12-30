@@ -128,6 +128,7 @@ internal fun AccountsRoute(
     var savingCurrencies by remember { mutableStateOf(false) }
     var currencySaveError by remember { mutableStateOf(false) }
     var draftOrder by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    var draftFolderOrder by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
     var folderError by remember { mutableStateOf(false) }
@@ -162,6 +163,7 @@ internal fun AccountsRoute(
     val currentFolders = folders
     val cancelReorder = {
         draftOrder = null
+        draftFolderOrder = null
         saveError = false
     }
 
@@ -250,8 +252,9 @@ internal fun AccountsRoute(
                                 saveError = false
                                 scope.launch {
                                     try {
-                                        repository.reorderAccounts(order)
+                                        repository.reorderAccounts(order, draftFolderOrder)
                                         draftOrder = null
+                                        draftFolderOrder = null
                                     } catch (_: SQLiteException) {
                                         saveError = true
                                     } catch (_: IllegalStateException) {
@@ -277,10 +280,12 @@ internal fun AccountsRoute(
         } else {
             val byId = current.associateBy { it.id }
             val ordered = order?.mapNotNull(byId::get) ?: current
+            val foldersById = currentFolders.associateBy { it.id }
+            val orderedFolders = draftFolderOrder?.mapNotNull(foldersById::get) ?: currentFolders
             AccountsScreen(
                 accounts = current,
                 orderedAccounts = ordered,
-                folders = currentFolders,
+                folders = orderedFolders,
                 deleted = deleted.takeIf { showDeleted },
                 currency = currency,
                 rates = rateState.snapshot?.rates,
@@ -302,13 +307,24 @@ internal fun AccountsRoute(
                 onMerge = { mergeSourceId = it },
                 onTransferHistory = onTransferHistory,
                 onNewTransfer = onNewTransfer,
-                onReorganize = { draftOrder = ArrayList(current.map { it.id }) },
+                onReorganize = {
+                    draftOrder = ArrayList(current.map { it.id })
+                    draftFolderOrder = ArrayList(currentFolders.map { it.id })
+                },
                 onMoveToFolder = { openFolderAction(FolderAction.MOVE, it) },
                 onRenameFolder = { openFolderAction(FolderAction.RENAME, it) },
                 onDeleteFolder = { openFolderAction(FolderAction.DELETE, it) },
                 onRestore = { id -> changeFolder { check(repository.restoreAccount(id)) } },
                 onMove = { from, to ->
-                    draftOrder = ArrayList(ordered.map { it.id }).apply { add(to, removeAt(from)) }
+                    if (from in ordered.indices && to in ordered.indices) {
+                        draftOrder =
+                            ArrayList(ordered.map { it.id }).apply { add(to, removeAt(from)) }
+                    } else if (from >= ordered.size && to >= ordered.size) {
+                        draftFolderOrder =
+                            ArrayList(orderedFolders.map { it.id }).apply {
+                                add(to - ordered.size, removeAt(from - ordered.size))
+                            }
+                    }
                 },
             )
         }
@@ -556,7 +572,8 @@ private fun AccountsScreen(
                     index,
                     account ->
                     ReorderableAccount(
-                        account,
+                        "account:${account.id}",
+                        account.name,
                         index,
                         orderedAccounts.lastIndex,
                         saving,
@@ -565,6 +582,34 @@ private fun AccountsScreen(
                         onMove,
                     ) {
                         AccountRow(account)
+                    }
+                }
+                itemsIndexed(folders, key = { _, folder -> "folder:${folder.id}" }) { index, folder
+                    ->
+                    ReorderableAccount(
+                        "folder:${folder.id}",
+                        folder.name,
+                        index,
+                        folders.lastIndex,
+                        saving,
+                        listState,
+                        reorder,
+                        { from, to ->
+                            onMove(from + orderedAccounts.size, to + orderedAccounts.size)
+                        },
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .background(
+                                    MaterialTheme.colorScheme.surface,
+                                    RoundedCornerShape(8.dp),
+                                )
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(painterResource(R.drawable.symbol_archive), null)
+                            Text(folder.name, Modifier.padding(start = 12.dp))
+                        }
                     }
                 }
             } else {
@@ -603,6 +648,7 @@ private fun AccountsScreen(
                                     else expandedFolders + folder.id
                             },
                             onRename = { onRenameFolder(folder.id) },
+                            onReorganize = onReorganize,
                             onDelete = { onDeleteFolder(folder.id) },
                         )
                     }
@@ -840,7 +886,12 @@ private fun rememberAccountReorder(
                         info.visibleItemsInfo.firstOrNull {
                             center >= it.offset && center < it.offset + it.size
                         }
-                    if (target != null && target.index != item.index) {
+                    if (
+                        target != null &&
+                            target.index != item.index &&
+                            (target.key as String).substringBefore(':') ==
+                                (item.key as String).substringBefore(':')
+                    ) {
                         listState.requestScrollToItem(
                             listState.firstVisibleItemIndex,
                             listState.firstVisibleItemScrollOffset,
@@ -855,7 +906,8 @@ private fun rememberAccountReorder(
 
 @Composable
 private fun ReorderableAccount(
-    account: AccountEntity,
+    key: String,
+    name: String,
     index: Int,
     lastIndex: Int,
     saving: Boolean,
@@ -864,9 +916,9 @@ private fun ReorderableAccount(
     onMove: (Int, Int) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val dragging = reorder.key == "account:${account.id}"
-    val up = stringResource(R.string.account_move_up, account.name)
-    val down = stringResource(R.string.account_move_down, account.name)
+    val dragging = reorder.key == key
+    val up = stringResource(R.string.account_move_up, name)
+    val down = stringResource(R.string.account_move_down, name)
 
     val border = MaterialTheme.colorScheme.outlineVariant
     Box(
