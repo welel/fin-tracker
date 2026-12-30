@@ -143,7 +143,9 @@
         "fromAmount": { "$ref": "#/$defs/decimal", "description": "Amount in source account currency." },
         "toAmount": { "$ref": "#/$defs/decimal", "description": "Amount in destination account currency." },
         "date": { "$ref": "#/$defs/date" },
-        "comment": { "type": "string" }
+        "comment": { "type": "string" },
+        "originalFromAccountName": { "type": "string", "description": "Original source name of a historical internal transfer; both original names are required when the account IDs are equal." },
+        "originalToAccountName": { "type": "string", "description": "Original destination name of a historical internal transfer." }
       }
     },
     "balanceAdjustment": {
@@ -159,8 +161,11 @@
         },
         "accountId": { "$ref": "#/$defs/id" },
         "amount": { "$ref": "#/$defs/decimal", "description": "Signed amount in account currency." },
-        "date": { "$ref": "#/$defs/date" }
-      }
+        "date": { "anyOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }], "description": "Null only for a merged opening balance whose date was unknown." },
+        "isInitial": { "type": "boolean", "default": false, "description": "True for the opening balance of a merged account." }
+      },
+      "if": { "properties": { "isInitial": { "const": true } }, "required": ["isInitial"] },
+      "else": { "properties": { "date": { "$ref": "#/$defs/date" } } }
     }
   }
 }

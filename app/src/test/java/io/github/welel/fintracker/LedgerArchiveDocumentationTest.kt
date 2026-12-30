@@ -154,7 +154,7 @@ class LedgerArchiveDocumentationTest {
                             name = "Wallet",
                             currencyCode = "RUB",
                             openingBalanceMinor = 2000,
-                            balanceMinor = 1000,
+                            balanceMinor = 1075,
                             openingEpochDay = day,
                             hasPostedMovements = true,
                             folderId = "cash",
@@ -199,9 +199,31 @@ class LedgerArchiveDocumentationTest {
                         )
                     ),
                 balanceAdjustments =
-                    listOf(BalanceAdjustmentEntity("rub", -50, day, id = 9007199254740993L)),
+                    listOf(
+                        BalanceAdjustmentEntity("rub", -50, day, id = 9007199254740993L),
+                        BalanceAdjustmentEntity(
+                            "rub",
+                            75,
+                            null,
+                            id = 9007199254740994L,
+                            isInitial = true,
+                        ),
+                    ),
                 transfers =
-                    listOf(TransferEntity("transfer", "rub", "usd-token", 200, 123456789, day, "")),
+                    listOf(
+                        TransferEntity("transfer", "rub", "usd-token", 200, 123456789, day, ""),
+                        TransferEntity(
+                            "internal",
+                            "rub",
+                            "rub",
+                            75,
+                            75,
+                            day,
+                            "",
+                            originalFromAccountName = "Old cash",
+                            originalToAccountName = "Wallet",
+                        ),
+                    ),
                 tags = emptyList(),
                 transactionTags = emptyList(),
                 accountFolders = listOf(AccountFolderEntity("cash", "Cash accounts")),

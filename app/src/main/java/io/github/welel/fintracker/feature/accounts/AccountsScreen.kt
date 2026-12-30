@@ -122,6 +122,7 @@ internal fun AccountsRoute(
     val additionalCurrencies by
         repository.additionalBalanceCurrencies.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
+    var mergeSourceId by rememberSaveable { mutableStateOf<String?>(null) }
     var showBalanceDetails by rememberSaveable { mutableStateOf(false) }
     var currencyDraft by rememberSaveable { mutableStateOf<ArrayList<Currency>?>(null) }
     var savingCurrencies by remember { mutableStateOf(false) }
@@ -298,6 +299,7 @@ internal fun AccountsRoute(
                 folderError = folderError,
                 onEdit = onEdit,
                 onDelete = onDelete,
+                onMerge = { mergeSourceId = it },
                 onTransferHistory = onTransferHistory,
                 onNewTransfer = onNewTransfer,
                 onReorganize = { draftOrder = ArrayList(current.map { it.id }) },
@@ -310,6 +312,15 @@ internal fun AccountsRoute(
                 },
             )
         }
+    }
+    val mergeSource = mergeSourceId
+    if (mergeSource != null && current != null) {
+        AccountMergeDialog(
+            repository = repository,
+            sourceId = mergeSource,
+            accounts = current,
+            onDismiss = { mergeSourceId = null },
+        )
     }
     val action = folderAction
     if (action != null && currentFolders != null && current != null) {
@@ -403,6 +414,7 @@ private fun AccountsScreen(
     folderError: Boolean,
     onEdit: (String) -> Unit,
     onDelete: (String) -> Unit,
+    onMerge: (String) -> Unit,
     onTransferHistory: () -> Unit,
     onNewTransfer: () -> Unit,
     onReorganize: () -> Unit,
@@ -422,6 +434,7 @@ private fun AccountsScreen(
             onEdit = { onEdit(account.id) },
             onReorganize = onReorganize,
             onMoveToFolder = if (folders.isNotEmpty()) ({ onMoveToFolder(account.id) }) else null,
+            onMerge = { onMerge(account.id) },
             onDelete = if (accounts.size > 1) ({ onDelete(account.id) }) else null,
         )
     }
@@ -637,6 +650,7 @@ private fun AccountRow(
     onReorganize: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    onMerge: (() -> Unit)? = null,
     onRestore: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -714,6 +728,15 @@ private fun AccountRow(
                         onClick = {
                             menuOpen = false
                             onMoveToFolder()
+                        },
+                    )
+                }
+                if (onMerge != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.account_merge)) },
+                        onClick = {
+                            menuOpen = false
+                            onMerge()
                         },
                     )
                 }

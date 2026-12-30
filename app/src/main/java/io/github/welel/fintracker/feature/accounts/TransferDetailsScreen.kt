@@ -44,7 +44,7 @@ internal fun TransferDetailsScreen(
     TransferScaffold(
         topBar = {
             TransferBar(R.string.transfer_details_title, onBack, active) {
-                if (entry?.hasDeletedAccount == false) {
+                if (entry?.let { !it.hasDeletedAccount && !it.transfer.isInternal } == true) {
                     IconButton(onClick = onEdit, enabled = active) {
                         Icon(
                             painterResource(R.drawable.symbol_edit),
@@ -59,6 +59,8 @@ internal fun TransferDetailsScreen(
             loading()
         } else {
             val transfer = entry.transfer
+            val showBothAmounts =
+                entry.isCrossCurrency || transfer.fromAmountMinor != transfer.toAmountMinor
             TransferCard(Modifier.padding(padding)) {
                 Column(
                     modifier =
@@ -66,15 +68,18 @@ internal fun TransferDetailsScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     HistoryDetail(
-                        if (entry.isCrossCurrency) R.string.transfer_debit_amount
+                        if (showBothAmounts) R.string.transfer_debit_amount
                         else R.string.transfer_amount,
                         transferMoney(transfer.fromAmountMinor, entry.fromCurrencyCode),
                     )
-                    if (entry.isCrossCurrency) {
+                    if (showBothAmounts) {
                         HistoryDetail(
                             R.string.transfer_credit_amount,
                             transferMoney(transfer.toAmountMinor, entry.toCurrencyCode),
                         )
+                    }
+                    if (transfer.isInternal) {
+                        Text(stringResource(R.string.account_merge_internal_transfer))
                     }
                     HistoryDetail(R.string.transfer_from_account, entry.fromAccountName)
                     HistoryDetail(R.string.transfer_to_account, entry.toAccountName)
@@ -86,12 +91,12 @@ internal fun TransferDetailsScreen(
                         HistoryDetail(R.string.transaction_comment, transfer.comment)
                     }
                     FlowRow {
-                        if (transfer.fromAmountMinor > 0) {
+                        if (transfer.fromAmountMinor > 0 && !transfer.isInternal) {
                             TextButton(onClick = onCopy, enabled = active) {
                                 Text(stringResource(R.string.transaction_copy))
                             }
                         }
-                        if (!entry.hasDeletedAccount) {
+                        if (!entry.hasDeletedAccount && !transfer.isInternal) {
                             TextButton(onClick = { confirmDelete = true }, enabled = active) {
                                 Text(
                                     stringResource(R.string.transaction_delete),

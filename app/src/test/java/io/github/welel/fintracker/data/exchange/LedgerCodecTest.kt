@@ -3,6 +3,8 @@ package io.github.welel.fintracker.data.exchange
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.JsonPrimitive
+import io.github.welel.fintracker.data.BalanceAdjustmentEntity
+import io.github.welel.fintracker.data.TransferEntity
 import java.io.ByteArrayOutputStream
 import java.io.StringWriter
 import java.util.concurrent.CancellationException
@@ -35,6 +37,49 @@ class LedgerCodecTest {
         assertTrue(exported.contains("\"operation\":null"))
         assertEquals("other", decoded.ledger.categories.single().iconKey)
         assertEquals(1, decoded.ledger.transactionTags.size)
+    }
+
+    @Test
+    fun roundTripPreservesMergedOpeningAndInternalTransfer() {
+        val snapshot = readLedgerJson(LEDGER.reader())
+        val ledger = snapshot.ledger
+        val target = ledger.accounts.first()
+        val merged =
+            snapshot.copy(
+                ledger =
+                    ledger.copy(
+                        accounts =
+                            listOf(
+                                target.copy(balanceMinor = target.balanceMinor - 2),
+                                ledger.accounts.last(),
+                            ),
+                        balanceAdjustments =
+                            ledger.balanceAdjustments +
+                                BalanceAdjustmentEntity(
+                                    target.id,
+                                    -2,
+                                    null,
+                                    id = 42,
+                                    isInitial = true,
+                                ),
+                        transfers =
+                            ledger.transfers +
+                                TransferEntity(
+                                    "internal",
+                                    target.id,
+                                    target.id,
+                                    12,
+                                    12,
+                                    ledger.transfers.single().bookingEpochDay,
+                                    "Original comment",
+                                    originalFromAccountName = "Old account",
+                                    originalToAccountName = target.name,
+                                ),
+                    )
+            )
+        val json = encode(merged)
+        assertFalse("\"legacy\"" in json)
+        assertEquals(merged, readLedgerJson(json.reader()))
     }
 
     @Test
@@ -73,6 +118,12 @@ class LedgerCodecTest {
         }
         rejects("transfers[0].toAccountId", LedgerFormatProblem.UNKNOWN_ACCOUNT) {
             row("transfers").addProperty("toAccountId", "missing")
+        }
+        rejects("transfers[0].toAccountId", LedgerFormatProblem.INVALID_VALUE) {
+            row("transfers").addProperty("toAccountId", "old:cash")
+        }
+        rejects("transfers[0].originalFromAccountName", LedgerFormatProblem.INVALID_VALUE) {
+            row("transfers").addProperty("originalFromAccountName", "Old account")
         }
         rejects("transactions[0].amount", LedgerFormatProblem.MONEY_PRECISION) {
             row("transactions").addProperty("amount", "0.000000011")
