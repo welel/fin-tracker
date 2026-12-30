@@ -421,4 +421,12 @@
     <string name="additional_fields_save_failed">Could not save additional fields. Try again.</string>
     <string name="transaction_created">Created %1$s at %2$s</string>
     <string name="transaction_total">%1$s:</string>
+    <string name="widget_monthly_expense">Monthly expenses</string>
+    <string name="widget_monthly_expense_description">View this month’s expenses and add a new expense.</string>
+    <string name="widget_this_month">This month</string>
+    <string name="widget_add_expense">Add expense</string>
+    <string name="widget_setup_required">Set up app</string>
+    <string name="widget_rates_unavailable">No rates</string>
+    <string name="widget_unavailable">Unavailable</string>
+    <string name="widget_placeholder">—</string>
 </resources>

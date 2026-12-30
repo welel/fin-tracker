@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -95,6 +96,7 @@ import io.github.welel.fintracker.feature.categories.CategoryPlans
 import io.github.welel.fintracker.feature.charts.ChartCurrencyMenu
 import io.github.welel.fintracker.feature.charts.ChartsRoute
 import io.github.welel.fintracker.feature.home.HomeRoute
+import io.github.welel.fintracker.feature.home.initialTransactionAccount
 import io.github.welel.fintracker.feature.settings.AdditionalFieldsPreference
 import io.github.welel.fintracker.feature.settings.AdditionalFieldsViewModel
 import io.github.welel.fintracker.feature.settings.AdvancedDisplayPreferences
@@ -134,9 +136,11 @@ import io.github.welel.fintracker.feature.transactions.transactionDetailsRoute
 import io.github.welel.fintracker.feature.transactions.transactionsDestination
 import io.github.welel.fintracker.feature.transactions.transactionsRoute
 import io.github.welel.fintracker.feature.update.UpdateViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val PERSONALIZATION = "personalization"
 private const val APPEARANCE = "appearance"
@@ -156,6 +160,7 @@ private const val CATEGORY_TAB = "categoryTab"
 private const val TRANSACTION_FORM = "transaction-form"
 private const val FORM_MODE = "mode"
 private const val FORM_VALUE = "value"
+private const val WIDGET_EXPENSE = "widgetExpense"
 
 private fun transactionFormRoute(
     mode: TransactionFormMode,
@@ -174,6 +179,8 @@ internal fun LedgerNavigation(
     onTransactionHintShown: () -> Unit,
     updates: UpdateViewModel,
     theme: AppTheme,
+    widgetExpenseRequested: Boolean,
+    onWidgetExpenseHandled: () -> Unit,
 ) {
     val currentTheme = rememberUpdatedState(theme)
     val appearanceModel: AppearanceViewModel =
@@ -225,6 +232,30 @@ internal fun LedgerNavigation(
     val entry by navController.currentBackStackEntryAsState()
     val current = entry?.destination?.route ?: LedgerDestination.HOME.name
     val openMenu: () -> Unit = { coroutineScope.launch { drawer.open() } }
+    LaunchedEffect(widgetExpenseRequested, entry) {
+        val currentEntry = entry ?: return@LaunchedEffect
+        if (widgetExpenseRequested) {
+            currentEntry.lifecycle.currentStateFlow.first { it == Lifecycle.State.RESUMED }
+            if (drawer.isOpen || drawer.targetValue == DrawerValue.Open) drawer.close()
+            if (currentEntry.arguments?.getBoolean(WIDGET_EXPENSE) != true) {
+                val preferences = repository.getSetup() ?: setup
+                val account =
+                    initialTransactionAccount(
+                        repository.accounts.first(),
+                        preferences.defaultDisplayAccountId,
+                        preferences.defaultAccountId,
+                    )
+                val route = transactionFormRoute(TransactionFormMode.ADD, EXPENSE, account?.id)
+                val separator = if (account == null) "?" else "&"
+                withContext(Dispatchers.Main.immediate) {
+                    navController.navigate("$route$separator$WIDGET_EXPENSE=true")
+                    onWidgetExpenseHandled()
+                }
+            } else {
+                onWidgetExpenseHandled()
+            }
+        }
+    }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -808,11 +839,17 @@ internal fun LedgerNavigation(
                 }
             }
             composable(
-                route = "$TRANSACTION_FORM/{$FORM_MODE}/{$FORM_VALUE}?$ACCOUNT_ID={$ACCOUNT_ID}",
+                route =
+                    "$TRANSACTION_FORM/{$FORM_MODE}/{$FORM_VALUE}?$ACCOUNT_ID={$ACCOUNT_ID}" +
+                        "&$WIDGET_EXPENSE={$WIDGET_EXPENSE}",
                 arguments =
                     listOf(
                         navArgument(FORM_MODE) { type = NavType.StringType },
                         navArgument(FORM_VALUE) { type = NavType.StringType },
+                        navArgument(WIDGET_EXPENSE) {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        },
                         navArgument(ACCOUNT_ID) {
                             type = NavType.StringType
                             nullable = true

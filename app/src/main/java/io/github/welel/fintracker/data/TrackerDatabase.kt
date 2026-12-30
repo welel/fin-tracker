@@ -272,6 +272,15 @@ internal data class HomeLedger(
     val transactions: List<TaggedTransaction>,
 )
 
+private const val HOME_LEDGER_QUERY =
+    """
+    SELECT accounts.*, setup.hasRecordedTransactions, setup.defaultAccountId,
+        setup.excludeFromAllStatistics
+    FROM accounts CROSS JOIN setup
+    WHERE setup.id = 1
+    ORDER BY accounts.position, accounts.id
+"""
+
 @Dao
 internal interface TrackerDao {
     @Query("SELECT * FROM setup WHERE id = 1") suspend fun getSetup(): SetupEntity?
@@ -630,17 +639,9 @@ internal interface TrackerDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getTransaction(id: String): TransactionEntity?
 
-    @Transaction
-    @Query(
-        """
-        SELECT accounts.*, setup.hasRecordedTransactions, setup.defaultAccountId,
-            setup.excludeFromAllStatistics
-        FROM accounts CROSS JOIN setup
-        WHERE setup.id = 1
-        ORDER BY accounts.position, accounts.id
-    """
-    )
-    fun observeHomeLedger(): Flow<List<HomeLedger>>
+    @Transaction @Query(HOME_LEDGER_QUERY) fun observeHomeLedger(): Flow<List<HomeLedger>>
+
+    @Transaction @Query(HOME_LEDGER_QUERY) suspend fun getHomeLedger(): List<HomeLedger>
 
     @Query(
         "UPDATE setup SET hasRecordedTransactions = 1 WHERE id = 1 AND hasRecordedTransactions = 0"
