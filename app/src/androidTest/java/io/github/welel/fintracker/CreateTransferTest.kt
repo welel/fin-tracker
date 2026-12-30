@@ -243,11 +243,19 @@ class CreateTransferTest {
                 credit.performScrollTo().assertTextContains("9.25")
                 back()
                 waitFor(text("Transfer details"))
+                withRepository {
+                    assertEquals(118_945L, it.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+                    assertEquals(925L, it.getAccount("usd")?.balanceMinor)
+                    assertEquals(1, it.transfers.first().size)
+                }
+                action("Delete").performScrollTo().performClick()
+                waitFor(action("Yes")).performClick()
+                waitFor(text("Transfers"))
             }
             withRepository {
-                assertEquals(118_945L, it.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
-                assertEquals(925L, it.getAccount("usd")?.balanceMinor)
-                assertEquals(1, it.transfers.first().size)
+                assertEquals(200_000L, it.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+                assertEquals(0L, it.getAccount("usd")?.balanceMinor)
+                assertTrue(it.transfers.first().isEmpty())
             }
         }
 

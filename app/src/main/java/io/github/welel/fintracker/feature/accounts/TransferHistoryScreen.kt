@@ -2,26 +2,31 @@ package io.github.welel.fintracker.feature.accounts
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +35,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
@@ -43,6 +47,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.BalanceHistoryEntry
@@ -51,13 +57,16 @@ import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.feature.home.CustomPeriodDialog
-import io.github.welel.fintracker.feature.home.PeriodControls
+import io.github.welel.fintracker.feature.home.HomeTabs
+import io.github.welel.fintracker.feature.home.PeriodNavigation
 import io.github.welel.fintracker.feature.home.displayLabel
+import io.github.welel.fintracker.feature.home.homeMoneyLabel
+import io.github.welel.fintracker.feature.home.label
+import io.github.welel.fintracker.feature.home.moneySemantics
 import io.github.welel.fintracker.feature.moneyLabel
 import io.github.welel.fintracker.feature.settings.PreferenceSaveState
 import java.time.LocalDate
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransferHistoryScreen(
     entries: List<BalanceHistoryEntry>?,
@@ -89,83 +98,81 @@ internal fun TransferHistoryScreen(
         if (kind == PeriodKind.CUSTOM) DateRange(anchor, LocalDate.ofEpochDay(customEndDay))
         else kind.rangeContaining(anchor, locale)
 
-    Scaffold(
+    TransferScaffold(
         topBar = {
-            TopAppBar(
-                expandedHeight = if (searching) 80.dp else 64.dp,
-                title = {
-                    if (searching) {
-                        TransferSearchField(query, onQueryChange = { query = it })
-                    } else {
-                        Text(
-                            stringResource(R.string.transfers_title),
-                            Modifier.semantics { heading() },
+            TransferBar(
+                R.string.transfers_title,
+                if (searching) closeSearch else onBack,
+                centered = true,
+            ) {
+                if (searching) {
+                    IconButton(onClick = closeSearch) {
+                        Icon(
+                            painterResource(R.drawable.symbol_backspace),
+                            stringResource(R.string.transfer_close_search),
                         )
                     }
-                },
-                navigationIcon = { AccountBackButton(if (searching) closeSearch else onBack) },
-                actions = {
-                    if (searching) {
-                        IconButton(onClick = closeSearch) {
-                            Icon(
-                                painterResource(R.drawable.symbol_backspace),
-                                contentDescription = stringResource(R.string.transfer_close_search),
-                            )
-                        }
-                    } else {
-                        IconButton(onClick = { searching = true }) {
-                            Icon(
-                                painterResource(R.drawable.symbol_search),
-                                contentDescription = stringResource(R.string.transfer_search),
-                            )
-                        }
-                        val visible = adjustmentsVisible == true
-                        IconButton(
-                            enabled =
-                                adjustmentsVisible != null &&
-                                    adjustmentSaveState != PreferenceSaveState.SAVING,
-                            onClick = { onToggleAdjustments(!visible) },
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.symbol_adjustment),
-                                contentDescription =
-                                    stringResource(
-                                        if (visible) R.string.hide_balance_adjustments
-                                        else R.string.show_balance_adjustments
-                                    ),
-                                tint =
-                                    if (visible) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                } else {
+                    IconButton(onClick = { searching = true }) {
+                        Icon(
+                            painterResource(R.drawable.symbol_search),
+                            contentDescription = stringResource(R.string.transfer_search),
+                        )
                     }
-                },
-            )
+                    val visible = adjustmentsVisible == true
+                    IconButton(
+                        enabled =
+                            adjustmentsVisible != null &&
+                                adjustmentSaveState != PreferenceSaveState.SAVING,
+                        onClick = { onToggleAdjustments(!visible) },
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.symbol_adjustment),
+                            contentDescription =
+                                stringResource(
+                                    if (visible) R.string.hide_balance_adjustments
+                                    else R.string.show_balance_adjustments
+                                ),
+                            tint =
+                                if (visible) MaterialTheme.colorScheme.tertiaryContainer
+                                else LocalContentColor.current,
+                        )
+                    }
+                }
+            }
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Surface(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Column {
-                    PeriodControls(
-                        kind = kind,
-                        rangeLabel = range.displayLabel(today.year),
-                        onPeriodSelected = { option ->
-                            if (option == PeriodKind.CUSTOM) choosingPeriod = true
-                            else kind = option
-                        },
-                        onShiftPeriod = { direction ->
-                            val adjacent = kind.adjacent(range, direction, locale)
-                            anchorDay = adjacent.start.toEpochDay()
-                            if (kind == PeriodKind.CUSTOM) {
-                                customEndDay = adjacent.endInclusive.toEpochDay()
-                            }
-                        },
-                    )
+        TransferCard(Modifier.padding(padding)) {
+            if (searching)
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    TransferSearchField(query) { query = it }
                 }
+            Box(
+                Modifier.padding(top = 9.dp)
+                    .fillMaxWidth()
+                    .wrapContentWidth()
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                HomeTabs(
+                    PeriodKind.entries.map { stringResource(it.label) },
+                    kind.ordinal,
+                    MaterialTheme.colorScheme.primary,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                    labelStyle = MaterialTheme.typography.bodyLarge,
+                ) { index ->
+                    val option = PeriodKind.entries[index]
+                    if (option == PeriodKind.CUSTOM) choosingPeriod = true else kind = option
+                }
+            }
+            PeriodNavigation(
+                range.displayLabel(today.year),
+                onShiftPeriod = { direction ->
+                    val adjacent = kind.adjacent(range, direction, locale)
+                    anchorDay = adjacent.start.toEpochDay()
+                    if (kind == PeriodKind.CUSTOM) customEndDay = adjacent.endInclusive.toEpochDay()
+                },
+            ) {
+                choosingPeriod = true
             }
             if (adjustmentSaveState == PreferenceSaveState.FAILED) {
                 Text(
@@ -250,11 +257,7 @@ private fun TransferHistoryList(
                 .groupBy { it.transfer.bookingEpochDay }
         }
     val days = (balanceDays.keys + transferDays.keys).sortedWith(nullsLast(reverseOrder()))
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
         if (days.isEmpty()) {
             item {
                 Text(
@@ -272,7 +275,8 @@ private fun TransferHistoryList(
                         Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics {
                             heading()
                         },
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.outline,
                 )
             }
             items(transferDays[day].orEmpty(), key = { "transfer:${it.transfer.id}" }) { entry ->
@@ -287,53 +291,96 @@ private fun TransferHistoryList(
 
 @Composable
 private fun TransferHistoryRow(entry: TransferHistoryEntry, onClick: () -> Unit) {
-    ListItem(
-        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
-        leadingContent = {
-            Icon(
-                painterResource(R.drawable.symbol_forward),
-                contentDescription = null,
-                modifier = Modifier.rotate(90f),
-            )
-        },
-        headlineContent = {
-            Column {
-                Text(entry.fromAccountName)
-                Text(entry.toAccountName)
-            }
-        },
-        supportingContent =
-            if (entry.transfer.comment.isNotBlank()) {
-                { Text(entry.transfer.comment) }
-            } else null,
-        trailingContent = {
-            Column(horizontalAlignment = Alignment.End) {
-                Text(transferMoney(entry.transfer.fromAmountMinor, entry.fromCurrencyCode))
-                if (entry.isCrossCurrency) {
-                    Text(transferMoney(entry.transfer.toAmountMinor, entry.toCurrencyCode))
-                }
-            }
-        },
-    )
+    val transfer = entry.transfer
+    HistoryRow(true, transfer.comment, onClick) {
+        HistoryLine(entry.fromAccountName, transfer.fromAmountMinor, entry.fromCurrencyCode)
+        HistoryLine(
+            entry.toAccountName,
+            transfer.toAmountMinor.takeIf { entry.isCrossCurrency },
+            entry.toCurrencyCode,
+        )
+    }
 }
 
 @Composable
 private fun BalanceHistoryRow(entry: BalanceHistoryEntry, onClick: () -> Unit) {
-    ListItem(
-        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
-        leadingContent = { Icon(painterResource(R.drawable.symbol_adjustment), null) },
-        headlineContent = { Text(entry.accountName) },
-        supportingContent = { Text(stringResource(entry.title)) },
-        trailingContent = {
-            Text(
-                moneyLabel(
-                    entry.amountMinor.toBigInteger(),
-                    Currency.valueOf(entry.currencyCode),
-                    showPositiveSign = true,
+    HistoryRow(false, stringResource(entry.title), onClick) {
+        HistoryLine(entry.accountName, entry.amountMinor, entry.currencyCode, adjustment = true)
+    }
+}
+
+@Composable
+private fun HistoryRow(
+    transfer: Boolean,
+    note: String,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(start = 10.dp, end = 16.dp, top = 6.dp, bottom = 19.dp)
+    ) {
+        Icon(
+            painterResource(
+                if (transfer) R.drawable.symbol_forward else R.drawable.symbol_adjustment
+            ),
+            null,
+            Modifier.padding(top = if (transfer) 16.dp else 12.dp)
+                .size(18.dp)
+                .rotate(if (transfer) 90f else 0f),
+        )
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            content()
+            if (note.isNotBlank())
+                Text(
+                    note,
+                    color = MaterialTheme.colorScheme.outline,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
+        }
+    }
+}
+
+@Composable
+private fun HistoryLine(name: String, minor: Long?, code: String, adjustment: Boolean = false) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val limit = maxWidth * 0.68f
+        Row(Modifier.fillMaxWidth().heightIn(min = 28.dp)) {
+            Text(
+                name,
+                Modifier.weight(1f).padding(end = 6.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-        },
-    )
+            if (minor != null) {
+                val amount = minor.toBigInteger()
+                val currency = Currency.valueOf(code)
+                val formatted = homeMoneyLabel(amount, currency, exact = !adjustment)
+                val spoken =
+                    moneyLabel(amount, currency, exact = !adjustment, showPositiveSign = adjustment)
+                Text(
+                    if (adjustment && spoken.startsWith("+"))
+                        stringResource(R.string.transfer_positive, formatted)
+                    else formatted,
+                    Modifier.widthIn(max = limit).moneySemantics(spoken),
+                    textAlign = TextAlign.End,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TransferCard(modifier: Modifier, content: @Composable () -> Unit) {
+    Surface(
+        modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shadowElevation = 8.dp,
+    ) {
+        Column { content() }
+    }
 }
 
 internal val BalanceHistoryEntry.title: Int

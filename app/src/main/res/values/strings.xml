@@ -30,6 +30,8 @@
     <string name="transfer_delete_failed">Couldn’t delete this transfer. Try again.</string>
     <string name="transfer_from_account">Transfer from account</string>
     <string name="transfer_to_account">Transfer to account</string>
+    <string name="transfer_today">Today, %1$s</string>
+    <string name="transfer_positive">+ %1$s</string>
     <string name="transfer_amount">Transfer amount</string>
     <string name="transfer_debit_amount">Debit amount</string>
     <string name="transfer_credit_amount">Credit amount</string>
