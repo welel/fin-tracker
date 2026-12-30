@@ -90,7 +90,7 @@ class GeneralChartsTest {
             assertCard("Income", "0 RUB")
             assertCard("Expenses", "250 RUB")
             assertCard("Profit", "0 RUB")
-            assertCard("Loss", "250 RUB")
+            assertCard("Loss", "-250 RUB")
 
             val empty = DateRange(today.minusDays(2), today.minusDays(2))
             selectColumn(empty)

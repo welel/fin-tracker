@@ -45,6 +45,8 @@ internal fun ChartsRoute(
     periodPreferences: PeriodPreferences,
     exchangeRates: StateFlow<ExchangeRateState>,
     onRefreshExchangeRates: () -> Unit,
+    openMenu: () -> Unit,
+    onCurrencySelected: (Currency) -> Unit,
     modifier: Modifier = Modifier,
     clock: Clock = Clock.systemUTC(),
     zone: ZoneId = ZoneId.systemDefault(),
@@ -156,6 +158,8 @@ internal fun ChartsRoute(
         }
 
     ChartsScreen(
+        openMenu = openMenu,
+        onCurrencySelected = onCurrencySelected,
         tab = tab,
         onTabSelected = { tab = it },
         scale = scale,
