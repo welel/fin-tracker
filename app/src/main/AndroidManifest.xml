@@ -30,7 +30,10 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".WidgetExpenseActivity"
+            android:excludeFromRecents="true"
             android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
         <receiver
             android:name=".feature.widget.MonthlyExpenseWidget"
