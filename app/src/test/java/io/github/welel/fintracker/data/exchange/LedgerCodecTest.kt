@@ -20,6 +20,23 @@ class LedgerCodecTest {
     @get:Rule val temporaryFolder = TemporaryFolder()
 
     @Test
+    fun folderArrayOrderSurvivesRoundTrip() {
+        val source = JsonParser.parseString(LEDGER).asJsonObject
+        source
+            .getAsJsonArray("accountFolders")
+            .add(
+                JsonObject().apply {
+                    addProperty("id", "new")
+                    addProperty("name", "AAA")
+                }
+            )
+        val snapshot = readLedgerJson(source.toString().reader())
+        assertEquals(listOf("archive", "new"), snapshot.ledger.accountFolders.map { it.id })
+        assertEquals(listOf(0, 1), snapshot.ledger.accountFolders.map { it.position })
+        assertEquals(snapshot, readLedgerJson(encode(snapshot).reader()))
+    }
+
+    @Test
     fun roundTripPersistsExactMoneyAndDefaults() {
         val decoded = readLedgerJson(LEDGER.reader())
         val exported = encode(decoded)

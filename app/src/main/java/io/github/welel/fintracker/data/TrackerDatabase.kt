@@ -68,7 +68,11 @@ internal data class DisplayPreferences(
 internal data class AdditionalFields(val showTags: Boolean, val showComment: Boolean)
 
 @Entity(tableName = "account_folders")
-internal data class AccountFolderEntity(@PrimaryKey val id: String, val name: String)
+internal data class AccountFolderEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    @ColumnInfo(defaultValue = "0") val position: Int = 0,
+)
 
 @Entity(
     tableName = "accounts",
@@ -514,13 +518,16 @@ internal interface TrackerDao {
     @Query("SELECT * FROM accounts WHERE deleted = 0 ORDER BY position, id")
     suspend fun getAccountsInOrder(): List<AccountEntity>
 
-    @Query("SELECT * FROM account_folders ORDER BY name COLLATE NOCASE, id")
+    @Query("SELECT * FROM account_folders ORDER BY position, name COLLATE NOCASE, id")
     fun observeAccountFolders(): Flow<List<AccountFolderEntity>>
 
-    @Query("SELECT * FROM account_folders ORDER BY name COLLATE NOCASE, id")
+    @Query("SELECT * FROM account_folders ORDER BY position, name COLLATE NOCASE, id")
     suspend fun getAccountFolders(): List<AccountFolderEntity>
 
     @Insert suspend fun insertAccountFolder(folder: AccountFolderEntity)
+
+    @Query("UPDATE account_folders SET position = :position WHERE id = :id")
+    suspend fun updateFolderPosition(id: String, position: Int)
 
     @Query("UPDATE account_folders SET name = :name WHERE id = :id")
     suspend fun renameAccountFolder(id: String, name: String)
@@ -672,7 +679,7 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 22,
+    version = 23,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -704,8 +711,29 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_19_20,
                     migrateToAccountFolders(context.getString(R.string.archive_folder_name)),
                     MIGRATION_21_22,
+                    MIGRATION_22_23,
                 )
                 .build()
+
+        private val MIGRATION_22_23 =
+            object : Migration(22, 23) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE account_folders ADD COLUMN position INTEGER NOT NULL DEFAULT 0"
+                    )
+                    db.execSQL(
+                        """
+                        UPDATE account_folders SET position = (
+                            SELECT COUNT(*) FROM account_folders AS preceding
+                            WHERE preceding.name COLLATE NOCASE < account_folders.name COLLATE NOCASE
+                               OR (preceding.name COLLATE NOCASE = account_folders.name COLLATE NOCASE
+                                   AND preceding.id < account_folders.id)
+                        )
+                        """
+                            .trimIndent()
+                    )
+                }
+            }
 
         private val MIGRATION_21_22 =
             object : Migration(21, 22) {

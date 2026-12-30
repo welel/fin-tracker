@@ -197,7 +197,7 @@ class AccountDeletionRepositoryTest {
             SQLiteDatabase.openOrCreateDatabase(path, null).use { db ->
                 db.execSQL("CREATE TABLE old_data (id INTEGER PRIMARY KEY)")
                 db.execSQL("INSERT INTO old_data VALUES (42)")
-                db.version = 22
+                db.version = 24
             }
             TrackerDatabase.open(context, name).useDatabase {
                 assertTrue(
@@ -206,7 +206,7 @@ class AccountDeletionRepositoryTest {
                 )
             }
             SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-                assertEquals(22, db.version)
+                assertEquals(24, db.version)
                 db.rawQuery("SELECT id FROM old_data", null).use { rows ->
                     assertTrue(rows.moveToFirst())
                     assertEquals(42, rows.getInt(0))
