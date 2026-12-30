@@ -95,6 +95,18 @@ internal fun List<AccountEntity>.transferSourceAccounts(): List<AccountEntity> {
     return active.takeIf { it.size >= 2 }.orEmpty()
 }
 
+internal data class AccountMergePreview(
+    val source: AccountEntity,
+    val target: AccountEntity,
+    val balanceMinor: Long,
+    val transactionCount: Int,
+    val adjustmentCount: Int,
+    val transferCount: Int,
+    val movesDefaultAccount: Boolean,
+    val movesDefaultDisplayAccount: Boolean,
+    val excludeFromAllStatistics: Boolean,
+)
+
 internal class TrackerRepository(
     private val database: TrackerDatabase,
     private val clock: Clock = Clock.systemUTC(),
@@ -385,6 +397,103 @@ internal class TrackerRepository(
     suspend fun moveAccountToFolder(id: String, folderId: String?) =
         dao.moveAccountToFolder(id, folderId)
 
+    suspend fun previewAccountMerge(sourceId: String, targetId: String): AccountMergePreview? =
+        database.withTransaction { getAccountMergePreview(sourceId, targetId) }
+
+    private suspend fun getAccountMergePreview(
+        sourceId: String,
+        targetId: String,
+    ): AccountMergePreview? {
+        if (sourceId == targetId) return null
+        val source = dao.getAccount(sourceId) ?: return null
+        val target = dao.getAccount(targetId) ?: return null
+        if (source.deleted || target.deleted || source.currencyCode != target.currencyCode)
+            return null
+        val balance =
+            try {
+                Math.addExact(source.balanceMinor, target.balanceMinor)
+            } catch (_: ArithmeticException) {
+                return null
+            }
+        val setup = checkNotNull(dao.getSetup())
+        return AccountMergePreview(
+            source,
+            target,
+            balance,
+            dao.countAccountTransactions(sourceId),
+            Math.addExact(
+                dao.countAccountAdjustments(sourceId),
+                if (source.openingBalanceMinor != 0L) 1 else 0,
+            ),
+            dao.getAccountTransfers(sourceId).size,
+            setup.defaultAccountId == sourceId,
+            setup.defaultDisplayAccountId == sourceId,
+            setup.excludeFromAllStatistics,
+        )
+    }
+
+    suspend fun mergeAccounts(preview: AccountMergePreview): Boolean =
+        database.withTransaction {
+            val source = preview.source
+            val target = preview.target
+            if (getAccountMergePreview(source.id, target.id) != preview)
+                return@withTransaction false
+
+            dao.mergeAccountTransactions(source.id, target.id)
+            dao.mergeAccountAdjustments(source.id, target.id)
+            if (source.openingBalanceMinor != 0L) {
+                dao.insertBalanceAdjustment(
+                    BalanceAdjustmentEntity(
+                        accountId = target.id,
+                        amountMinor = source.openingBalanceMinor,
+                        bookingEpochDay = source.openingEpochDay,
+                        isInitial = true,
+                    )
+                )
+            }
+            for (transfer in dao.getAccountTransfers(source.id)) {
+                val fromId =
+                    if (transfer.fromAccountId == source.id) target.id else transfer.fromAccountId
+                val toId =
+                    if (transfer.toAccountId == source.id) target.id else transfer.toAccountId
+                val isInternal = fromId == toId
+                dao.updateTransfer(
+                    transfer.copy(
+                        fromAccountId = fromId,
+                        toAccountId = toId,
+                        originalFromAccountName =
+                            if (isInternal) {
+                                transfer.originalFromAccountName
+                                    ?: if (transfer.fromAccountId == source.id) source.name
+                                    else target.name
+                            } else null,
+                        originalToAccountName =
+                            if (isInternal) {
+                                transfer.originalToAccountName
+                                    ?: if (transfer.toAccountId == source.id) source.name
+                                    else target.name
+                            } else null,
+                    )
+                )
+            }
+            dao.updateAccount(
+                target.copy(
+                    balanceMinor = preview.balanceMinor,
+                    hasPostedMovements =
+                        target.hasPostedMovements ||
+                            source.hasPostedMovements ||
+                            source.openingBalanceMinor != 0L ||
+                            preview.transactionCount != 0 ||
+                            preview.adjustmentCount != 0 ||
+                            preview.transferCount != 0,
+                )
+            )
+            if (preview.movesDefaultAccount) dao.setDefaultAccount(target.id)
+            if (preview.movesDefaultDisplayAccount) dao.setDefaultDisplayAccount(target.id)
+            check(dao.removeMergedAccount(source.id) == 1)
+            true
+        }
+
     suspend fun deleteAccount(id: String): Boolean =
         database.withTransaction {
             if (dao.moveAccountToDeleted(id) == 0) return@withTransaction false
@@ -516,7 +625,7 @@ internal class TrackerRepository(
         database.withTransaction {
             val original = dao.getTransfer(transfer.id) ?: return@withTransaction false
             if (
-                hasDeletedEndpoint(original) ||
+                isReadOnlyTransfer(original) ||
                     !isValidTransfer(transfer, expectedFromCurrency, expectedToCurrency)
             )
                 return@withTransaction false
@@ -528,14 +637,15 @@ internal class TrackerRepository(
     suspend fun deleteTransfer(id: String): Boolean =
         database.withTransaction {
             val original = dao.getTransfer(id) ?: return@withTransaction true
-            if (hasDeletedEndpoint(original)) return@withTransaction false
+            if (isReadOnlyTransfer(original)) return@withTransaction false
             dao.deleteTransfer(id)
             applyTransferChange(transfer = null, original = original)
             true
         }
 
-    private suspend fun hasDeletedEndpoint(transfer: TransferEntity): Boolean =
-        dao.getAccount(transfer.fromAccountId)?.deleted == true ||
+    private suspend fun isReadOnlyTransfer(transfer: TransferEntity): Boolean =
+        transfer.isInternal ||
+            dao.getAccount(transfer.fromAccountId)?.deleted == true ||
             dao.getAccount(transfer.toAccountId)?.deleted == true
 
     private suspend fun isValidTransfer(
@@ -544,7 +654,9 @@ internal class TrackerRepository(
         expectedToCurrency: Currency?,
     ): Boolean {
         if (
-            transfer.fromAccountId == transfer.toAccountId ||
+            transfer.isInternal ||
+                transfer.originalFromAccountName != null ||
+                transfer.originalToAccountName != null ||
                 transfer.fromAmountMinor <= 0 ||
                 transfer.toAmountMinor <= 0 ||
                 transfer.comment.length > TRANSACTION_COMMENT_LIMIT

@@ -120,8 +120,9 @@ internal data class AccountEntity(
 internal data class BalanceAdjustmentEntity(
     val accountId: String,
     val amountMinor: Long,
-    val bookingEpochDay: Long,
+    val bookingEpochDay: Long?,
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(defaultValue = "0") val isInitial: Boolean = false,
 )
 
 internal data class BalanceHistoryEntry(
@@ -134,7 +135,7 @@ internal data class BalanceHistoryEntry(
     val adjustmentId: Long,
 ) {
     val key: String
-        get() = if (isInitial) "initial:$accountId" else "adjustment:$adjustmentId"
+        get() = if (adjustmentId == 0L) "initial:$accountId" else "adjustment:$adjustmentId"
 }
 
 @Entity(
@@ -162,7 +163,12 @@ internal data class TransferEntity(
     val toAmountMinor: Long,
     val bookingEpochDay: Long,
     val comment: String,
-)
+    val originalFromAccountName: String? = null,
+    val originalToAccountName: String? = null,
+) {
+    val isInternal: Boolean
+        get() = fromAccountId == toAccountId
+}
 
 internal data class TransferHistoryEntry(
     @Embedded val transfer: TransferEntity,
@@ -178,7 +184,8 @@ internal data class TransferHistoryEntry(
 
 private const val TRANSFER_HISTORY_QUERY =
     """
-    SELECT transfers.*, source.name AS fromAccountName, target.name AS toAccountName,
+    SELECT transfers.*, COALESCE(transfers.originalFromAccountName, source.name) AS fromAccountName,
+        COALESCE(transfers.originalToAccountName, target.name) AS toAccountName,
         source.currencyCode AS fromCurrencyCode, target.currencyCode AS toCurrencyCode,
         (source.deleted OR target.deleted) AS hasDeletedAccount
     FROM transfers
@@ -449,6 +456,23 @@ internal interface TrackerDao {
     @Query("UPDATE setup SET showDeletedFolder = :show WHERE id = 1")
     suspend fun setShowDeletedFolder(show: Boolean)
 
+    @Query("SELECT COUNT(*) FROM transactions WHERE accountId = :id")
+    suspend fun countAccountTransactions(id: String): Int
+
+    @Query("SELECT COUNT(*) FROM balance_adjustments WHERE accountId = :id")
+    suspend fun countAccountAdjustments(id: String): Int
+
+    @Query("SELECT * FROM transfers WHERE fromAccountId = :id OR toAccountId = :id")
+    suspend fun getAccountTransfers(id: String): List<TransferEntity>
+
+    @Query("UPDATE transactions SET accountId = :targetId WHERE accountId = :sourceId")
+    suspend fun mergeAccountTransactions(sourceId: String, targetId: String)
+
+    @Query("UPDATE balance_adjustments SET accountId = :targetId WHERE accountId = :sourceId")
+    suspend fun mergeAccountAdjustments(sourceId: String, targetId: String)
+
+    @Query("DELETE FROM accounts WHERE id = :id") suspend fun removeMergedAccount(id: String): Int
+
     @Insert suspend fun insertBalanceAdjustment(adjustment: BalanceAdjustmentEntity)
 
     @Insert suspend fun insertBalanceAdjustments(adjustments: List<BalanceAdjustmentEntity>)
@@ -468,9 +492,10 @@ internal interface TrackerDao {
             UNION ALL
             SELECT accounts.id, accounts.name, accounts.currencyCode,
                 balance_adjustments.amountMinor, balance_adjustments.bookingEpochDay,
-                0, balance_adjustments.id
+                balance_adjustments.isInitial, balance_adjustments.id
             FROM balance_adjustments JOIN accounts ON accounts.id = balance_adjustments.accountId
-            WHERE (SELECT showBalanceAdjustments FROM setup WHERE id = 1) = 1
+            WHERE balance_adjustments.isInitial = 1
+                OR (SELECT showBalanceAdjustments FROM setup WHERE id = 1) = 1
         )
         ORDER BY bookingEpochDay DESC, adjustmentId DESC, accountId
         """
@@ -679,7 +704,7 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 23,
+    version = 24,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
@@ -712,6 +737,7 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     migrateToAccountFolders(context.getString(R.string.archive_folder_name)),
                     MIGRATION_21_22,
                     MIGRATION_22_23,
+                    MIGRATION_23_24,
                 )
                 .build()
 
@@ -731,6 +757,39 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                         )
                         """
                             .trimIndent()
+                    )
+                }
+            }
+
+        private val MIGRATION_23_24 =
+            object : Migration(23, 24) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE transfers ADD COLUMN originalFromAccountName TEXT")
+                    db.execSQL("ALTER TABLE transfers ADD COLUMN originalToAccountName TEXT")
+                    db.execSQL(
+                        """
+                        CREATE TABLE merged_balance_adjustments (
+                            accountId TEXT NOT NULL,
+                            amountMinor INTEGER NOT NULL,
+                            bookingEpochDay INTEGER,
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            isInitial INTEGER NOT NULL DEFAULT 0,
+                            FOREIGN KEY(accountId) REFERENCES accounts(id) ON UPDATE NO ACTION ON DELETE NO ACTION
+                        )
+                        """
+                    )
+                    db.execSQL(
+                        """
+                        INSERT INTO merged_balance_adjustments (accountId, amountMinor, bookingEpochDay, id)
+                        SELECT accountId, amountMinor, bookingEpochDay, id FROM balance_adjustments
+                        """
+                    )
+                    db.execSQL("DROP TABLE balance_adjustments")
+                    db.execSQL(
+                        "ALTER TABLE merged_balance_adjustments RENAME TO balance_adjustments"
+                    )
+                    db.execSQL(
+                        "CREATE INDEX index_balance_adjustments_accountId ON balance_adjustments(accountId)"
                     )
                 }
             }

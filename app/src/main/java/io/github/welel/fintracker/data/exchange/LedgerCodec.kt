@@ -134,7 +134,13 @@ internal fun readLedgerJson(input: Reader, checkpoint: () -> Unit = {}): LedgerS
             val to =
                 accountIds[id("toAccountId")]
                     ?: invalid(path("toAccountId"), LedgerFormatProblem.UNKNOWN_ACCOUNT)
-            if (to.id == from.id) invalid(path("toAccountId"))
+            val originalFromName = optionalText("originalFromAccountName")
+            val originalToName = optionalText("originalToAccountName")
+            if (to.id == from.id) {
+                if (originalFromName == null || originalToName == null) invalid(path("toAccountId"))
+            } else if (originalFromName != null || originalToName != null) {
+                invalid(path("originalFromAccountName"))
+            }
             TransferEntity(
                 id(),
                 from.id,
@@ -143,6 +149,8 @@ internal fun readLedgerJson(input: Reader, checkpoint: () -> Unit = {}): LedgerS
                 amount("toAmount", to.currency),
                 date("date"),
                 text("comment"),
+                originalFromAccountName = originalFromName,
+                originalToAccountName = originalToName,
             )
         }
     transfers.index("transfers") { it.id }
@@ -155,7 +163,15 @@ internal fun readLedgerJson(input: Reader, checkpoint: () -> Unit = {}): LedgerS
                     ?: invalid(path("accountId"), LedgerFormatProblem.UNKNOWN_ACCOUNT)
             val id = number("id")
             if (id == 0L) invalid(path("id"))
-            BalanceAdjustmentEntity(accountId, amount("amount", account.currency), date("date"), id)
+            val isInitial = flag("isInitial", default = false)
+            val bookingDay = if (isInitial) nullableDate("date") else date("date")
+            BalanceAdjustmentEntity(
+                accountId,
+                amount("amount", account.currency),
+                bookingDay,
+                id,
+                isInitial = isInitial,
+            )
         }
     adjustments.index("balanceAdjustments") { it.id }
     root.finish()

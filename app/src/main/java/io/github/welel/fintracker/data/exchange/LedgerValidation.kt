@@ -131,6 +131,8 @@ internal fun validateLedger(
                 transfer.comment,
             )
         }
+        // Historical internal transfers retain both original amounts. Equal amounts cancel;
+        // inherited discrepancies remain subject to the same legacy validation as before merging.
         post(from.id, -transfer.fromAmountMinor.toBigInteger())
         post(to.id, transfer.toAmountMinor.toBigInteger())
     }

@@ -74,13 +74,19 @@ def validate(data):
                 minor(money["amount"], money["currency"])
     for transfer in data["transfers"]:
         source, target = transfer["fromAccountId"], transfer["toAccountId"]
-        require(source != target, "Transfer must use two accounts")
+        original_names = (transfer.get("originalFromAccountName"),
+                          transfer.get("originalToAccountName"))
+        require(all(isinstance(name, str) for name in original_names) if source == target
+                else all(name is None for name in original_names),
+                "Only a historical internal transfer may use the same account")
         balances[source] -= minor(transfer["fromAmount"], accounts[source]["currency"])
         balances[target] += minor(transfer["toAmount"], accounts[target]["currency"])
     for adjustment in data["balanceAdjustments"]:
         id_, account = adjustment["id"], adjustment["accountId"]
         require(type(id_) is int and INT64_MIN <= id_ <= INT64_MAX and id_ != 0,
                 "Invalid balance adjustment ID")
+        require(adjustment.get("date") is not None or adjustment.get("isInitial") is True,
+                "Only a merged opening balance may have an unknown date")
         balances[account] += minor(adjustment["amount"], accounts[account]["currency"])
     mismatches = [id_ for id_, account in accounts.items()
                   if balances[id_] != minor(account["balance"], account["currency"])]

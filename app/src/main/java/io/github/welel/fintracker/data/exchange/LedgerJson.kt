@@ -157,8 +157,9 @@ internal class LedgerRecord(element: JsonElement, private val path: String = "")
             Currency.entries.firstOrNull { it.name == code } ?: invalid(path(key))
         }
 
-    fun flag(key: String): Boolean {
-        val value = field(key, false)
+    fun flag(key: String, default: Boolean? = null): Boolean {
+        val value = field(key, default != null)
+        if (value == null) return checkNotNull(default)
         return (value as? JsonPrimitive)?.takeIf { it.isBoolean }?.asBoolean ?: invalid(path(key))
     }
 
@@ -185,6 +186,11 @@ internal class LedgerRecord(element: JsonElement, private val path: String = "")
         }
 
     fun date(key: String): Long = readDate(text(key), path(key))
+
+    fun nullableDate(key: String): Long? =
+        field(key, false)!!
+            .takeUnless { it.isJsonNull }
+            ?.let { readDate(it.textAt(path(key)), path(key)) }
 
     fun optionalDate(key: String): Long? = optionalText(key)?.let { readDate(it, path(key)) }
 

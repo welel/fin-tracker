@@ -121,6 +121,61 @@ class AccountDeletionTest {
         }
     }
 
+    @Test
+    fun mergeFromTheListRequiresConfirmationAndRemovesTheSource() = withLedger {
+        withRepository { repository ->
+            repository.saveAccount(
+                B_ID,
+                isNew = false,
+                details =
+                    AccountDetails(
+                        "B",
+                        4_000L,
+                        DEFAULT_ACCOUNT_ICON,
+                        DEFAULT_ACCOUNT_COLOR,
+                        "",
+                        true,
+                    ),
+            )
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openAccounts()
+            waitFor(accountRow("Main", "-30 RUB")).performTouchInput { longClick() }
+            waitFor(menuAction("Merge accounts")).performClick()
+            waitFor(dialogAction("B")).performClick()
+            waitFor(dialogText("Combined balance: 10 RUB"))
+            dialogAction("Cancel").performClick()
+            waitFor(accountRow("Main", "-30 RUB"))
+            waitFor(accountRow("B", "40 RUB"))
+            withRepository { repository ->
+                assertEquals(-3_000L, repository.getAccount(MAIN_ACCOUNT_ID)?.balanceMinor)
+                assertEquals(4_000L, repository.getAccount(B_ID)?.balanceMinor)
+                assertEquals(MAIN_ACCOUNT_ID, repository.getSetup()?.defaultAccountId)
+                assertEquals(MAIN_ACCOUNT_ID, repository.transactions.first().single().accountId)
+            }
+
+            waitFor(accountRow("Main", "-30 RUB")).performTouchInput { longClick() }
+            waitFor(menuAction("Merge accounts")).performClick()
+            waitFor(dialogAction("B")).performClick()
+            waitFor(dialogAction("Merge"))
+            dialogText(
+                    "The accounts have different reporting settings. The combined balance will be excluded from Total."
+                )
+                .performScrollTo()
+                .assertExists()
+            dialogAction("Merge").performClick()
+            waitFor(accountRow("B", "10 RUB"))
+            text("Main").assertDoesNotExist()
+        }
+        withRepository { repository ->
+            assertEquals(null, repository.getAccount(MAIN_ACCOUNT_ID))
+            assertEquals(1_000L, repository.getAccount(B_ID)?.balanceMinor)
+            assertEquals(B_ID, repository.getSetup()?.defaultAccountId)
+            assertEquals(B_ID, repository.transactions.first().single().accountId)
+            assertTrue(repository.deletedAccounts.first().isEmpty())
+        }
+    }
+
     private fun openAccounts() {
         waitFor(description("Open menu")).performClick()
         waitFor(action("Accounts")).performClick()

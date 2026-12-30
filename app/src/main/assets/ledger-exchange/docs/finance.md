@@ -36,13 +36,23 @@ an overall total even if several tags match.
 
 ## Transfers, adjustments and balances
 
-A transfer has two different accounts. `fromAmount` and `toAmount` are the
+A regular transfer has two different accounts. `fromAmount` and `toAmount` are the
 positive amounts in the respective account currencies. For a transfer between
 accounts of the same currency, use equal amounts. Preserve both sides of a
 currency exchange. Keep new transaction and transfer comments within 4096 UTF-16
 code units. A balance adjustment has a signed `amount` in its
 account's currency. Transfers, adjustments and opening balances do not count
 as income or expenses.
+
+A historical internal transfer between merged accounts uses the same ID in
+`fromAccountId` and `toAccountId`. Its original account names are preserved in
+`originalFromAccountName` and `originalToAccountName`. Keep both names, amounts,
+date and comment intact. The two sides of an internal transfer normally cancel
+each other when reconciling balances. A merged account's opening balance is
+stored in `balanceAdjustments` with `isInitial: true`, its signed amount and its
+original date, which may be `null` if unknown. Keep this entry as part of the
+opening balance history. For other adjustments, `isInitial` is false or omitted
+and the date is required.
 
 Reconcile each account over the whole ledger in its own currency. Start
 with `openingBalance`, add income and incoming transfers, subtract expenses

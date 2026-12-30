@@ -296,9 +296,18 @@ private fun TransferHistoryRow(entry: TransferHistoryEntry, onClick: () -> Unit)
         HistoryLine(entry.fromAccountName, transfer.fromAmountMinor, entry.fromCurrencyCode)
         HistoryLine(
             entry.toAccountName,
-            transfer.toAmountMinor.takeIf { entry.isCrossCurrency },
+            transfer.toAmountMinor.takeIf {
+                entry.isCrossCurrency || transfer.fromAmountMinor != transfer.toAmountMinor
+            },
             entry.toCurrencyCode,
         )
+        if (transfer.isInternal) {
+            Text(
+                stringResource(R.string.account_merge_internal_transfer),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.outline,
+            )
+        }
     }
 }
 

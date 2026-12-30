@@ -24,7 +24,7 @@ class TrackerDatabaseMigrationTest {
 
     @Test
     fun upgradesDatabasesFromPreviousReleases() = runBlocking {
-        for (version in listOf(9, 15, 17, 19, 20)) {
+        for (version in listOf(9, 15, 17, 19, 20, 22, 23)) {
             val name = "migration-from-$version.db"
             context.deleteDatabase(name)
             try {
@@ -64,7 +64,7 @@ class TrackerDatabaseMigrationTest {
                         val expense = checkNotNull(repository.getTaggedTransaction("expense"))
                         assertEquals(deleted.id, expense.transaction.accountId)
                         assertEquals(1_500L, expense.transaction.amountMinor)
-                        if (version == 20) {
+                        if (version >= 20) {
                             assertEquals(
                                 Money(2_000L, Currency.RUB),
                                 expense.transaction.baseAmount,
@@ -85,7 +85,7 @@ class TrackerDatabaseMigrationTest {
 
                 SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READONLY).use { db
                     ->
-                    assertEquals(23, db.version)
+                    assertEquals(24, db.version)
                     db.rawQuery("PRAGMA foreign_key_check", null).use {
                         assertFalse(it.moveToFirst())
                     }
@@ -175,15 +175,29 @@ class TrackerDatabaseMigrationTest {
             VALUES (1, 'RUB', 'main', 1)
             """
         )
+        if (version < 21) {
+            db.execSQL(
+                """
+                INSERT INTO accounts (id, name, currencyCode, openingBalanceMinor, balanceMinor, archived, deleted)
+                VALUES ('main', 'Main', 'RUB', 123000, 120000, 0, 0),
+                       ('archived', 'Savings', 'RUB', -11300, -9000, 1, 0),
+                       ('deleted', 'Old', 'RUB', 1500, 0, 1, 1)
+                """
+            )
+        } else {
+            db.execSQL("INSERT INTO account_folders (id, name) VALUES ('archive', 'Archive')")
+            db.execSQL(
+                """
+                INSERT INTO accounts (id, name, currencyCode, openingBalanceMinor, balanceMinor, folderId, deleted)
+                VALUES ('main', 'Main', 'RUB', 123000, 120000, NULL, 0),
+                       ('archived', 'Savings', 'RUB', -11300, -9000, 'archive', 0),
+                       ('deleted', 'Old', 'RUB', 1500, 0, NULL, 1)
+                """
+            )
+        }
         db.execSQL(
-            """
-            INSERT INTO accounts (id, name, currencyCode, openingBalanceMinor, balanceMinor, archived, deleted)
-            VALUES ('main', 'Main', 'RUB', 123000, 120000, 0, 0),
-                   ('archived', 'Savings', 'RUB', -11300, -9000, 1, 0),
-                   ('deleted', 'Old', 'RUB', 1500, 0, 1, 1)
-            """
+            "INSERT INTO categories (id, type, position, name, colorArgb, iconKey) VALUES ('category', 'expense', 0, 'Food', 0, 'bills')"
         )
-        db.execSQL("INSERT INTO categories VALUES ('category', 'expense', 0, 'Food', 0, 'bills')")
         db.execSQL(
             """
             INSERT INTO transactions
@@ -199,7 +213,7 @@ class TrackerDatabaseMigrationTest {
             db.execSQL("INSERT INTO tags VALUES ('tag', 'Food')")
             db.execSQL("INSERT INTO transaction_tags VALUES ('expense', 'tag')")
         }
-        if (version == 20) {
+        if (version >= 20) {
             db.execSQL("UPDATE transactions SET base_amountMinor = 2000, base_currency = 'RUB'")
         }
     }

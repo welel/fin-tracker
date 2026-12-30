@@ -32,7 +32,9 @@ internal fun writeLedgerJson(
             3L * ledger.tags.size +
             12L * ledger.transactions.size +
             8L * ledger.transfers.size +
+            2L * ledger.transfers.count { it.originalFromAccountName != null } +
             5L * ledger.balanceAdjustments.size +
+            ledger.balanceAdjustments.count { it.isInitial } +
             ledger.transactionTags.size +
             2L * embeddedMoney +
             (if (legacy.isEmpty()) 0L else 1L + legacy.size)
@@ -131,6 +133,10 @@ internal fun writeLedgerJson(
         amount("toAmount", it.toAmountMinor, accounts.getValue(it.toAccountId).currency)
         date("date", it.bookingEpochDay)
         text("comment", it.comment)
+        if (it.originalFromAccountName != null) {
+            text("originalFromAccountName", it.originalFromAccountName)
+            text("originalToAccountName", it.originalToAccountName)
+        }
         endObject()
     }
     output.write(",")
@@ -140,6 +146,7 @@ internal fun writeLedgerJson(
         text("accountId", it.accountId)
         amount("amount", it.amountMinor, accounts.getValue(it.accountId).currency)
         date("date", it.bookingEpochDay)
+        if (it.isInitial) name("isInitial").value(true)
         endObject()
     }
     if (legacy.isNotEmpty()) {
