@@ -25,20 +25,16 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import io.github.welel.fintracker.R
+import io.github.welel.fintracker.data.ImportedLedger
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.exchange.LedgerExchange
 import io.github.welel.fintracker.data.exchange.LedgerFormatException
 import io.github.welel.fintracker.data.exchange.LedgerFormatProblem
 import io.github.welel.fintracker.data.exchange.LedgerSnapshot
-import io.github.welel.fintracker.data.imports.BackupReadException
-import io.github.welel.fintracker.data.imports.BackupReadFailure
-import io.github.welel.fintracker.data.imports.ImportedLedger
-import io.github.welel.fintracker.data.imports.MoneyManagerBackupReader
 import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -49,8 +45,6 @@ import kotlinx.coroutines.launch
 
 internal sealed interface DataSettingsState {
     data object Idle : DataSettingsState
-
-    data class ConfirmBackup(val uri: Uri) : DataSettingsState
 
     data class ConfirmSnapshot(val snapshot: LedgerSnapshot) : DataSettingsState
 
@@ -64,21 +58,15 @@ internal sealed interface DataSettingsState {
         DataSettingsState
 }
 
-private const val BACKUP_URI = "backupUri"
-
 internal class DataSettingsViewModel(
-    private val savedState: SavedStateHandle,
     private val readSnapshot: suspend (Uri) -> LedgerSnapshot,
     private val exportSnapshot: suspend (Uri) -> Unit,
     private val replaceLedger: suspend (ImportedLedger) -> Unit,
-    private val importBackup: suspend (Uri) -> Unit,
 ) : ViewModel() {
     constructor(
         application: Application,
         repository: TrackerRepository,
-        savedState: SavedStateHandle,
     ) : this(
-        savedState,
         readSnapshot = { uri ->
             LedgerExchange(application).read {
                 application.contentResolver.openInputStream(uri)
@@ -92,33 +80,10 @@ internal class DataSettingsViewModel(
             }
         },
         replaceLedger = repository::replaceLedger,
-        importBackup = { uri ->
-            val ledger =
-                MoneyManagerBackupReader(application)
-                    .read(
-                        open = {
-                            application.contentResolver.openInputStream(uri)
-                                ?: throw IOException("Backup is unavailable")
-                        },
-                        uncategorizedName = application.getString(R.string.import_uncategorized),
-                        archiveName = application.getString(R.string.archive_folder_name),
-                    )
-            repository.replaceLedger(ledger)
-        },
     )
 
-    private val mutableState =
-        MutableStateFlow<DataSettingsState>(
-            savedState.get<Uri>(BACKUP_URI)?.let { DataSettingsState.ConfirmBackup(it) }
-                ?: DataSettingsState.Idle
-        )
+    private val mutableState = MutableStateFlow<DataSettingsState>(DataSettingsState.Idle)
     val state = mutableState.asStateFlow()
-
-    fun selectBackup(uri: Uri?) {
-        if (uri == null || mutableState.value is DataSettingsState.Working) return
-        savedState[BACKUP_URI] = uri
-        mutableState.value = DataSettingsState.ConfirmBackup(uri)
-    }
 
     fun selectSnapshot(uri: Uri?) {
         if (uri == null || mutableState.value is DataSettingsState.Working) return
@@ -141,9 +106,7 @@ internal class DataSettingsViewModel(
 
     fun cancel() {
         when (mutableState.value) {
-            is DataSettingsState.ConfirmBackup,
             is DataSettingsState.ConfirmSnapshot -> {
-                savedState.remove<Uri>(BACKUP_URI)
                 mutableState.value = DataSettingsState.Idle
             }
             else -> Unit
@@ -152,13 +115,6 @@ internal class DataSettingsViewModel(
 
     fun confirm() {
         when (val pending = mutableState.value) {
-            is DataSettingsState.ConfirmBackup -> {
-                savedState.remove<Uri>(BACKUP_URI)
-                perform(R.string.import_in_progress, R.string.import_write_failed) {
-                    importBackup(pending.uri)
-                    DataSettingsState.Complete(R.string.import_complete)
-                }
-            }
             is DataSettingsState.ConfirmSnapshot -> {
                 perform(R.string.exchange_importing, R.string.exchange_write_failed) {
                     replaceLedger(pending.snapshot.ledger)
@@ -181,13 +137,6 @@ internal class DataSettingsViewModel(
                     action()
                 } catch (error: CancellationException) {
                     throw error
-                } catch (error: BackupReadException) {
-                    DataSettingsState.Failed(
-                        when (error.reason) {
-                            BackupReadFailure.INVALID -> R.string.import_backup_invalid
-                            BackupReadFailure.UNSUPPORTED -> R.string.import_backup_unsupported
-                        }
-                    )
                 } catch (error: LedgerFormatException) {
                     DataSettingsState.InvalidSnapshot(error.path, error.reason)
                 } catch (_: Exception) {
@@ -200,7 +149,6 @@ internal class DataSettingsViewModel(
 @Composable
 internal fun DataSettings(model: DataSettingsViewModel, onBack: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
-    val backupPicker = rememberLauncherForActivityResult(OpenDocument(), model::selectBackup)
     val snapshotPicker = rememberLauncherForActivityResult(OpenDocument(), model::selectSnapshot)
     val exportPicker =
         rememberLauncherForActivityResult(
@@ -228,24 +176,11 @@ internal fun DataSettings(model: DataSettingsViewModel, onBack: () -> Unit) {
                 launchPicker(model::pickerUnavailable) { snapshotPicker.launch(arrayOf("*/*")) }
             }
         }
-        SettingsSection {
-            SettingsLink(
-                title = R.string.import_backup,
-                detail = stringResource(R.string.import_backup_description),
-                icon = R.drawable.symbol_receipt,
-                enabled = !working,
-            ) {
-                launchPicker(model::pickerUnavailable) { backupPicker.launch(arrayOf("*/*")) }
-            }
-        }
 
         DataSettingsMessage(state)
     }
 
     when (val current = state) {
-        is DataSettingsState.ConfirmBackup -> {
-            ReplaceLedgerDialog(model) { Text(stringResource(R.string.import_replace_message)) }
-        }
         is DataSettingsState.ConfirmSnapshot -> {
             ReplaceLedgerDialog(model) { ExchangePreview(current.snapshot) }
         }

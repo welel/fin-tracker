@@ -2,7 +2,6 @@ package io.github.welel.fintracker.data
 
 import androidx.room.withTransaction
 import io.github.welel.fintracker.data.exchange.LedgerSnapshot
-import io.github.welel.fintracker.data.imports.ImportedLedger
 import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange

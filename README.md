@@ -4,6 +4,12 @@
 
 Стабильный APK распространяется через [GitHub Releases](https://github.com/welel/fin-tracker/releases/latest). Release-сборка проверяет обновления и предлагает открыть системный установщик. Для подготовки выпуска см. [соглашения разработки](docs/development.md#публикация-android-релиза).
 
+## Резервные копии и перенос данных
+
+В разделе **Settings → Data** можно сохранить учёт в ZIP-архиве с файлом `data.json`, схемой и инструкциями по формату. Для восстановления выберите ZIP или `data.json`. Ранее перенесённые из MoneyManager записи также входят в этот экспорт.
+
+Импорт после подтверждения заменяет текущий учёт целиком. Если в приложении уже есть нужные записи, сначала сохраните экспорт. [Формат архива](app/src/main/assets/ledger-exchange/README.md)
+
 ## Сборка и запуск
 
 Установите JDK 17 и Android SDK Command-line Tools 22.0. Укажите `JAVA_HOME` и `ANDROID_HOME`, добавьте `cmdline-tools/22.0/bin` (или путь установки версии 22.0), `platform-tools` и `emulator` из SDK в `PATH`. Команды ниже рассчитаны на Linux. На Windows используйте `gradlew.bat`.

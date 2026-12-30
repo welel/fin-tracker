@@ -12,12 +12,12 @@ import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.DEFAULT_ACCOUNT_COLOR
 import io.github.welel.fintracker.data.DEFAULT_ACCOUNT_ICON
 import io.github.welel.fintracker.data.EXPENSE
+import io.github.welel.fintracker.data.ImportedLedger
 import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.data.exchange.LedgerSnapshot
 import io.github.welel.fintracker.data.exchange.readLedgerJson
 import io.github.welel.fintracker.data.exchange.writeLedgerJson
-import io.github.welel.fintracker.data.imports.ImportedLedger
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.feature.accounts.accountIconKeys

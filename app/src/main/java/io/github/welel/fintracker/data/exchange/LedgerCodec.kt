@@ -8,12 +8,12 @@ import io.github.welel.fintracker.data.DEFAULT_ACCOUNT_COLOR
 import io.github.welel.fintracker.data.DEFAULT_ACCOUNT_ICON
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
+import io.github.welel.fintracker.data.ImportedLedger
 import io.github.welel.fintracker.data.TagEntity
 import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.data.TransactionTagEntity
 import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.data.currency
-import io.github.welel.fintracker.data.imports.ImportedLedger
 import java.io.Reader
 import java.time.Instant
 
