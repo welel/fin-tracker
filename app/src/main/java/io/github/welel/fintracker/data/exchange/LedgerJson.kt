@@ -51,12 +51,14 @@ internal fun invalid(
 // A byte limit alone still allows millions of tiny JSON nodes before validation.
 internal const val MAX_JSON_VALUES = 1_000_000L
 
-internal fun readJson(reader: Reader): JsonElement {
+internal fun readJson(reader: Reader, checkpoint: () -> Unit): JsonElement {
     val json = JsonReader(reader).apply { strictness = Strictness.STRICT }
     try {
         var values = 0L
+        val strings = JsonStrings()
         val root =
-            json.value(0) {
+            json.value(0, strings) {
+                if (values % 1024 == 0L) checkpoint()
                 if (++values > MAX_JSON_VALUES) invalid("$", LedgerFormatProblem.TOO_LARGE)
             }
         if (json.peek() != JsonToken.END_DOCUMENT) invalid("$", LedgerFormatProblem.INVALID_JSON)
@@ -70,7 +72,22 @@ internal fun readJson(reader: Reader): JsonElement {
     }
 }
 
-private fun JsonReader.value(depth: Int, count: () -> Unit): JsonElement {
+// A ledger repeats field names, currencies, dates and foreign IDs throughout its history.
+// Share immutable primitives within a single parse; bound the cache even on hostile input.
+private class JsonStrings {
+    private val cache = HashMap<String, JsonPrimitive>()
+
+    fun primitive(text: String): JsonPrimitive {
+        cache[text]?.let {
+            return it
+        }
+        val value = JsonPrimitive(text)
+        if (cache.size < 4096 && text.length <= 128) cache[text] = value
+        return value
+    }
+}
+
+private fun JsonReader.value(depth: Int, strings: JsonStrings, count: () -> Unit): JsonElement {
     count()
     if (depth > 16) invalid("$")
     return when (peek()) {
@@ -78,21 +95,21 @@ private fun JsonReader.value(depth: Int, count: () -> Unit): JsonElement {
             JsonObject().apply {
                 beginObject()
                 while (hasNext()) {
-                    val name = nextName()
+                    val name = strings.primitive(nextName()).asString
                     // The input can contain arbitrary keys. Only include known names in
                     // diagnostics.
                     if (has(name)) invalid("$", LedgerFormatProblem.INVALID_JSON)
-                    add(name, value(depth + 1, count))
+                    add(name, value(depth + 1, strings, count))
                 }
                 endObject()
             }
         JsonToken.BEGIN_ARRAY ->
             JsonArray().apply {
                 beginArray()
-                while (hasNext()) add(value(depth + 1, count))
+                while (hasNext()) add(value(depth + 1, strings, count))
                 endArray()
             }
-        JsonToken.STRING -> JsonPrimitive(nextString())
+        JsonToken.STRING -> strings.primitive(nextString())
         JsonToken.NUMBER -> {
             val text = nextString()
             if (text.length > 32) invalid("$")

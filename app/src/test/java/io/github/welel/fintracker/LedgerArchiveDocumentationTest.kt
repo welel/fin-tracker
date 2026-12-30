@@ -17,15 +17,18 @@ import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.data.exchange.LedgerSnapshot
 import io.github.welel.fintracker.data.exchange.readLedgerJson
+import io.github.welel.fintracker.data.exchange.writeLedgerArchive
 import io.github.welel.fintracker.data.exchange.writeLedgerJson
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.Money
 import io.github.welel.fintracker.feature.accounts.accountIconKeys
 import io.github.welel.fintracker.feature.categories.categoryIcons
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.StringWriter
 import java.time.Instant
 import java.time.LocalDate
+import java.util.zip.ZipInputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -90,6 +93,32 @@ class LedgerArchiveDocumentationTest {
         assertEquals(
             snapshot.ledger.transactions.single().copy(categoryId = categoryId),
             styled.transactions.single(),
+        )
+    }
+
+    @Test
+    fun archiveIncludesRunnableRelabelingGuideAndSchema() {
+        val output = ByteArrayOutputStream()
+        writeLedgerArchive(sampleSnapshot(), { output }, { assets.resolve(it).inputStream() })
+        val entries = mutableMapOf<String, ByteArray>()
+        ZipInputStream(output.toByteArray().inputStream()).use { archive ->
+            while (true) {
+                val entry = archive.nextEntry ?: break
+                entries[entry.name] = archive.readBytes()
+            }
+        }
+        val documents = assets.walkTopDown().filter { it.isFile }.toList()
+        assertEquals(
+            documents.map { it.relativeTo(assets).invariantSeparatorsPath }.toSet() + "data.json",
+            entries.keys,
+        )
+        documents.forEach { document ->
+            val path = document.relativeTo(assets).invariantSeparatorsPath
+            assertTrue(path, document.readBytes().contentEquals(entries.getValue(path)))
+        }
+        assertEquals(
+            sampleSnapshot(),
+            readLedgerJson(entries.getValue("data.json").decodeToString().reader()),
         )
     }
 

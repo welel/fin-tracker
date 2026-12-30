@@ -175,6 +175,20 @@ class LedgerCodecTest {
         assertTrue(temporaryFolder.root.list().orEmpty().isEmpty())
     }
 
+    @Test
+    fun enforcesValueLimitAndChecksCancellationDuringParsing() {
+        val json = "[" + "null,".repeat(MAX_JSON_VALUES.toInt() - 1) + "null]"
+        assertEquals(
+            LedgerFormatProblem.TOO_LARGE,
+            assertThrows(LedgerFormatException::class.java) { readJson(json.reader()) {} }.reason,
+        )
+        var checkpoints = 0
+        assertThrows(CancellationException::class.java) {
+            readJson(json.reader()) { if (++checkpoints == 3) throw CancellationException() }
+        }
+        assertEquals(3, checkpoints)
+    }
+
     private fun rejects(path: String, reason: LedgerFormatProblem, change: JsonObject.() -> Unit) {
         val json = JsonParser.parseString(LEDGER).asJsonObject.apply(change)
         val failure =

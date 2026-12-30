@@ -248,6 +248,7 @@ private fun ExchangePreview(snapshot: LedgerSnapshot) {
         Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Text(stringResource(R.string.exchange_preview_validated))
         Text(
             stringResource(
                 R.string.exchange_preview_date,

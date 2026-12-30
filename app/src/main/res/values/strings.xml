@@ -111,7 +111,7 @@
     <string name="exchange_invalid_field">%1$s — %2$s</string>
     <string name="exchange_problem_invalid_json">invalid JSON</string>
     <string name="exchange_problem_invalid_archive">invalid ZIP or missing or duplicate root data.json</string>
-    <string name="exchange_problem_too_large">file exceeds the allowed size</string>
+    <string name="exchange_problem_too_large">file exceeds the allowed size or JSON value limit</string>
     <string name="exchange_problem_unsupported_format">unsupported file format</string>
     <string name="exchange_problem_unsupported_version">unsupported fin-tracker version</string>
     <string name="exchange_problem_missing">required value is missing</string>
@@ -127,6 +127,7 @@
     <string name="exchange_problem_money_precision">amount exceeds the currency precision</string>
     <string name="exchange_problem_money_range">amount exceeds the supported range</string>
     <string name="exchange_problem_balance_mismatch">balance does not match ledger movements</string>
+    <string name="exchange_preview_validated">Validated fin-tracker JSON v1</string>
     <string name="exchange_preview_date">Exported on %1$s (UTC)</string>
     <string name="exchange_preview_counts">Accounts: %1$d · Folders: %2$d\nCategories: %3$d · Tags: %4$d\nTransactions: %5$d · Transfers: %6$d\nBalance adjustments: %7$d</string>
     <string name="exchange_replace_message">This will replace your entire current ledger, including any records added after the export.</string>

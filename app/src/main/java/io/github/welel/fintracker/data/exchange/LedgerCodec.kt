@@ -22,7 +22,7 @@ internal data class LedgerSnapshot(val exportedAt: Instant, val ledger: Imported
 private val HASH = Regex("[0-9a-f]{64}")
 
 internal fun readLedgerJson(input: Reader, checkpoint: () -> Unit = {}): LedgerSnapshot {
-    val root = LedgerRecord(readJson(input))
+    val root = LedgerRecord(readJson(input, checkpoint))
     if (root.text("format") != "fin-tracker")
         invalid("format", LedgerFormatProblem.UNSUPPORTED_FORMAT)
     if (root.number("version") != 1L) invalid("version", LedgerFormatProblem.UNSUPPORTED_VERSION)
