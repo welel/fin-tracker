@@ -1,5 +1,7 @@
 package io.github.welel.fintracker
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -21,7 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -42,13 +46,22 @@ import io.github.welel.fintracker.feature.update.UpdatePrompt
 import io.github.welel.fintracker.feature.update.UpdateViewModel
 import io.github.welel.fintracker.feature.welcome.WelcomeScreen
 
+internal const val ACTION_ADD_WIDGET_EXPENSE =
+    "io.github.welel.fintracker.action.ADD_WIDGET_EXPENSE"
+private const val PENDING_WIDGET_EXPENSE = "pending_widget_expense"
+
 private const val WELCOME_DESTINATION = "welcome"
 private const val CURRENCY_DESTINATION = "currency"
 private const val BALANCE_DESTINATION = "balance"
 
 open class MainActivity : ComponentActivity() {
+    private var widgetExpenseRequested by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        widgetExpenseRequested =
+            savedInstanceState?.getBoolean(PENDING_WIDGET_EXPENSE)
+                ?: (intent.action == ACTION_ADD_WIDGET_EXPENSE)
         setContent {
             val model: TrackerViewModel = viewModel()
             val launchState by model.launchState.collectAsStateWithLifecycle()
@@ -80,11 +93,39 @@ open class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     val updates: UpdateViewModel = viewModel()
-                    TrackerApp(updates, model, launchState, theme)
+                    TrackerApp(updates, model, launchState, theme, widgetExpenseRequested) {
+                        widgetExpenseRequested = false
+                    }
                     if (!BuildConfig.DEBUG) UpdatePrompt(updates)
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == ACTION_ADD_WIDGET_EXPENSE) widgetExpenseRequested = true
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(PENDING_WIDGET_EXPENSE, widgetExpenseRequested)
+        super.onSaveInstanceState(outState)
+    }
+}
+
+// The widget PendingIntent stays valid when the user changes the launcher icon.
+class WidgetExpenseActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
+            launch.action = ACTION_ADD_WIDGET_EXPENSE
+            launch.flags =
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            startActivity(launch)
+        }
+        finish()
     }
 }
 
@@ -97,6 +138,8 @@ private fun TrackerApp(
     model: TrackerViewModel,
     launchState: LaunchState,
     theme: AppTheme,
+    widgetExpenseRequested: Boolean,
+    onWidgetExpenseHandled: () -> Unit,
 ) {
     when (val state = launchState) {
         LaunchState.Loading -> {
@@ -132,6 +175,8 @@ private fun TrackerApp(
                     model::markTransactionHintShown,
                     updates,
                     theme,
+                    widgetExpenseRequested,
+                    onWidgetExpenseHandled,
                 )
             }
         }

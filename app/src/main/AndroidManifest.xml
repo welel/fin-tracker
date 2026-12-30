@@ -28,6 +28,25 @@
             android:name=".AlternateIconActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".WidgetExpenseActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay" />
+        <receiver
+            android:name=".feature.widget.MonthlyExpenseWidget"
+            android:exported="false"
+            android:label="@string/widget_monthly_expense">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_monthly_expense" />
+        </receiver>
         <activity-alias
             android:name=".GrowthLauncher"
             android:enabled="false"

@@ -72,9 +72,7 @@ internal fun HomeRoute(
     LaunchedEffect(accountId, selectedAccount?.id) { if (selectedAccount == null) accountId = null }
     val defaultAccountId = home.firstOrNull()?.defaultAccountId
     val initialFormAccount =
-        selectedAccount
-            ?: accounts.firstOrNull { it.id == defaultAccountId }
-            ?: accounts.singleOrNull()
+        initialTransactionAccount(accounts, selectedAccount?.id, defaultAccountId)
     val displayCurrency = selectedAccount?.currency ?: currency
     val nativeBalance =
         selectedAccount?.balanceMinor?.toBigInteger() ?: accounts.totalBalanceMinor(displayCurrency)
@@ -183,3 +181,12 @@ internal fun HomeRoute(
         )
     }
 }
+
+internal fun initialTransactionAccount(
+    accounts: List<AccountEntity>,
+    selectedAccountId: String?,
+    defaultAccountId: String?,
+): AccountEntity? =
+    accounts.firstOrNull { it.id == selectedAccountId }
+        ?: accounts.firstOrNull { it.id == defaultAccountId }
+        ?: accounts.singleOrNull()

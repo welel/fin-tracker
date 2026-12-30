@@ -13,6 +13,7 @@ import io.github.welel.fintracker.data.rates.ExchangeRateRepository
 import io.github.welel.fintracker.data.rates.appExchangeRateFeed
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.parseOpeningBalance
+import io.github.welel.fintracker.feature.widget.MonthlyExpenseWidget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +70,17 @@ internal class TrackerViewModel(
 
     init {
         loadSetup()
+        viewModelScope.launch {
+            try {
+                database.invalidationTracker
+                    .createFlow("setup", "accounts", "transactions", "exchange_rates")
+                    .collect { MonthlyExpenseWidget.refresh(application, database) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("TrackerViewModel", "Could not observe widget data", error)
+            }
+        }
     }
 
     fun loadSetup() {
