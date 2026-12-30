@@ -27,7 +27,7 @@ internal fun ChartCurrencyMenu(currency: Currency, onSelect: (Currency) -> Unit)
     Box {
         IconButton(onClick = { expanded = true }) {
             Icon(
-                painterResource(R.drawable.symbol_currency_exchange),
+                painterResource(R.drawable.symbol_money_bag),
                 contentDescription = stringResource(R.string.chart_report_currency, currency.name),
             )
         }

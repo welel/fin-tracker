@@ -93,7 +93,6 @@ import io.github.welel.fintracker.feature.categories.CategoryFormRoute
 import io.github.welel.fintracker.feature.categories.CategoryFormViewModel
 import io.github.welel.fintracker.feature.categories.CategoryHeader
 import io.github.welel.fintracker.feature.categories.CategoryPlans
-import io.github.welel.fintracker.feature.charts.ChartCurrencyMenu
 import io.github.welel.fintracker.feature.charts.ChartsRoute
 import io.github.welel.fintracker.feature.home.HomeRoute
 import io.github.welel.fintracker.feature.home.initialTransactionAccount
@@ -644,24 +643,19 @@ internal fun LedgerNavigation(
                 val currency = baseCurrency()
                 var selectedReportCurrency by rememberSaveable { mutableStateOf<Currency?>(null) }
                 val reportCurrency = selectedReportCurrency ?: currency
-                LedgerPage(
-                    LedgerDestination.CHARTS,
-                    openMenu,
-                    actions = { ChartCurrencyMenu(reportCurrency) { selectedReportCurrency = it } },
-                ) { padding ->
-                    val preferences = periodPreferences.value
-                    if (preferences == null) LedgerLoading()
-                    else
-                        ChartsRoute(
-                            repository = repository,
-                            currency = reportCurrency,
-                            baseCurrency = currency,
-                            periodPreferences = preferences,
-                            exchangeRates = exchangeRates,
-                            onRefreshExchangeRates = onRefreshExchangeRates,
-                            modifier = Modifier.padding(padding),
-                        )
-                }
+                val preferences = periodPreferences.value
+                if (preferences == null) LedgerLoading()
+                else
+                    ChartsRoute(
+                        repository = repository,
+                        currency = reportCurrency,
+                        baseCurrency = currency,
+                        periodPreferences = preferences,
+                        exchangeRates = exchangeRates,
+                        onRefreshExchangeRates = onRefreshExchangeRates,
+                        openMenu = openMenu,
+                        onCurrencySelected = { selectedReportCurrency = it },
+                    )
             }
             composable(LedgerDestination.SETTINGS.name) {
                 val updateState by updates.state.collectAsStateWithLifecycle()

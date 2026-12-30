@@ -1,14 +1,20 @@
 package io.github.welel.fintracker.feature.charts
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,19 +24,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.domain.CategorySummary
+import io.github.welel.fintracker.domain.CategoryTotal
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
-import io.github.welel.fintracker.feature.CategorySummaryRow
+import io.github.welel.fintracker.feature.categories.categoryIcon
+import io.github.welel.fintracker.feature.contrastingContentColor
+import io.github.welel.fintracker.feature.home.homeMoneyLabel
+import io.github.welel.fintracker.feature.home.moneySemantics
 import io.github.welel.fintracker.feature.moneyLabel
+import java.math.BigInteger
 
 @Composable
 internal fun ChartCategories(
@@ -46,7 +61,7 @@ internal fun ChartCategories(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(stringResource(R.string.total), style = MaterialTheme.typography.labelLarge)
-        Text(moneyLabel(summary?.totalMinor, currency))
+        ChartAmount(summary?.totalMinor, currency)
     }
     if (summary == null) return
     if (summary.categories.isEmpty()) {
@@ -63,56 +78,114 @@ internal fun ChartCategories(
     }
 
     var expandedIds by rememberSaveable(tab, range) { mutableStateOf(arrayListOf<String>()) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         summary.categories.forEach { part ->
             val expanded = part.categoryId in expandedIds
-            val state =
-                stringResource(
-                    if (expanded) R.string.category_details_expanded
-                    else R.string.category_details_collapsed
+            ChartCategoryCard(categories.getValue(part.categoryId), part, currency, expanded) {
+                expandedIds =
+                    ArrayList(
+                        if (expanded) expandedIds - part.categoryId
+                        else expandedIds + part.categoryId
+                    )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChartCategoryCard(
+    category: CategoryEntity,
+    part: CategoryTotal,
+    currency: Currency,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val state =
+        stringResource(
+            if (expanded) R.string.category_details_expanded
+            else R.string.category_details_collapsed
+        )
+
+    val color = Color(category.colorArgb.toInt())
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxWidth(),
+        color = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(8.dp),
+        shadowElevation = 3.dp,
+    ) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onToggle)
+                    .semantics { stateDescription = state }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    painterResource(categoryIcon(category.iconKey)),
+                    null,
+                    Modifier.size(28.dp).background(color, CircleShape).padding(4.dp),
+                    tint = color.contrastingContentColor(),
                 )
-            Card(Modifier.fillMaxWidth()) {
-                CategorySummaryRow(
-                    categories.getValue(part.categoryId),
-                    part,
-                    currency,
-                    modifier = Modifier.semantics { stateDescription = state },
-                    trailingIcon = {
-                        Icon(
-                            painterResource(R.drawable.symbol_forward),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp).rotate(if (expanded) -90f else 90f),
+                Text(
+                    category.name,
+                    Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    stringResource(R.string.category_share, part.percent),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                ChartAmount(part.amountMinor, currency, Modifier.widthIn(min = 78.dp, max = 116.dp))
+                Icon(
+                    painterResource(R.drawable.symbol_chevron),
+                    null,
+                    Modifier.size(16.dp)
+                        .background(colors.surfaceContainer, CircleShape)
+                        .rotate(if (expanded) -90f else 90f),
+                    tint = colors.primary,
+                )
+            }
+            if (expanded) {
+                part.tags.forEach { tag ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .background(colors.surface)
+                            .semantics(mergeDescendants = true) {}
+                            .heightIn(min = 34.dp)
+                            .padding(start = 20.dp, end = 30.dp, top = 6.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.chart_tag_marker), color = colors.outline)
+                        Text(
+                            tag.name ?: stringResource(R.string.chart_without_tags),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
                         )
-                    },
-                ) {
-                    expandedIds =
-                        ArrayList(
-                            if (expanded) expandedIds - part.categoryId
-                            else expandedIds + part.categoryId
-                        )
-                }
-                if (expanded) {
-                    part.tags.forEach { tag ->
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .semantics(mergeDescendants = true) {}
-                                .padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                tag.name ?: stringResource(R.string.chart_without_tags),
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                moneyLabel(tag.amountMinor, currency),
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
+                        ChartAmount(tag.amountMinor, currency, Modifier.widthIn(max = 116.dp))
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+internal fun ChartAmount(amount: BigInteger?, currency: Currency, modifier: Modifier = Modifier) {
+    Text(
+        homeMoneyLabel(amount, currency),
+        modifier.moneySemantics(moneyLabel(amount, currency)),
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.End,
+    )
 }

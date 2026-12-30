@@ -86,6 +86,7 @@ internal fun EntryHeader(
     @DrawableRes navigationIcon: Int = R.drawable.symbol_back,
     @StringRes navigationLabel: Int = R.string.back,
     actions: @Composable RowScope.() -> Unit = {},
+    shadowElevation: Dp = 6.dp,
     content: @Composable () -> Unit = {},
 ) {
     val palette = MaterialTheme.colorScheme
@@ -100,7 +101,7 @@ internal fun EntryHeader(
             ),
         color = background,
         contentColor = foreground,
-        shadowElevation = 6.dp,
+        shadowElevation = shadowElevation,
     ) {
         Column {
             TopAppBar(

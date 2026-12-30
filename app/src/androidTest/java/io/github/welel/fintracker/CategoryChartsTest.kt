@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.welel.fintracker.data.AccountDetails
@@ -56,6 +57,11 @@ class CategoryChartsTest {
             activity.onActivity {
                 repository = ViewModelProvider(it)[TrackerViewModel::class.java].repository
             }
+            waitFor(hasContentDescription("Previous period")).performClick()
+            waitFor(hasText("900 RUB"))
+            waitFor(hasContentDescription("Transactions")).performClick()
+            assertAmount("Total", "900 RUB")
+            pressBack()
             waitFor(hasContentDescription("Open menu")).performClick()
             click("Charts")
             click("Expenses")
@@ -106,6 +112,10 @@ class CategoryChartsTest {
             category("Paycheck", "100%", "400 RUB").performScrollTo().performClick()
             assertAmount("Without tags", "400 RUB")
             compose.onNodeWithText("Leisure").assertDoesNotExist()
+            click("General")
+            assertAmount("Income", "400 RUB")
+            assertAmount("Expenses", "900 RUB")
+            assertAmount("Loss", "-500 RUB")
 
             click("Expenses")
             click("by week")
@@ -124,6 +134,7 @@ class CategoryChartsTest {
             repository.initialize(Currency.RUB, 250_000)
             repository.markTransactionHintSeen()
             repository.setCustomMonthStartDay(15)
+            repository.setDefaultPeriod(PeriodKind.MONTH)
             repository.saveAccount(
                 "excluded",
                 isNew = true,

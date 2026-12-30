@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,15 +20,13 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -40,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.EXPENSE
@@ -49,9 +52,10 @@ import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.Turnover
+import io.github.welel.fintracker.feature.EntryHeader
+import io.github.welel.fintracker.feature.home.HomeTabs
 import io.github.welel.fintracker.feature.home.PeriodNavigation
 import io.github.welel.fintracker.feature.home.displayLabel
-import io.github.welel.fintracker.feature.moneyLabel
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.MathContext
@@ -80,6 +84,7 @@ internal enum class ChartSeries(
     LOSS(R.string.chart_loss, Turnover::loss),
 }
 
+private val barHeight = 148.dp
 private val scales =
     mapOf(
         PeriodKind.YEAR to R.string.chart_by_year,
@@ -88,10 +93,12 @@ private val scales =
         PeriodKind.DAY to R.string.chart_by_day,
     )
 private val monthFormat = DateTimeFormatter.ofPattern("MMM", Locale.US)
-private val dayFormat = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+private val numericFormat = DateTimeFormatter.ofPattern("dd.MM", Locale.US)
 
 @Composable
 internal fun ChartsScreen(
+    openMenu: () -> Unit,
+    onCurrencySelected: (Currency) -> Unit,
     tab: ChartTab,
     onTabSelected: (ChartTab) -> Unit,
     scale: PeriodKind,
@@ -107,55 +114,98 @@ internal fun ChartsScreen(
     currentYear: Int,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier) {
-        PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-            ChartTab.entries.forEach { option ->
-                Tab(
-                    selected = tab == option,
-                    onClick = { onTabSelected(option) },
-                    text = { Text(stringResource(option.title)) },
-                )
+    val colors = MaterialTheme.colorScheme
+    val light = colors.surface.luminance() > 0.5f
+    val header = if (light) Color(0xFF639E88) else colors.primaryContainer
+    val foreground = if (light) Color.White else colors.onPrimaryContainer
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(if (light) Color(0xFFFAF9F4) else colors.background)
+            .navigationBarsPadding()
+    ) {
+        Box(Modifier.background(header)) {
+            EntryHeader(
+                R.string.charts_title,
+                openMenu,
+                navigationIcon = R.drawable.symbol_menu,
+                navigationLabel = R.string.open_menu,
+                shadowElevation = 0.dp,
+                actions = { ChartCurrencyMenu(currency, onCurrencySelected) },
+            ) {
+                HomeTabs(
+                    ChartTab.entries.map { stringResource(it.title) },
+                    tab.ordinal,
+                    foreground,
+                    foreground.copy(alpha = 0.76f),
+                    uppercase = true,
+                    labelStyle = MaterialTheme.typography.titleMedium,
+                ) {
+                    onTabSelected(ChartTab.entries[it])
+                }
             }
         }
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            ) {
-                scales.forEach { (option, title) ->
-                    FilterChip(
-                        selected = scale == option,
-                        onClick = { onScaleSelected(option) },
-                        label = { Text(stringResource(title)) },
-                    )
-                }
-            }
-            if (scale == PeriodKind.MONTH && tab == ChartTab.GENERAL) {
-                CalendarMonthControl(calendarMonth, onCalendarMonthChanged)
-            }
-            if (periods == null) {
-                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-            } else {
-                ChartPlot(
-                    periods,
-                    selectedRange,
-                    scale,
-                    tab,
-                    categories,
-                    currentYear,
-                    onPeriodSelected,
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Box {
+                Spacer(
+                    Modifier.fillMaxWidth()
+                        .height(38.dp)
+                        .background(
+                            header,
+                            RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
+                        )
                 )
-                if (scale == PeriodKind.MONTH && tab != ChartTab.GENERAL) {
-                    CalendarMonthControl(calendarMonth, onCalendarMonthChanged)
+                Surface(
+                    Modifier.fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 8.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceContainerLow,
+                    shadowElevation = 4.dp,
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        HomeTabs(
+                            scales.values.map { stringResource(it) },
+                            scales.keys.indexOf(scale),
+                            colors.primary,
+                            colors.onSurfaceVariant,
+                        ) {
+                            onScaleSelected(scales.keys.elementAt(it))
+                        }
+                        if (periods == null) CircularProgressIndicator(Modifier.padding(64.dp))
+                        else {
+                            ChartPlot(
+                                periods,
+                                selectedRange,
+                                scale,
+                                tab,
+                                categories,
+                                currentYear,
+                                onPeriodSelected,
+                            )
+                            if (tab == ChartTab.GENERAL) {
+                                if (scale != PeriodKind.YEAR)
+                                    Text(
+                                        selectedRange.start.year.toString(),
+                                        color = colors.outline,
+                                        fontSize = 12.sp,
+                                    )
+                                ChartLegend()
+                            } else Spacer(Modifier.height(30.dp))
+                        }
+                    }
                 }
+            }
+            if (scale == PeriodKind.MONTH)
+                CalendarMonthControl(calendarMonth, onCalendarMonthChanged)
+            if (periods != null) {
                 PeriodNavigation(selectedRange.displayLabel(currentYear), onShiftPeriod)
                 val selected = periods.first { it.range == selectedRange }
-                if (tab == ChartTab.GENERAL) {
+                if (tab == ChartTab.GENERAL)
                     GeneralChartSummary(checkNotNull(selected.turnover), currency)
-                } else {
+                else
                     ChartCategories(
                         tab,
                         scale,
@@ -164,7 +214,6 @@ internal fun ChartsScreen(
                         categories,
                         currency,
                     )
-                }
             }
         }
     }
@@ -183,7 +232,7 @@ private fun CalendarMonthControl(
                     role = Role.Checkbox,
                     onValueChange = onCalendarMonthChanged,
                 )
-                .padding(vertical = 8.dp),
+                .padding(start = 14.dp, top = 6.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -194,26 +243,52 @@ private fun CalendarMonthControl(
 
 @Composable
 private fun GeneralChartSummary(turnover: Turnover, currency: Currency) {
-    ChartSeries.entries.chunked(2).forEach { series ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            series.forEach { item ->
-                Card(Modifier.weight(1f)) {
-                    Column(
-                        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(12.dp)
+    Column(
+        Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ChartSeries.entries.chunked(2).forEach { series ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                series.forEach { item ->
+                    Surface(
+                        Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shadowElevation = 3.dp,
                     ) {
-                        Text(
-                            stringResource(item.label),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                        Text(moneyLabel(item.amount(turnover), currency))
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .semantics(mergeDescendants = true) {}
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Box(Modifier.size(8.dp).background(item.color(), CircleShape))
+                                Text(
+                                    stringResource(item.label),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                            val amount = item.amount(turnover)
+                            ChartAmount(
+                                if (item == ChartSeries.LOSS) amount?.negate() else amount,
+                                currency,
+                            )
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ChartLegend() {
     FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ChartSeries.entries.forEach { item ->
@@ -222,7 +297,11 @@ private fun GeneralChartSummary(turnover: Turnover, currency: Currency) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(8.dp).background(item.color(), CircleShape))
-                Text(stringResource(item.label), style = MaterialTheme.typography.labelMedium)
+                Text(
+                    stringResource(item.label).lowercase(Locale.US),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -268,7 +347,10 @@ private fun ChartPlot(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(144.dp).padding(horizontal = 6.dp),
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .height(barHeight + 16.dp)
+                            .padding(start = 6.dp, end = 6.dp, top = 16.dp),
                     horizontalArrangement =
                         Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.Bottom,
@@ -279,20 +361,13 @@ private fun ChartPlot(
                                 item.amount(checkNotNull(period.turnover)).fractionOf(largest)
                             Box(
                                 Modifier.weight(1f)
-                                    .size(width = 20.dp, height = 144.dp * fraction)
-                                    .background(
-                                        item.color(),
-                                        shape = MaterialTheme.shapes.extraSmall,
-                                    )
+                                    .height(barHeight * fraction)
+                                    .background(item.color())
                             )
                         }
                     } else {
-                        val height = 144.dp * period.categories?.totalMinor.fractionOf(largest)
-                        Column(
-                            Modifier.width(20.dp)
-                                .height(height)
-                                .clip(MaterialTheme.shapes.extraSmall)
-                        ) {
+                        val height = barHeight * period.categories?.totalMinor.fractionOf(largest)
+                        Column(Modifier.width(24.dp).height(height)) {
                             period.categories
                                 ?.categories
                                 .orEmpty()
@@ -315,21 +390,31 @@ private fun ChartPlot(
                         }
                     }
                 }
-                HorizontalDivider()
+                Box(Modifier.fillMaxWidth()) {
+                    HorizontalDivider()
+                    Spacer(
+                        Modifier.align(Alignment.TopEnd)
+                            .size(1.dp, 4.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant)
+                    )
+                }
                 val start = period.range.start
                 val shortLabel =
                     when (scale) {
                         PeriodKind.YEAR -> start.year.toString()
                         PeriodKind.MONTH ->
-                            start.format(if (start.dayOfMonth == 1) monthFormat else dayFormat)
-                        else -> start.format(dayFormat)
+                            start.format(if (start.dayOfMonth == 1) monthFormat else numericFormat)
+                        else -> start.format(numericFormat)
                     }
                 Text(
                     shortLabel,
                     modifier =
-                        Modifier.padding(vertical = 8.dp, horizontal = 2.dp)
+                        Modifier.padding(vertical = 4.dp, horizontal = 2.dp)
                             .clearAndSetSemantics {},
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.bodySmall,
+                    color =
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -343,8 +428,8 @@ private fun BigInteger?.fractionOf(largest: BigDecimal): Float =
 @Composable
 private fun ChartSeries.color(): Color =
     when (this) {
-        ChartSeries.INCOME -> MaterialTheme.colorScheme.primary
-        ChartSeries.EXPENSES -> MaterialTheme.colorScheme.tertiary
-        ChartSeries.PROFIT -> Color(0xFF468BC4)
-        ChartSeries.LOSS -> MaterialTheme.colorScheme.error
+        ChartSeries.INCOME -> Color(0xFF639E88)
+        ChartSeries.EXPENSES -> Color(0xFFFFC43D)
+        ChartSeries.PROFIT -> Color(0xFF72B9F4)
+        ChartSeries.LOSS -> Color(0xFFFF9060)
     }
