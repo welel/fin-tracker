@@ -23,7 +23,14 @@ private const val DATA = "data.json"
 private const val MAX_JSON_BYTES = 32L * 1024 * 1024
 private const val MAX_ZIP_BYTES = 64L * 1024 * 1024
 private val DOCUMENTS =
-    listOf("README.md", "schema.json", "docs/labels.md", "docs/finance.md", "docs/icons.json")
+    listOf(
+        "README.md",
+        "schema.json",
+        "docs/labels.md",
+        "docs/finance.md",
+        "docs/icons.json",
+        "docs/relabel.py",
+    )
 
 internal class LedgerExchange(context: Context) {
     private val cache = context.applicationContext.cacheDir.toPath()

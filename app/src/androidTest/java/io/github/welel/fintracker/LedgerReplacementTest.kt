@@ -1,6 +1,7 @@
 package io.github.welel.fintracker
 
 import android.database.sqlite.SQLiteConstraintException
+import android.util.Log
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,15 +20,19 @@ import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.data.TransactionTagEntity
 import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.data.exchange.LedgerExchange
+import io.github.welel.fintracker.data.exchange.LedgerSnapshot
+import io.github.welel.fintracker.data.exchange.readLedgerFile
 import io.github.welel.fintracker.data.rates.ExchangeRateEntity
 import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.Money
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.zip.ZipFile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -40,6 +45,76 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LedgerReplacementTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun nativeArchiveReadsLargeHistoryNearContractLimitOnAndroid() = runBlocking {
+        val count = 64_000
+        val file = File.createTempFile("large-ledger", ".zip", context.cacheDir)
+        try {
+            val date = LocalDate.parse("2026-12-10").toEpochDay()
+            val category = CategoryEntity("transport", EXPENSE, 0, "Transport", 0xFF123456, "other")
+            val ledger =
+                ImportedLedger(
+                    baseCurrency = Currency.USD,
+                    accounts =
+                        listOf(
+                            AccountEntity(
+                                "wallet",
+                                "Wallet",
+                                "USDT",
+                                100_000_000,
+                                100_000_000 - count.toLong(),
+                                hasPostedMovements = true,
+                            )
+                        ),
+                    categories = listOf(category),
+                    transactions =
+                        List(count) { index ->
+                            TransactionEntity(
+                                "expense-$index",
+                                EXPENSE,
+                                "wallet",
+                                category.id,
+                                1,
+                                date,
+                                index.toLong(),
+                                "Bike repair",
+                                baseAmount = Money(0, Currency.USD),
+                            )
+                        },
+                    balanceAdjustments = emptyList(),
+                    transfers = emptyList(),
+                    tags = listOf(TagEntity("commute", "Commute")),
+                    transactionTags = List(count) { TransactionTagEntity("expense-$it", "commute") },
+                )
+            LedgerExchange(context).write(LedgerSnapshot(Instant.EPOCH, ledger)) {
+                file.outputStream()
+            }
+
+            val jsonSize = ZipFile(file).use { it.getEntry("data.json").size }
+            // The archive has 960,037 JSON values, near the one-million-value limit.
+            // Observe used managed heap during parsing, including transient allocations.
+            val runtime = Runtime.getRuntime()
+            fun usedHeap() = runtime.totalMemory() - runtime.freeMemory()
+            runtime.gc()
+            val before = usedHeap()
+            var peak = before
+            var checkpoints = 0
+            val snapshot =
+                readLedgerFile({ file.inputStream() }, context.cacheDir.toPath()) {
+                    if (++checkpoints % 64 == 0) peak = maxOf(peak, usedHeap())
+                }
+            val after = usedHeap()
+            Log.i(
+                "LargeLedgerTest",
+                "transactions=$count jsonBytes=$jsonSize heapBefore=$before heapPeakSample=${maxOf(peak, after)} heapAfter=$after heapLimit=${runtime.maxMemory()}",
+            )
+            assertEquals(ledger, snapshot.ledger)
+            assertEquals(64_000, snapshot.ledger.transactionTags.size)
+        } finally {
+            file.delete()
+        }
+    }
 
     @Test
     fun previouslyImportedLedgerSurvivesNativeArchiveRoundTrip() = runBlocking {
