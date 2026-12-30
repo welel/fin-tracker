@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -297,16 +298,20 @@ private fun HomeCategoryList(
 }
 
 @Composable
-internal fun homeMoneyLabel(amount: BigInteger?, currency: Currency): String {
+internal fun homeMoneyLabel(
+    amount: BigInteger?,
+    currency: Currency,
+    exact: Boolean = false,
+): String {
     if (amount == null) return moneyLabel(amount, currency)
     val symbol =
         when (currency) {
             Currency.RUB -> R.string.currency_symbol_rub
             Currency.USD -> R.string.currency_symbol_usd
             Currency.EUR -> R.string.currency_symbol_eur
-            Currency.USDT -> return moneyLabel(amount, currency)
+            Currency.USDT -> return moneyLabel(amount, currency, exact)
         }
-    val formatted = displayMinorAmount(amount, currency)
+    val formatted = displayMinorAmount(amount, currency, exact)
     val format =
         if (formatted.startsWith('-')) R.string.home_money_negative
         else R.string.home_money_positive
@@ -446,6 +451,7 @@ internal fun HomeTabs(
     accent: Color,
     inactive: Color,
     uppercase: Boolean = false,
+    labelStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     onSelect: (Int) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.Center) {
@@ -466,7 +472,7 @@ internal fun HomeTabs(
                         Modifier.padding(horizontal = 2.dp, vertical = 3.dp).clearAndSetSemantics {
                             text = AnnotatedString(label)
                         },
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = labelStyle,
                         color = if (selected == index) accent else inactive,
                         fontWeight =
                             if (selected == index) FontWeight.SemiBold else FontWeight.Normal,

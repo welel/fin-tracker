@@ -412,8 +412,8 @@ private fun HistoryLayout(
                     selectedTab,
                     foreground,
                     foreground.copy(alpha = 0.78f),
-                    true,
-                    onTabSelected,
+                    uppercase = true,
+                    onSelect = onTabSelected,
                 )
             }
         }

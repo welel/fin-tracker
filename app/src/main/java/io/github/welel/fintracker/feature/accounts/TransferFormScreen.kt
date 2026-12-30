@@ -1,37 +1,53 @@
 package io.github.welel.fintracker.feature.accounts
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.welel.fintracker.R
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.AccountFolderEntity
@@ -43,9 +59,12 @@ import io.github.welel.fintracker.domain.ExchangeRates
 import io.github.welel.fintracker.domain.parseTransferAmount
 import io.github.welel.fintracker.feature.AmountField
 import io.github.welel.fintracker.feature.LedgerDatePicker
+import io.github.welel.fintracker.feature.TrackerActionButton
+import io.github.welel.fintracker.feature.home.homeMoneyLabel
+import io.github.welel.fintracker.feature.home.moneySemantics
 import io.github.welel.fintracker.feature.moneyLabel
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 
 private val TransferSide.label: Int
@@ -55,10 +74,8 @@ private val TransferSide.label: Int
             TransferSide.RECIPIENT -> R.string.transfer_to_account
         }
 
-internal val transferDateFormat =
-    DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(Locale.US)
+internal val transferDateFormat = DateTimeFormatter.ofPattern("MMMM d, yyyy (EEE)", Locale.US)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransferFormScreen(
     state: TransferFormState,
@@ -97,24 +114,18 @@ internal fun TransferFormScreen(
             (!draft.isCrossCurrency || parseTransferAmount(credit, toCurrency) != null)
     var activeSide by rememberSaveable { mutableStateOf(TransferSide.SOURCE) }
 
-    Scaffold(
+    TransferScaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        stringResource(
-                            if (originalForEdit == null) R.string.transfer_create_title
-                            else R.string.transfer_edit_title
-                        ),
-                        Modifier.semantics { heading() },
-                    )
-                },
-                navigationIcon = { AccountBackButton(onBack, enabled = state.editable) },
+            TransferBar(
+                if (originalForEdit == null) R.string.transfer_create_title
+                else R.string.transfer_edit_title,
+                onBack,
+                state.editable,
             )
         },
         bottomBar = {
-            Surface {
+            Surface(color = MaterialTheme.colorScheme.background) {
                 Column(
                     Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)
                 ) {
@@ -124,21 +135,16 @@ internal fun TransferFormScreen(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    Button(
-                        onClick = onSave,
+                    TrackerActionButton(
+                        when {
+                            state.saving -> R.string.saving
+                            originalForEdit != null -> R.string.save
+                            else -> R.string.transaction_add
+                        },
+                        onSave,
+                        Modifier.fillMaxWidth(),
                         enabled = state.editable && validSource && validRecipient && validAmounts,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            stringResource(
-                                when {
-                                    state.saving -> R.string.saving
-                                    originalForEdit != null -> R.string.save
-                                    else -> R.string.transaction_add
-                                }
-                            )
-                        )
-                    }
+                    )
                 }
             }
         },
@@ -148,8 +154,7 @@ internal fun TransferFormScreen(
                 Modifier.fillMaxSize()
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(horizontal = 16.dp, vertical = 28.dp)
         ) {
             TransferAccountField(
                 TransferSide.SOURCE,
@@ -166,64 +171,82 @@ internal fun TransferFormScreen(
                 choosingSide = TransferSide.RECIPIENT
             }
             val sourceActive = !draft.isCrossCurrency || activeSide == TransferSide.SOURCE
-            AmountField(
-                value = draft.amount,
-                currency = fromCurrency,
-                label =
-                    if (draft.isCrossCurrency) R.string.transfer_debit_amount
-                    else R.string.transfer_amount,
-                enabled = state.editable,
-                onAmount = { onAmount(TransferSide.SOURCE, it) },
-                onFocus = { activeSide = TransferSide.SOURCE },
-                onCalculate =
-                    if (sourceActive) {
-                        { onOpenCalculator(TransferSide.SOURCE) }
-                    } else null,
-                onRecalculate =
-                    if (!sourceActive) {
-                        { onRecalculate(TransferSide.SOURCE) }
-                    } else null,
-                canRecalculate = !sourceActive && draft.quoteDebit(rates) != null,
-            )
-            if (draft.isCrossCurrency) {
+            TransferLabel(R.string.transfer_amount)
+            val amountStyle =
+                MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Medium)
+            Box(
+                if (draft.isCrossCurrency || draft.amount.length > 6) Modifier
+                else Modifier.widthIn(max = 240.dp)
+            ) {
                 AmountField(
-                    value = credit,
-                    currency = toCurrency,
-                    label = R.string.transfer_credit_amount,
+                    value = draft.amount,
+                    currency = fromCurrency,
+                    label =
+                        if (draft.isCrossCurrency) R.string.transfer_debit_amount
+                        else R.string.transfer_amount,
                     enabled = state.editable,
-                    onAmount = { onAmount(TransferSide.RECIPIENT, it) },
-                    onFocus = { activeSide = TransferSide.RECIPIENT },
+                    underlined = true,
+                    textStyle =
+                        amountStyle.copy(
+                            textAlign =
+                                if (draft.isCrossCurrency) TextAlign.Start else TextAlign.Center
+                        ),
+                    currencySelector = { TransferCurrency(fromCurrency) },
+                    onAmount = { onAmount(TransferSide.SOURCE, it) },
+                    onFocus = { activeSide = TransferSide.SOURCE },
                     onCalculate =
-                        if (!sourceActive) {
-                            { onOpenCalculator(TransferSide.RECIPIENT) }
+                        if (sourceActive) {
+                            { onOpenCalculator(TransferSide.SOURCE) }
                         } else null,
                     onRecalculate =
-                        if (sourceActive) {
-                            { onRecalculate(TransferSide.RECIPIENT) }
+                        if (!sourceActive) {
+                            { onRecalculate(TransferSide.SOURCE) }
                         } else null,
-                    canRecalculate = sourceActive && draft.quoteCredit(rates) != null,
+                    canRecalculate = !sourceActive && draft.quoteDebit(rates) != null,
                 )
             }
-            OutlinedButton(
-                onClick = { choosingDate = true },
-                enabled = state.editable,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.transaction_date))
-                    Text(draft.date.format(transferDateFormat))
+            if (draft.isCrossCurrency) {
+                Box(Modifier.padding(top = 16.dp)) {
+                    AmountField(
+                        value = credit,
+                        currency = toCurrency,
+                        label = R.string.transfer_credit_amount,
+                        enabled = state.editable,
+                        underlined = true,
+                        textStyle =
+                            if (draft.manualCredit == null)
+                                amountStyle.copy(fontWeight = FontWeight.Normal)
+                            else amountStyle,
+                        currencySelector = { TransferCurrency(toCurrency) },
+                        onAmount = { onAmount(TransferSide.RECIPIENT, it) },
+                        onFocus = { activeSide = TransferSide.RECIPIENT },
+                        onCalculate =
+                            if (!sourceActive) {
+                                { onOpenCalculator(TransferSide.RECIPIENT) }
+                            } else null,
+                        onRecalculate =
+                            if (sourceActive) {
+                                { onRecalculate(TransferSide.RECIPIENT) }
+                            } else null,
+                        canRecalculate = sourceActive && draft.quoteCredit(rates) != null,
+                    )
                 }
-                Icon(painterResource(R.drawable.symbol_calendar), contentDescription = null)
             }
-            OutlinedTextField(
-                value = draft.comment,
-                onValueChange = onComment,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = state.editable,
-                label = { Text(stringResource(R.string.transaction_comment)) },
-                minLines = 2,
-                maxLines = 4,
-            )
+            Column(
+                Modifier.padding(top = 32.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = state.editable) { choosingDate = true }
+                    .heightIn(min = 48.dp)
+            ) {
+                TransferLabel(R.string.transaction_date)
+                val date = draft.date.format(transferDateFormat)
+                Text(
+                    if (draft.date == LocalDate.now()) stringResource(R.string.transfer_today, date)
+                    else date,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            TransferComment(draft.comment, state.editable, onComment)
         }
     }
 
@@ -304,21 +327,143 @@ private fun TransferAccountField(
     enabled: Boolean,
     onSelect: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedButton(onClick = onSelect, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                Text(stringResource(side.label), style = MaterialTheme.typography.labelMedium)
-                Text(account?.name ?: stringResource(R.string.transaction_account_unselected))
-            }
-            Icon(painterResource(R.drawable.symbol_forward), contentDescription = null)
-        }
+    Column(
+        Modifier.fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onSelect)
+            .heightIn(min = 84.dp)
+            .padding(bottom = 12.dp)
+    ) {
+        TransferLabel(side.label)
+        Text(
+            account?.name ?: stringResource(R.string.transaction_account_unselected),
+            color = MaterialTheme.colorScheme.primary,
+        )
         if (account != null) {
             Text(
-                text = account.transferBalanceText(),
-                modifier = Modifier.padding(horizontal = 16.dp),
-                style = MaterialTheme.typography.bodyMedium,
+                homeMoneyLabel(account.balanceMinor.toBigInteger(), account.currency),
+                Modifier.moneySemantics(
+                    moneyLabel(account.balanceMinor.toBigInteger(), account.currency)
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun TransferLabel(label: Int) {
+    Text(
+        stringResource(label),
+        color = MaterialTheme.colorScheme.outline,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+@Composable
+private fun TransferCurrency(currency: Currency) {
+    Text(
+        currency.name,
+        Modifier.offset(x = (-6).dp),
+        style = MaterialTheme.typography.headlineSmall,
+    )
+}
+
+@Composable
+private fun TransferComment(value: String, enabled: Boolean, onComment: (String) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val label = stringResource(R.string.transaction_comment)
+    BasicTextField(
+        value,
+        onComment,
+        Modifier.padding(top = 8.dp)
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused }
+            .semantics { text = AnnotatedString(label) },
+        enabled = enabled,
+        maxLines = 4,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        decorationBox = { input ->
+            Column {
+                TransferLabel(R.string.transaction_comment)
+                Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) { input() }
+                HorizontalDivider(
+                    thickness = 2.dp,
+                    color = if (focused) colors.primary else colors.outlineVariant,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+internal fun TransferScaffold(
+    modifier: Modifier = Modifier,
+    topBar: @Composable () -> Unit,
+    bottomBar: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val palette = MaterialTheme.colorScheme
+    val colors =
+        if (palette.surface.luminance() > 0.5f)
+            palette.copy(
+                background = Color(0xFFFAFAF5),
+                onBackground = Color(0xFF404032),
+                onSurface = Color(0xFF404032),
+                primary = Color(0xFF16865F),
+                onSurfaceVariant = Color(0xFF706F65),
+                outline = Color(0xFF817F77),
+            )
+        else palette
+    MaterialTheme(colorScheme = colors) {
+        Scaffold(modifier = modifier, topBar = topBar, bottomBar = bottomBar, content = content)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TransferBar(
+    title: Int,
+    onBack: () -> Unit,
+    enabled: Boolean = true,
+    centered: Boolean = false,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val palette = MaterialTheme.colorScheme
+    val light = palette.surface.luminance() > 0.5f
+    val foreground = if (light) Color.White else palette.onPrimaryContainer
+    val colors =
+        TopAppBarDefaults.topAppBarColors(
+            containerColor = if (light) Color(0xFF639F86) else palette.primaryContainer,
+            titleContentColor = foreground,
+            navigationIconContentColor = foreground,
+            actionIconContentColor = foreground,
+        )
+    val navigation: @Composable () -> Unit = { AccountBackButton(onBack, enabled) }
+    val heading: @Composable () -> Unit = {
+        Text(
+            stringResource(title),
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+        )
+    }
+    if (centered) {
+        CenterAlignedTopAppBar(
+            title = heading,
+            navigationIcon = navigation,
+            actions = actions,
+            colors = colors,
+            expandedHeight = 56.dp,
+        )
+    } else {
+        TopAppBar(
+            title = { Box(Modifier.padding(start = 16.dp)) { heading() } },
+            navigationIcon = navigation,
+            actions = actions,
+            colors = colors,
+            expandedHeight = 56.dp,
+        )
     }
 }
 
@@ -341,7 +486,3 @@ private fun TransferAccountDialog(
         onSelect = { id -> choices.firstOrNull { it.id == id }?.let(onSelect) },
     )
 }
-
-@Composable
-private fun AccountEntity.transferBalanceText(): String =
-    moneyLabel(balanceMinor.toBigInteger(), Currency.valueOf(currencyCode))

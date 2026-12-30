@@ -36,7 +36,6 @@ import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.PeriodKind
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -260,7 +259,7 @@ class TransferHistoryTest {
         action("Transfer from account").performScrollTo().assertTextContains("Main")
         action("Transfer to account").performScrollTo().assertTextContains("Savings")
         field("Transfer amount").performScrollTo().assertTextContains("100")
-        val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(Locale.US)
+        val dateFormat = DateTimeFormatter.ofPattern("MMMM d, yyyy (EEE)", Locale.US)
         action("Date").performScrollTo().assertTextContains(date.format(dateFormat))
         field("Comment").performScrollTo().assertTextContains(editedComment)
     }
