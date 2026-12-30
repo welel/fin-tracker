@@ -5,10 +5,18 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.welel.fintracker.data.AccountDetails
+import io.github.welel.fintracker.data.AccountEntity
+import io.github.welel.fintracker.data.AccountFolderEntity
+import io.github.welel.fintracker.data.BalanceAdjustmentEntity
+import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.EXPENSE
+import io.github.welel.fintracker.data.ImportedLedger
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
+import io.github.welel.fintracker.data.TagEntity
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.TransactionEntity
+import io.github.welel.fintracker.data.TransactionTagEntity
 import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.data.exchange.LedgerExchange
 import io.github.welel.fintracker.data.rates.ExchangeRateEntity
@@ -23,6 +31,7 @@ import java.time.ZoneOffset
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,6 +40,105 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LedgerReplacementTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun previouslyImportedLedgerSurvivesNativeArchiveRoundTrip() = runBlocking {
+        Room.inMemoryDatabaseBuilder(context, TrackerDatabase::class.java).build().useDatabase {
+            database ->
+            val repository = TrackerRepository(database)
+            repository.initialize(Currency.USD, 0)
+            val date = LocalDate.parse("2026-12-02").toEpochDay()
+            val folder = AccountFolderEntity("moneymanager:archive", "Archive")
+            val category =
+                CategoryEntity(
+                    "moneymanager:uncategorized:expense",
+                    EXPENSE,
+                    0,
+                    "Uncategorized",
+                    0xFF123456,
+                    "other",
+                )
+            val ledger =
+                ImportedLedger(
+                    baseCurrency = Currency.RUB,
+                    accountFolders = listOf(folder),
+                    accounts =
+                        listOf(
+                            AccountEntity(
+                                "wallet",
+                                "Wallet",
+                                "RUB",
+                                200,
+                                160,
+                                folderId = folder.id,
+                                hasPostedMovements = true,
+                            ),
+                            AccountEntity(
+                                "old-usd",
+                                "Old account",
+                                "USD",
+                                100,
+                                101,
+                                position = 1,
+                                deleted = true,
+                                hasPostedMovements = true,
+                            ),
+                        ),
+                    categories = listOf(category),
+                    transactions =
+                        listOf(
+                            TransactionEntity(
+                                "spend",
+                                EXPENSE,
+                                "wallet",
+                                category.id,
+                                25,
+                                date,
+                                123,
+                                "Synthetic purchase",
+                                operation = Money(5, Currency.USD),
+                                baseAmount = Money(25, Currency.RUB),
+                            )
+                        ),
+                    balanceAdjustments =
+                        listOf(BalanceAdjustmentEntity("wallet", 5, date, id = 42)),
+                    transfers =
+                        listOf(
+                            TransferEntity(
+                                "historic-transfer",
+                                "wallet",
+                                "old-usd",
+                                20,
+                                2,
+                                date,
+                                "",
+                            )
+                        ),
+                    tags = listOf(TagEntity("food", "Food")),
+                    transactionTags = listOf(TransactionTagEntity("spend", "food")),
+                )
+            // Seed Room with the shape of the data stored by the retired importer,
+            // including an account with an inherited balance discrepancy.
+            repository.replaceLedger(ledger)
+            val original = repository.exportLedger()
+            assertEquals(ledger, original.ledger)
+
+            val exchange = LedgerExchange(context)
+            val archive = ByteArrayOutputStream()
+            exchange.write(original) { archive }
+            val validated = exchange.read { archive.toByteArray().inputStream() }
+            assertEquals(original, validated)
+
+            repository.replaceLedger(validated.ledger)
+            assertEquals(ledger, repository.exportLedger().ledger)
+            assertEquals(
+                Money(25, Currency.RUB),
+                repository.transactions.first().single().baseAmount,
+            )
+            assertTrue(repository.transfers.first().single().hasDeletedAccount)
+            assertFalse(repository.restoreAccount("old-usd"))
+        }
+    }
 
     @Test
     fun nativeArchiveRestoresTheEntireLedgerRepeatedlyAndPreservesCurrentPreferences() =

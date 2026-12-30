@@ -17,11 +17,11 @@ import io.github.welel.fintracker.data.AccountDetails
 import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
+import io.github.welel.fintracker.data.ImportedLedger
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
 import io.github.welel.fintracker.data.TransferEntity
-import io.github.welel.fintracker.data.imports.ImportedLedger
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind

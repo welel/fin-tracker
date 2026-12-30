@@ -128,6 +128,7 @@ class LedgerCodecTest {
         assertEquals(snapshot, file(LEDGER.encodeToByteArray()))
         assertEquals(snapshot, file(zip("data.json", "docs/ignored")))
         assertArchiveFailure(zip("docs/data.json"))
+        assertArchiveFailure(zip("MyFinance.db", "backup_meta"))
         assertArchiveFailure(zip("data.json", "docs/data.json"))
         assertArchiveFailure(zip("data.json").copyOf(10))
         assertArchiveFailure(zip("data.json").copyOf(zip("data.json").size - 10))

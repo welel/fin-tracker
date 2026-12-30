@@ -698,7 +698,6 @@ internal fun LedgerNavigation(
                                     DataSettingsViewModel(
                                         checkNotNull(this[APPLICATION_KEY]),
                                         repository,
-                                        createSavedStateHandle(),
                                     )
                                 }
                             }

@@ -2,7 +2,7 @@ package io.github.welel.fintracker.data.exchange
 
 import com.google.gson.JsonArray
 import io.github.welel.fintracker.data.EXPENSE
-import io.github.welel.fintracker.data.imports.ImportedLedger
+import io.github.welel.fintracker.data.ImportedLedger
 import io.github.welel.fintracker.domain.TRANSACTION_COMMENT_LIMIT
 import java.math.BigInteger
 import java.security.MessageDigest
