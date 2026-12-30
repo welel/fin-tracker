@@ -135,7 +135,9 @@ internal class TrackerRepository(
             dao.deleteAllCategories()
             dao.deleteAllAccounts()
             dao.deleteAllAccountFolders()
-            ledger.accountFolders.forEach { dao.insertAccountFolder(it) }
+            ledger.accountFolders.forEachIndexed { index, folder ->
+                dao.insertAccountFolder(folder.copy(position = index))
+            }
             dao.insertAccounts(ledger.accounts)
             dao.insertCategories(ledger.categories)
             dao.insertTransactions(ledger.transactions)
@@ -365,9 +367,12 @@ internal class TrackerRepository(
     suspend fun setShowDeletedFolder(show: Boolean) = dao.setShowDeletedFolder(show)
 
     suspend fun createAccountFolder(name: String) =
-        dao.insertAccountFolder(
-            AccountFolderEntity(UUID.randomUUID().toString(), validFolderName(name))
-        )
+        database.withTransaction {
+            val position = (dao.getAccountFolders().lastOrNull()?.position ?: -1) + 1
+            dao.insertAccountFolder(
+                AccountFolderEntity(UUID.randomUUID().toString(), validFolderName(name), position)
+            )
+        }
 
     suspend fun renameAccountFolder(id: String, name: String) =
         dao.renameAccountFolder(id, validFolderName(name))
@@ -470,13 +475,21 @@ internal class TrackerRepository(
 
     private fun todayEpochDay() = currentDate(clock, zone).toEpochDay()
 
-    suspend fun reorderAccounts(orderedIds: List<String>) {
+    suspend fun reorderAccounts(orderedIds: List<String>, orderedFolderIds: List<String>? = null) {
         database.withTransaction {
             val current = dao.getAccountsInOrder()
             val currentIds = current.map { it.id }
             check(orderedIds.size == currentIds.size && orderedIds.toSet() == currentIds.toSet())
             orderedIds.forEachIndexed { index, id ->
                 dao.updateAccountPosition(id, current[index].position)
+            }
+            if (orderedFolderIds != null) {
+                val folderIds = dao.getAccountFolders().map { it.id }
+                check(
+                    orderedFolderIds.size == folderIds.size &&
+                        orderedFolderIds.toSet() == folderIds.toSet()
+                )
+                orderedFolderIds.forEachIndexed { index, id -> dao.updateFolderPosition(id, index) }
             }
         }
     }

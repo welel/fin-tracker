@@ -21,7 +21,7 @@ and the optional root `legacy` metadata as they are.
   `categoryId` must resolve to a category of its own type. Each `tagIds`
   element must resolve to an existing tag. Use an empty array for an untagged
   transaction and list each tag ID at most once.
-- Keep the order of accounts and categories unless explicitly changing it.
+- Keep the order of account folders, accounts and categories unless explicitly changing it.
   The category array determines order within each type. New categories can go
   at the end of the array. Existing transaction order need not change.
 - To rename a label, change its `name` and keep its ID. To merge categories,
