@@ -26,13 +26,16 @@ and the optional root `legacy` metadata as they are.
   at the end of the array. Existing transaction order need not change.
 - To rename a label, change its `name` and keep its ID. To merge categories,
   choose a target of the same type, move all references to the target, and
-  remove the source when it is unused. If the source has a `monthlyAmount`
-  budget (including zero), agree on the target budget before deleting it.
+  remove the source when it is unused. In each monthly budget move the source
+  limit to the target, adding the two amounts in that plan's currency if both
+  categories have limits. Keep explicit zero limits. Leave the budget total
+  intact. For a source with a `monthlyAmount` template (including zero),
+  agree on the target template before deleting the source.
   When merging tags, replace the source
   ID and deduplicate each resulting tag list before removing the source.
 - New categories can omit `iconKey` and `colorArgb`. The app uses `other`
   and sage (ARGB `4284845433`). Leave `monthlyAmount` absent for a category
-  without a budget. Open [icons.json](icons.json) only for styling.
+  without a template. Open [icons.json](icons.json) only for styling.
 
 Append this object to `categories` for a new expense category.
 
@@ -71,7 +74,10 @@ all matching expenses, preserving other tags. Existing labels of the same name
 and type are reused, so repeating the rule is safe. The third command reads the
 latest full result and provides the IDs for a subsequent merge. The fourth
 merges the selected categories and tags, deduplicates assignments, and saves a
-new complete snapshot. The example refuses to remove a category with a budget.
+new complete snapshot. Category merges move monthly limits and stop if a
+combined limit exceeds the signed 64-bit range in minor units. Resolve any
+source `monthlyAmount` template before merging and set the source field to
+null. Relabeling individual transactions leaves limits unchanged.
 
 Each editing pass displays the number of changed assignments and examples of
 old and new IDs. It checks references, exact amounts, balance reconciliation and

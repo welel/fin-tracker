@@ -152,15 +152,20 @@ internal fun monthlyCategoryAverages(
     today: LocalDate,
     currency: Currency,
     rates: ExchangeRates?,
+    months: Int = 3,
 ): Map<String, BigInteger?> {
+    require(months in 1..12)
     val end = today.withDayOfMonth(1)
-    val start = end.minusMonths(3)
+    val start = end.minusMonths(months.toLong())
     return entries
         .filter { it.bookingDate >= start && it.bookingDate < end }
         .groupBy({ it.categoryId }, { it.money })
         .mapValues { (_, money) ->
             val values = money.asSequence()
             val total = rates?.totalMinor(values, currency) ?: values.totalMinorIn(currency)
-            total?.toBigDecimal()?.divide(3.toBigDecimal(), 0, RoundingMode.HALF_UP)?.toBigInteger()
+            total
+                ?.toBigDecimal()
+                ?.divide(months.toBigDecimal(), 0, RoundingMode.HALF_UP)
+                ?.toBigInteger()
         }
 }

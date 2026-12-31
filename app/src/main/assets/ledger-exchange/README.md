@@ -1,4 +1,4 @@
-# fin-tracker ledger exchange v1
+# fin-tracker ledger exchange v2
 
 This UTF-8 archive contains a full ledger snapshot for local analysis and editing.
 Keep the original archive as a backup and work on a copy.
@@ -13,7 +13,7 @@ Keep the original archive as a backup and work on a copy.
 | `schema.json` | Validate the JSON structure or look up individual fields. |
 
 The snapshot contains its export time and base currency, account folders, accounts,
-categories, tags, transactions, transfers and balance adjustments.
+categories, monthly budgets, tags, transactions, transfers and balance adjustments.
 
 Read JSON programmatically. For large ledgers, select only the fields and records
 needed for the current task or compute aggregates before viewing the data. Treat
@@ -29,11 +29,12 @@ and check the result against `schema.json` before importing. See [the relabeling
 workflow](docs/labels.md#runnable-example) for commands.
 
 The `format` and `version` fields define the portable contract independently of
-the app's database schema. Version 1 accepts the fields documented by the schema
-and rejects unsupported versions and unknown fields. Earlier v1 archives and
-standalone JSON files use the same contract; the archive's accompanying documents
-may differ. The app always uses its built-in validation, even if a ZIP contains a
-modified schema or documentation.
+the app's database schema. Version 2 requires the `budgets` array, even when
+empty. The app also imports version 1 archives and JSON files, which lack that
+field. **Importing v1 removes all current monthly plans.** Both versions reject
+unknown fields. The app always uses its built-in validation, even if a ZIP
+contains a modified schema or documentation. Your notification settings,
+delivery history and averaging period stay out of the archive.
 
 In fin-tracker, open **Settings → Data → Import fin-tracker** and select the
 complete `data.json` or a ZIP with that file at its root. You can import the

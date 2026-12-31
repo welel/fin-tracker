@@ -88,8 +88,12 @@ class DataImportSettingsTest {
             compose.onNodeWithText("Import fin-tracker").performClick()
             compose.onNodeWithText("Exported on 2025-11-14 (UTC)").assertIsDisplayed()
             compose.onNodeWithText("Transactions: 0", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Budgets: 0", substring = true).assertIsDisplayed()
             compose
-                .onNodeWithText("including any records added after the export", substring = true)
+                .onNodeWithText(
+                    "including monthly budgets and any records added after the export",
+                    substring = true,
+                )
                 .assertIsDisplayed()
             compose.onNodeWithText("Cancel").performClick()
             compose.runOnIdle {

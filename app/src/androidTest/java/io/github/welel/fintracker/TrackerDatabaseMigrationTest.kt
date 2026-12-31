@@ -24,7 +24,7 @@ class TrackerDatabaseMigrationTest {
 
     @Test
     fun upgradesDatabasesFromPreviousReleases() = runBlocking {
-        for (version in listOf(9, 15, 17, 19, 20, 22, 23)) {
+        for (version in listOf(9, 15, 17, 19, 20, 22, 23, 24)) {
             val name = "migration-from-$version.db"
             context.deleteDatabase(name)
             try {
@@ -38,9 +38,12 @@ class TrackerDatabaseMigrationTest {
                     TrackerDatabase.open(context, name).useDatabase { db ->
                         val repository = TrackerRepository(db)
                         val setup = checkNotNull(repository.getSetup())
-                        assertNull(
+                        val template =
                             checkNotNull(repository.getCategory("category")).monthlyAmountMinor
-                        )
+                        if (version == 24) assertEquals(8_500L, template) else assertNull(template)
+                        assertEquals(80, setup.budgetNotificationPercent)
+                        assertEquals(3, setup.budgetAverageMonths)
+                        assertTrue(repository.observeBudgets().first().isEmpty())
                         assertEquals("RUB", setup.currencyCode)
                         assertEquals("main", setup.defaultAccountId)
                         assertTrue(setup.showBalanceAdjustments)
@@ -85,7 +88,7 @@ class TrackerDatabaseMigrationTest {
 
                 SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READONLY).use { db
                     ->
-                    assertEquals(24, db.version)
+                    assertEquals(25, db.version)
                     db.rawQuery("PRAGMA foreign_key_check", null).use {
                         assertFalse(it.moveToFirst())
                     }
@@ -206,9 +209,14 @@ class TrackerDatabaseMigrationTest {
             """
         )
         db.execSQL(
-            "INSERT INTO transfers VALUES ('transfer', 'main', 'archived', 3000, 3000, 20001, '')"
+            "INSERT INTO transfers (id, fromAccountId, toAccountId, fromAmountMinor, toAmountMinor, bookingEpochDay, comment) VALUES ('transfer', 'main', 'archived', 3000, 3000, 20001, '')"
         )
-        db.execSQL("INSERT INTO balance_adjustments VALUES ('archived', -700, 20002, 5)")
+        db.execSQL(
+            "INSERT INTO balance_adjustments (accountId, amountMinor, bookingEpochDay, id) VALUES ('archived', -700, 20002, 5)"
+        )
+        if (version == 24) {
+            db.execSQL("UPDATE categories SET monthlyAmountMinor = 8500")
+        }
         if (version >= 15) {
             db.execSQL("INSERT INTO tags VALUES ('tag', 'Food')")
             db.execSQL("INSERT INTO transaction_tags VALUES ('expense', 'tag')")

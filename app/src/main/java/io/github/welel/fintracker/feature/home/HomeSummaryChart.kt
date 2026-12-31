@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -53,6 +55,7 @@ internal fun HomeSummaryChart(
     collapsed: Float,
     onCategories: (Set<String>) -> Unit,
     onAddTransaction: () -> Unit,
+    caption: BudgetCaption? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val progress = if (items.isEmpty()) 0f else collapsed
@@ -117,7 +120,7 @@ internal fun HomeSummaryChart(
                     }
                 }
             }
-            if (items.isNotEmpty()) {
+            if (items.isNotEmpty() || caption != null) {
                 val centerY = lerp(8.dp + diameter / 2, 46.dp, progress)
                 val labelHeight = lerp(diameter * 0.44f, 44.dp, progress)
                 val labelWidth =
@@ -147,11 +150,12 @@ internal fun HomeSummaryChart(
                         )
                     }
                 val fontSize = ((24f - 4f * progress) * fit).sp
-                Box(
+                Column(
                     Modifier.align(Alignment.TopCenter)
                         .offset(y = centerY - labelHeight / 2)
                         .size(labelWidth, labelHeight),
-                    contentAlignment = Alignment.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
                         label,
@@ -161,13 +165,15 @@ internal fun HomeSummaryChart(
                         fontSize = fontSize,
                         textAlign = TextAlign.Center,
                     )
+                    if (caption != null && progress < 0.7f)
+                        BudgetCaptionLabel(caption, TextAlign.Center)
                 }
             }
         }
         if (message != null) {
             val shape = RoundedCornerShape(8.dp)
             Text(
-                message,
+                if (caption == null) message else message + "\n" + caption.text,
                 modifier =
                     Modifier.align(Alignment.Center)
                         .widthIn(max = minOf(230.dp, maxWidth - 64.dp))

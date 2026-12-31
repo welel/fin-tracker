@@ -87,6 +87,8 @@ import io.github.welel.fintracker.feature.accounts.TransferFormScreen
 import io.github.welel.fintracker.feature.accounts.TransferFormViewModel
 import io.github.welel.fintracker.feature.accounts.TransferSide
 import io.github.welel.fintracker.feature.accounts.transferHistoryDestination
+import io.github.welel.fintracker.feature.budget.BudgetPermission
+import io.github.welel.fintracker.feature.budget.BudgetRoute
 import io.github.welel.fintracker.feature.calculator.LedgerCalculator
 import io.github.welel.fintracker.feature.categories.CategoriesScreen
 import io.github.welel.fintracker.feature.categories.CategoryFormRoute
@@ -135,6 +137,7 @@ import io.github.welel.fintracker.feature.transactions.transactionDetailsRoute
 import io.github.welel.fintracker.feature.transactions.transactionsDestination
 import io.github.welel.fintracker.feature.transactions.transactionsRoute
 import io.github.welel.fintracker.feature.update.UpdateViewModel
+import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -180,6 +183,9 @@ internal fun LedgerNavigation(
     theme: AppTheme,
     widgetExpenseRequested: Boolean,
     onWidgetExpenseHandled: () -> Unit,
+    budgetMonth: YearMonth? = null,
+    onBudgetHandled: () -> Unit = {},
+    onBudgetPermission: () -> Unit = {},
 ) {
     val currentTheme = rememberUpdatedState(theme)
     val appearanceModel: AppearanceViewModel =
@@ -231,6 +237,14 @@ internal fun LedgerNavigation(
     val entry by navController.currentBackStackEntryAsState()
     val current = entry?.destination?.route ?: LedgerDestination.HOME.name
     val openMenu: () -> Unit = { coroutineScope.launch { drawer.open() } }
+    LaunchedEffect(budgetMonth, entry) {
+        val month = budgetMonth ?: return@LaunchedEffect
+        val currentEntry = entry ?: return@LaunchedEffect
+        currentEntry.lifecycle.currentStateFlow.first { it == Lifecycle.State.RESUMED }
+        if (drawer.isOpen) drawer.close()
+        navController.navigate("budget/$month") { popUpTo("budget/{month}") { inclusive = true } }
+        onBudgetHandled()
+    }
     LaunchedEffect(widgetExpenseRequested, entry) {
         val currentEntry = entry ?: return@LaunchedEffect
         if (widgetExpenseRequested) {
@@ -697,6 +711,14 @@ internal fun LedgerNavigation(
                                 ) {
                                     navController.navigate(DATA_SETTINGS) { launchSingleTop = true }
                                 }
+                                SettingsLink(
+                                    R.string.budget_title,
+                                    icon = R.drawable.symbol_balance_coins,
+                                ) {
+                                    navController.navigate("budget/${YearMonth.now()}") {
+                                        launchSingleTop = true
+                                    }
+                                }
                                 ExtraSettingsLink {
                                     navController.navigate(EXTRA_SETTINGS) {
                                         launchSingleTop = true
@@ -735,6 +757,16 @@ internal fun LedgerNavigation(
                     model = appearanceModel,
                     onBack = { navController.popBackStack() },
                 )
+            }
+            composable("budget/{month}") { destination ->
+                BudgetPermission(onBudgetPermission)
+                BudgetRoute(
+                    repository,
+                    YearMonth.parse(destination.arguments?.getString("month")),
+                    exchangeRates,
+                ) {
+                    navController.popBackStack()
+                }
             }
             composable(EXTRA_SETTINGS) { ExtraSettings { navController.popBackStack() } }
             composable(ADVANCED_CUSTOMIZATION) {

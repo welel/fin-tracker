@@ -1,21 +1,22 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "fin-tracker ledger exchange v1",
+  "title": "fin-tracker ledger exchange v2",
   "description": "Portable ledger snapshot. See docs/labels.md and docs/finance.md for rules across records.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "format", "version", "exportedAt", "baseCurrency", "accountFolders",
-    "accounts", "categories", "tags", "transactions", "transfers", "balanceAdjustments"
+    "accounts", "categories", "budgets", "tags", "transactions", "transfers", "balanceAdjustments"
   ],
   "properties": {
     "format": { "const": "fin-tracker" },
-    "version": { "const": 1 },
+    "version": { "const": 2 },
     "exportedAt": { "$ref": "#/$defs/utcInstant" },
     "baseCurrency": { "$ref": "#/$defs/currency" },
     "accountFolders": { "type": "array", "items": { "$ref": "#/$defs/accountFolder" } },
     "accounts": { "type": "array", "items": { "$ref": "#/$defs/account" } },
     "categories": { "type": "array", "items": { "$ref": "#/$defs/category" } },
+    "budgets": { "type": "array", "items": { "$ref": "#/$defs/budget" }, "uniqueItems": true },
     "tags": { "type": "array", "items": { "$ref": "#/$defs/tag" } },
     "transactions": { "type": "array", "items": { "$ref": "#/$defs/transaction" } },
     "transfers": { "type": "array", "items": { "$ref": "#/$defs/transfer" } },
@@ -100,6 +101,26 @@
         "colorArgb": { "anyOf": [{ "$ref": "#/$defs/colorArgb" }, { "type": "null" }], "default": 4284845433 },
         "iconKey": { "anyOf": [{ "$ref": "#/$defs/iconKey" }, { "type": "null" }], "default": "other" },
         "monthlyAmount": { "anyOf": [{ "$ref": "#/$defs/decimal" }, { "type": "null" }], "default": null }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["month", "currency", "amount", "limits"],
+      "properties": {
+        "month": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$", "description": "Unique calendar month." },
+        "currency": { "$ref": "#/$defs/currency" },
+        "amount": { "$ref": "#/$defs/decimal", "pattern": "^(?=.*[1-9])[0-9]", "description": "Positive total in the plan currency." },
+        "limits": { "type": "array", "items": { "$ref": "#/$defs/limit" }, "uniqueItems": true }
+      }
+    },
+    "limit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["categoryId", "amount"],
+      "properties": {
+        "categoryId": { "$ref": "#/$defs/id", "description": "An expense category, unique within this budget." },
+        "amount": { "$ref": "#/$defs/decimal", "pattern": "^[0-9]", "description": "Nonnegative in the plan currency." }
       }
     },
     "tag": {

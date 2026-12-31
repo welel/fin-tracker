@@ -27,8 +27,10 @@ import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.BudgetPlan
 import io.github.welel.fintracker.domain.Currency
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -270,6 +272,7 @@ class CategoryManagementTest {
         button("DELETE").performScrollTo().performClick()
         waitForText("Delete category “Medical”?")
         dialogText("Medical", substring = true).assertIsDisplayed()
+        dialogText("Monthly budget limits", substring = true).assertIsDisplayed()
         dialogButton("Delete").performClick()
         waitForText("Select a category")
         dialogText("Paycheck").assertDoesNotExist()
@@ -287,6 +290,7 @@ class CategoryManagementTest {
     private fun waitForDirectory() = waitFor(description("Add category"))
 
     private suspend fun TrackerRepository.recordExistingExpenses() {
+        saveBudget(BudgetPlan(YearMonth.of(2022, 1), "RUB", 500L, mapOf("expense-health" to 0L)))
         val date = LocalDate.now()
         addTransaction("a-1", EXPENSE, MAIN_ACCOUNT_ID, "expense-health", 10_000L, date, "Pharmacy")
         addTransaction("a-2", EXPENSE, MAIN_ACCOUNT_ID, "expense-health", 25_000L, date, "Checkup")

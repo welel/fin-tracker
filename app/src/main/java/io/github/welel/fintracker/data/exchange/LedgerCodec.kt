@@ -14,18 +14,22 @@ import io.github.welel.fintracker.data.TransactionEntity
 import io.github.welel.fintracker.data.TransactionTagEntity
 import io.github.welel.fintracker.data.TransferEntity
 import io.github.welel.fintracker.data.currency
+import io.github.welel.fintracker.domain.BudgetPlan
 import java.io.Reader
 import java.time.Instant
+import java.time.YearMonth
 
 internal data class LedgerSnapshot(val exportedAt: Instant, val ledger: ImportedLedger)
 
+private val MONTH = Regex("[0-9]{4}-(0[1-9]|1[0-2])")
 private val HASH = Regex("[0-9a-f]{64}")
 
 internal fun readLedgerJson(input: Reader, checkpoint: () -> Unit = {}): LedgerSnapshot {
     val root = LedgerRecord(readJson(input, checkpoint))
     if (root.text("format") != "fin-tracker")
         invalid("format", LedgerFormatProblem.UNSUPPORTED_FORMAT)
-    if (root.number("version") != 1L) invalid("version", LedgerFormatProblem.UNSUPPORTED_VERSION)
+    val version = root.number("version")
+    if (version !in 1L..2L) invalid("version", LedgerFormatProblem.UNSUPPORTED_VERSION)
     val exportedAt = root.instant("exportedAt")
     val baseCurrency = root.currency("baseCurrency")
     val legacy =
@@ -79,6 +83,7 @@ internal fun readLedgerJson(input: Reader, checkpoint: () -> Unit = {}): LedgerS
             CategoryEntity(id(), type, position, text("name"), color(), icon("other"), budget)
         }
     val categoryIds = categories.index("categories") { it.id }
+    val budgets = if (version == 2L) root.budgets(categoryIds, checkpoint) else emptyList()
     val tags = root.records("tags") { TagEntity(id(), text("name")) }
     val tagIds = tags.index("tags") { it.id }
     val links = mutableListOf<TransactionTagEntity>()
@@ -186,12 +191,45 @@ internal fun readLedgerJson(input: Reader, checkpoint: () -> Unit = {}): LedgerS
             tags,
             links,
             folders,
+            budgets,
         )
     val accepted = legacy.toHashSet()
     validateLedger(ledger, checkpoint) { path, reason, fingerprint ->
         if (fingerprint !in accepted) invalid(path, reason)
     }
     return LedgerSnapshot(exportedAt, ledger)
+}
+
+private fun LedgerRecord.budgets(
+    categories: Map<String, CategoryEntity>,
+    checkpoint: () -> Unit,
+): List<BudgetPlan> {
+    val months = mutableSetOf<YearMonth>()
+    return records("budgets") {
+        checkpoint()
+        val value = text("month")
+        if (!MONTH.matches(value)) invalid(path("month"))
+        val month = YearMonth.parse(value)
+        if (!months.add(month)) invalid(path("month"), LedgerFormatProblem.DUPLICATE_ID)
+        val currency = currency("currency")
+        val total = amount("amount", currency)
+        if (total <= 0) invalid(path("amount"))
+        val limits = mutableMapOf<String, Long>()
+        records("limits") {
+            checkpoint()
+            val categoryId = id("categoryId")
+            val category =
+                categories[categoryId]
+                    ?: invalid(path("categoryId"), LedgerFormatProblem.UNKNOWN_CATEGORY)
+            if (category.type != EXPENSE)
+                invalid(path("categoryId"), LedgerFormatProblem.CATEGORY_TYPE)
+            val limit = amount("amount", currency)
+            if (limit < 0) invalid(path("amount"))
+            if (limits.put(categoryId, limit) != null)
+                invalid(path("categoryId"), LedgerFormatProblem.DUPLICATE_ID)
+        }
+        BudgetPlan(month, currency.name, total, limits)
+    }
 }
 
 private fun LedgerRecord.type(): String =

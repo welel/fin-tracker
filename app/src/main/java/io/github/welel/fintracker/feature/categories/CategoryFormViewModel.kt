@@ -8,6 +8,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.welel.fintracker.R
+import io.github.welel.fintracker.data.BudgetLimitOverflowException
 import io.github.welel.fintracker.data.CategoryEntity
 import io.github.welel.fintracker.data.CategoryNameException
 import io.github.welel.fintracker.data.TrackerRepository
@@ -83,7 +84,7 @@ internal class CategoryFormViewModel(
         )
     val state = mutableState.asStateFlow()
     val categories = repository.categories
-    val inUse = source?.let { repository.observeCategoryInUse(it.id) }
+    val usage = source?.let { repository.observeCategoryUsage(it.id) }
 
     val hasChanges: Boolean
         get() = state.value.draft != initialDraft
@@ -148,6 +149,8 @@ internal class CategoryFormViewModel(
                             if (error.duplicate) R.string.category_name_duplicate
                             else R.string.category_name_required,
                     )
+                } catch (_: BudgetLimitOverflowException) {
+                    pending.copy(saving = false, operationError = R.string.category_limit_overflow)
                 } catch (_: SQLiteException) {
                     pending.copy(saving = false, operationError = failure)
                 } catch (_: IllegalArgumentException) {

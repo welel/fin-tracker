@@ -13,8 +13,10 @@ import io.github.welel.fintracker.data.rates.ExchangeRateRepository
 import io.github.welel.fintracker.data.rates.appExchangeRateFeed
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.parseOpeningBalance
+import io.github.welel.fintracker.feature.budget.observeBudgetNotifications
 import io.github.welel.fintracker.feature.widget.MonthlyExpenseWidget
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -68,7 +70,23 @@ internal class TrackerViewModel(
         )
     val setupState = mutableSetupState.asStateFlow()
 
+    private val budgetChecks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    fun checkBudget() {
+        budgetChecks.tryEmit(Unit)
+    }
+
     init {
+        viewModelScope.launch {
+            try {
+                observeBudgetNotifications(application, database, repository, budgetChecks)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("TrackerViewModel", "Could not observe budget data", e)
+            }
+        }
+
         loadSetup()
         viewModelScope.launch {
             try {

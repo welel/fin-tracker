@@ -79,7 +79,7 @@ internal fun CategoryFormRoute(
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val categories by model.categories.collectAsStateWithLifecycle(initialValue = emptyList())
-    val inUse = model.inUse?.collectAsStateWithLifecycle(initialValue = null)?.value
+    val usage = model.usage?.collectAsStateWithLifecycle(initialValue = null)?.value
     val source = model.source
     val alternatives =
         if (source == null) emptyList()
@@ -113,7 +113,7 @@ internal fun CategoryFormRoute(
         state = state,
         currency = model.currency,
         editing = source != null,
-        canDelete = inUse != null && alternatives.isNotEmpty(),
+        canDelete = usage != null && alternatives.isNotEmpty(),
         onDraft = model::changeDraft,
         onBack = {
             focus.clearFocus()
@@ -141,7 +141,8 @@ internal fun CategoryFormRoute(
             confirmButton = { TextButton(onClick = onExit) { Text(stringResource(R.string.yes)) } },
         )
     }
-    if (deleting && source != null && inUse != null) {
+    if (deleting && source != null && usage != null) {
+        val inUse = usage.transactions
         if (inUse && choosingReplacement && alternatives.isNotEmpty()) {
             CategoryReplacementDialog(
                 source,
@@ -169,10 +170,21 @@ internal fun CategoryFormRoute(
                         }
                     } else null,
                 text = {
-                    Text(
-                        if (inUse) stringResource(R.string.category_delete_used)
-                        else stringResource(R.string.category_delete_empty, source.name)
-                    )
+                    Column {
+                        Text(
+                            if (inUse) stringResource(R.string.category_delete_used)
+                            else stringResource(R.string.category_delete_empty, source.name)
+                        )
+                        if (usage.limits) {
+                            Text(
+                                stringResource(
+                                    if (inUse) R.string.category_move_limits
+                                    else R.string.category_remove_limits
+                                ),
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                    }
                 },
                 dismissButton = {
                     TextButton(onClick = closeDelete) { Text(stringResource(R.string.cancel)) }

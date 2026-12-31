@@ -17,6 +17,7 @@ import io.github.welel.fintracker.data.AccountEntity
 import io.github.welel.fintracker.data.EXPENSE
 import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.data.budgetEntries
 import io.github.welel.fintracker.data.currency
 import io.github.welel.fintracker.data.rates.ExchangeRateState
 import io.github.welel.fintracker.data.summaryEntries
@@ -27,6 +28,7 @@ import io.github.welel.fintracker.domain.MinorExpenseGrouping
 import io.github.welel.fintracker.domain.PeriodKind
 import io.github.welel.fintracker.domain.PeriodPreferences
 import io.github.welel.fintracker.domain.TransactionFilter
+import io.github.welel.fintracker.domain.calculate
 import io.github.welel.fintracker.domain.currentDate
 import io.github.welel.fintracker.domain.summarizeCategories
 import io.github.welel.fintracker.feature.LocalMoneyDisplay
@@ -131,7 +133,26 @@ internal fun HomeRoute(
         return
     }
 
+    val budget =
+        filter.budgetMonth(kind)?.let { month ->
+            val budgets by
+                remember(repository) { repository.observeBudgets() }
+                    .collectAsStateWithLifecycle(initialValue = emptyList())
+            val settings by
+                remember(repository) { repository.observeSetup() }
+                    .collectAsStateWithLifecycle(initialValue = null)
+            budgets
+                .find { it.month == month }
+                ?.let { plan ->
+                    val usage =
+                        remember(home, plan, rates) {
+                            plan.calculate(home.budgetEntries(plan.currency), rates)
+                        }
+                    HomeBudget(usage, settings?.budgetNotificationPercent)
+                }
+        }
     HomeScreen(
+        budget = budget,
         selectedAccount = selectedAccount,
         accounts = accounts,
         folders = folders,

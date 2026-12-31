@@ -5,8 +5,10 @@ import com.google.gson.JsonParser
 import com.google.gson.JsonPrimitive
 import io.github.welel.fintracker.data.BalanceAdjustmentEntity
 import io.github.welel.fintracker.data.TransferEntity
+import io.github.welel.fintracker.domain.BudgetPlan
 import java.io.ByteArrayOutputStream
 import java.io.StringWriter
+import java.time.YearMonth
 import java.util.concurrent.CancellationException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -20,6 +22,97 @@ import org.junit.rules.TemporaryFolder
 
 class LedgerCodecTest {
     @get:Rule val temporaryFolder = TemporaryFolder()
+
+    @Test
+    fun exportsV2WithExactMonthlyPlansAndStillReadsV1() {
+        val old = readLedgerJson(LEDGER.reader())
+        assertTrue(old.ledger.budgets.isEmpty())
+        val budgets =
+            listOf(
+                BudgetPlan(
+                    YearMonth.of(2024, 2),
+                    "USDT",
+                    1,
+                    mapOf("expense-food" to Long.MAX_VALUE),
+                ),
+                BudgetPlan(
+                    YearMonth.of(2025, 1),
+                    "EUR",
+                    Long.MAX_VALUE,
+                    mapOf("expense-food" to 0L),
+                ),
+                BudgetPlan(YearMonth.of(2026, 12), "RUB", 500L, emptyMap()),
+            )
+        val snapshot = old.copy(ledger = old.ledger.copy(budgets = budgets))
+        val json = encode(snapshot)
+        val root = JsonParser.parseString(json).asJsonObject
+        assertEquals(2, root["version"].asInt)
+        assertEquals("0.00000001", root.row("budgets")["amount"].asString)
+        assertEquals("92233720368.54775807", root.row("budgets").row("limits")["amount"].asString)
+        assertEquals(snapshot, readLedgerJson(json.reader()))
+        val output = ByteArrayOutputStream()
+        writeLedgerArchive(snapshot, { output }, { "companion".byteInputStream() })
+        assertEquals(snapshot, file(output.toByteArray()))
+    }
+
+    @Test
+    fun validatesBudgetVersionKeysCurrencyPrecisionAndReferencesBeforeImport() {
+        val budget =
+            """{"month":"2026-02","currency":"RUB","amount":"1","limits":[{"categoryId":"expense-food","amount":"0"}]}"""
+        fun JsonObject.withBudget() {
+            addProperty("version", 2)
+            add("budgets", JsonParser.parseString("[$budget]"))
+        }
+        rejects("budgets", LedgerFormatProblem.MISSING) { addProperty("version", 2) }
+        rejects("$", LedgerFormatProblem.INVALID_VALUE) {
+            withBudget()
+            addProperty("version", 1)
+        }
+        rejects("budgets[1].month", LedgerFormatProblem.DUPLICATE_ID) {
+            withBudget()
+            getAsJsonArray("budgets").add(JsonParser.parseString(budget))
+        }
+        rejects("budgets[0].limits[1].categoryId", LedgerFormatProblem.DUPLICATE_ID) {
+            withBudget()
+            row("budgets").getAsJsonArray("limits").add(row("budgets").row("limits").deepCopy())
+        }
+        rejects("budgets[0].limits[0].categoryId", LedgerFormatProblem.UNKNOWN_CATEGORY) {
+            withBudget()
+            row("budgets").row("limits").addProperty("categoryId", "unknown")
+        }
+        rejects("budgets[0].limits[0].categoryId", LedgerFormatProblem.CATEGORY_TYPE) {
+            withBudget()
+            row("categories").addProperty("type", "income")
+        }
+        for (month in listOf("2026-13", "2026-00", "2026-1", "2026-02-01")) {
+            rejects("budgets[0].month", LedgerFormatProblem.INVALID_VALUE) {
+                withBudget()
+                row("budgets").addProperty("month", month)
+            }
+        }
+        rejects("budgets[0].currency", LedgerFormatProblem.INVALID_VALUE) {
+            withBudget()
+            row("budgets").addProperty("currency", "XYZ")
+        }
+        for (total in listOf("0", "-1")) {
+            rejects("budgets[0].amount", LedgerFormatProblem.INVALID_VALUE) {
+                withBudget()
+                row("budgets").addProperty("amount", total)
+            }
+        }
+        rejects("budgets[0].amount", LedgerFormatProblem.MONEY_RANGE) {
+            withBudget()
+            row("budgets").addProperty("amount", "92233720368547758.08")
+        }
+        rejects("budgets[0].limits[0].amount", LedgerFormatProblem.INVALID_VALUE) {
+            withBudget()
+            row("budgets").row("limits").addProperty("amount", "-0.01")
+        }
+        rejects("budgets[0].limits[0].amount", LedgerFormatProblem.MONEY_PRECISION) {
+            withBudget()
+            row("budgets").row("limits").addProperty("amount", "0.001")
+        }
+    }
 
     @Test
     fun folderArrayOrderSurvivesRoundTrip() {

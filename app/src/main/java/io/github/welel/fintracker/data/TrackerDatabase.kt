@@ -57,7 +57,11 @@ internal data class SetupEntity(
     @ColumnInfo(defaultValue = "0") val focusOnIncome: Boolean = false,
     @ColumnInfo(defaultValue = "0") val compactTransactions: Boolean = false,
     @ColumnInfo(defaultValue = "0") val showDeletedFolder: Boolean = false,
+    @ColumnInfo(defaultValue = "80") val budgetNotificationPercent: Int? = 80,
+    @ColumnInfo(defaultValue = "3") val budgetAverageMonths: Int = 3,
 )
+
+internal data class CategoryUsage(val transactions: Boolean, val limits: Boolean)
 
 internal data class DisplayPreferences(
     val defaultDisplayAccountId: String?,
@@ -614,8 +618,13 @@ internal interface TrackerDao {
 
     @Query("DELETE FROM categories WHERE id = :id") suspend fun deleteCategory(id: String)
 
-    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE categoryId = :id)")
-    fun observeCategoryInUse(id: String): Flow<Boolean>
+    @Query(
+        """
+        SELECT EXISTS(SELECT 1 FROM transactions WHERE categoryId = :id) AS transactions,
+               EXISTS(SELECT 1 FROM budget_limits WHERE categoryId = :id) AS limits
+        """
+    )
+    fun observeCategoryUsage(id: String): Flow<CategoryUsage>
 
     @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE categoryId = :id)")
     suspend fun isCategoryInUse(id: String): Boolean
@@ -697,6 +706,8 @@ internal interface TrackerDao {
             AccountEntity::class,
             AccountFolderEntity::class,
             CategoryEntity::class,
+            BudgetEntity::class,
+            BudgetLimitEntity::class,
             TransactionEntity::class,
             BalanceAdjustmentEntity::class,
             TransferEntity::class,
@@ -704,10 +715,12 @@ internal interface TrackerDao {
             TransactionTagEntity::class,
             ExchangeRateEntity::class,
         ],
-    version = 24,
+    version = 25,
 )
 internal abstract class TrackerDatabase : RoomDatabase() {
     abstract fun trackerDao(): TrackerDao
+
+    abstract fun budgetDao(): BudgetDao
 
     abstract fun exchangeRateDao(): ExchangeRateDao
 
@@ -738,6 +751,7 @@ internal abstract class TrackerDatabase : RoomDatabase() {
                     MIGRATION_21_22,
                     MIGRATION_22_23,
                     MIGRATION_23_24,
+                    MIGRATION_24_25,
                 )
                 .build()
 
