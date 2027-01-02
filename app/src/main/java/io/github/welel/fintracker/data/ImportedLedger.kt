@@ -1,5 +1,6 @@
 package io.github.welel.fintracker.data
 
+import io.github.welel.fintracker.domain.BudgetPlan
 import io.github.welel.fintracker.domain.Currency
 
 internal data class ImportedLedger(
@@ -12,4 +13,5 @@ internal data class ImportedLedger(
     val tags: List<TagEntity>,
     val transactionTags: List<TransactionTagEntity>,
     val accountFolders: List<AccountFolderEntity> = emptyList(),
+    val budgets: List<BudgetPlan> = emptyList(),
 )

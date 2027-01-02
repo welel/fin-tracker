@@ -1,5 +1,6 @@
 package io.github.welel.fintracker
 
+import android.app.NotificationManager
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -41,10 +42,12 @@ import io.github.welel.fintracker.data.INCOME
 import io.github.welel.fintracker.data.MAIN_ACCOUNT_ID
 import io.github.welel.fintracker.data.TrackerDatabase
 import io.github.welel.fintracker.data.TrackerRepository
+import io.github.welel.fintracker.domain.BudgetPlan
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.PeriodKind
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
@@ -62,6 +65,80 @@ class HomeSummaryTest {
     private val today = LocalDate.now()
     private val locale = context.resources.configuration.locales[0]
     private val week = PeriodKind.WEEK.rangeContaining(today, locale)
+
+    @Test
+    fun monthlyBudgetUsesAllExpensesAndNotificationOpensThePlan() =
+        withSeededMainAccount(
+            initialBalance = 20_500_000,
+            seed = {
+                setDefaultPeriod(PeriodKind.MONTH)
+                setExcludeFromAllStatistics(true)
+                saveAccount(
+                    "hidden",
+                    true,
+                    AccountDetails("Hidden", 3_000_000, "wallet", 0xFF2474C7, "", true),
+                )
+                record("expense-groceries", EXPENSE, 3_000_000, today)
+                record("expense-health", EXPENSE, 2_000_000, today)
+                record("expense-leisure", EXPENSE, 1_000_000, today)
+                addTransaction(
+                    "hidden-food",
+                    EXPENSE,
+                    "hidden",
+                    "expense-groceries",
+                    2_000_000,
+                    today,
+                    "",
+                )
+                saveBudget(
+                    BudgetPlan(
+                        YearMonth.from(today),
+                        "RUB",
+                        10_000_000,
+                        mapOf("expense-groceries" to 3_000_000L, "expense-health" to 2_000_000L),
+                    )
+                )
+            },
+        ) {
+            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+            instrumentation.uiAutomation.grantRuntimePermission(
+                context.packageName,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+            )
+            try {
+                ActivityScenario.launch(MainActivity::class.java).use {
+                    val caption = hasText("All expenses · 80%", substring = true)
+                    compose.waitUntil(10000) {
+                        compose.onAllNodes(caption).fetchSemanticsNodes(false).isNotEmpty()
+                    }
+                    compose.onNode(caption).assertIsDisplayed()
+                    compose
+                        .onNode(hasText("Groceries") and hasText("All expenses", substring = true))
+                        .assertIsDisplayed()
+                    savePreview("budget-home")
+                    compose.onNodeWithText("Income", ignoreCase = true).performClick()
+                    compose.onNode(caption).assertDoesNotExist()
+                    // Android may also post an automatic group summary on this channel.
+                    fun notices() =
+                        manager.activeNotifications.filter {
+                            it.notification.channelId == "budget" &&
+                                it.notification.flags and
+                                    android.app.Notification.FLAG_GROUP_SUMMARY == 0
+                        }
+                    compose.waitUntil(10000) {
+                        notices().map { it.tag }.toSet() ==
+                            setOf(
+                                "${YearMonth.from(today)}:total",
+                                "${YearMonth.from(today)}:expense-groceries",
+                            )
+                    }
+                    notices().first { it.id == 1 }.notification.contentIntent.send()
+                    waitForText("Edit budget")
+                }
+            } finally {
+                manager.cancelAll()
+            }
+        }
 
     @Test
     fun firstExpenseReplacesTheEmptySummaryAndUpdatesTheBalance() =

@@ -265,6 +265,7 @@ private fun ExchangePreview(snapshot: LedgerSnapshot) {
                 ledger.transactions.size,
                 ledger.transfers.size,
                 ledger.balanceAdjustments.size,
+                ledger.budgets.size,
             )
         )
         Text(stringResource(R.string.exchange_replace_message))

@@ -25,7 +25,8 @@ internal fun writeLedgerJson(
         ledger.transactions.count { it.operation != null } +
             ledger.transactions.count { it.baseAmount != null }
     val values =
-        12L +
+        13L +
+            ledger.budgets.sumOf { 5L + 3L * it.limits.size } +
             3L * ledger.accountFolders.size +
             15L * ledger.accounts.size +
             7L * ledger.categories.size +
@@ -40,7 +41,7 @@ internal fun writeLedgerJson(
             (if (legacy.isEmpty()) 0L else 1L + legacy.size)
     if (values > MAX_JSON_VALUES) invalid("$", LedgerFormatProblem.TOO_LARGE)
     output.write("{\n")
-    output.write("  \"format\": \"fin-tracker\",\n  \"version\": 1,\n")
+    output.write("  \"format\": \"fin-tracker\",\n  \"version\": 2,\n")
     output.write("  \"exportedAt\": \"${snapshot.exportedAt}\",\n")
     output.write("  \"baseCurrency\": \"${ledger.baseCurrency.name}\",")
 
@@ -96,6 +97,23 @@ internal fun writeLedgerJson(
         name("colorArgb").value(it.colorArgb)
         text("iconKey", it.iconKey)
         amount("monthlyAmount", it.monthlyAmountMinor, ledger.baseCurrency)
+        endObject()
+    }
+    output.write(",")
+    records("budgets", ledger.budgets) { plan ->
+        beginObject()
+        text("month", plan.month.toString())
+        text("currency", plan.currencyCode)
+        amount("amount", plan.amountMinor, plan.currency)
+        name("limits").beginArray()
+        for ((categoryId, limit) in plan.limits.toSortedMap()) {
+            checkpoint()
+            beginObject()
+            text("categoryId", categoryId)
+            amount("amount", limit, plan.currency)
+            endObject()
+        }
+        endArray()
         endObject()
     }
     output.write(",")

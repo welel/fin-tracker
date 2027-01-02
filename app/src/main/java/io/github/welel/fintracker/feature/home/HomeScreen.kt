@@ -60,10 +60,12 @@ internal data class SummaryItem(
     val fraction: Float,
     val categoryIds: Set<String>,
     val tags: List<TagTotal> = emptyList(),
+    val caption: BudgetCaption? = null,
 )
 
 @Composable
 internal fun HomeScreen(
+    budget: HomeBudget? = null,
     selectedAccount: AccountEntity?,
     accounts: List<AccountEntity>,
     folders: List<AccountFolderEntity>,
@@ -111,6 +113,7 @@ internal fun HomeScreen(
                 total.fraction,
                 setOf(category.id),
                 total.tags.takeIf { tags -> tags.any { it.name != null } }.orEmpty(),
+                budget?.caption(total.amountMinor, currency, category.id),
             )
         } + listOfNotNull(miscellaneous)
 
@@ -155,7 +158,7 @@ internal fun HomeScreen(
                     val message =
                         when {
                             summary == null -> R.string.money_total_unavailable
-                            items.isNotEmpty() -> null
+                            items.isNotEmpty() || budget != null -> null
                             !hasRecordedTransactions -> R.string.home_empty
                             selectedTab == 0 && kind == PeriodKind.WEEK ->
                                 R.string.home_empty_expenses_week
@@ -173,6 +176,7 @@ internal fun HomeScreen(
                         collapsed,
                         onCategories,
                         onAddTransaction,
+                        budget?.caption(summary?.totalMinor, currency),
                     )
                 }
             }
@@ -424,24 +428,32 @@ private fun HomeCategoryRow(
             )
         }
         Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        HomeCategoryValues(item.percent, item.amountMinor, currency)
+        HomeCategoryValues(item.percent, item.amountMinor, currency, item.caption)
     }
 }
 
 @Composable
-private fun HomeCategoryValues(percent: Int, amountMinor: BigInteger, currency: Currency) {
+private fun HomeCategoryValues(
+    percent: Int,
+    amountMinor: BigInteger,
+    currency: Currency,
+    caption: BudgetCaption? = null,
+) {
     Text(
         stringResource(R.string.category_share, percent),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Text(
-        homeMoneyLabel(amountMinor, currency),
-        Modifier.moneySemantics(moneyLabel(amountMinor, currency))
-            .widthIn(min = 84.dp, max = 120.dp),
-        textAlign = TextAlign.End,
-        style = MaterialTheme.typography.bodyMedium,
-    )
+    Column(Modifier.widthIn(min = 84.dp, max = 120.dp), horizontalAlignment = Alignment.End) {
+        Text(
+            homeMoneyLabel(amountMinor, currency),
+            Modifier.moneySemantics(moneyLabel(amountMinor, currency))
+                .widthIn(min = 84.dp, max = 120.dp),
+            textAlign = TextAlign.End,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (caption != null) BudgetCaptionLabel(caption, TextAlign.End)
+    }
 }
 
 @Composable

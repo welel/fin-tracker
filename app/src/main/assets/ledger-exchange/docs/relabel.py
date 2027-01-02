@@ -1,4 +1,4 @@
-"""Example: select, relabel and check a fin-tracker v1 data.json using Python 3."""
+"""Example: select, relabel and check a fin-tracker v1 or v2 data.json using Python 3."""
 
 import argparse
 from collections import Counter
@@ -43,9 +43,10 @@ def minor(text, currency):
 
 
 def validate(data):
-    """Check IDs, references, money and balances; app checks all v1 rules."""
-    require(data["format"] == "fin-tracker" and data["version"] == 1,
-            "Expected fin-tracker version 1")
+    """Check IDs, references, money and balances; app checks the full contract."""
+    require(data["format"] == "fin-tracker" and data["version"] in (1, 2),
+            "Expected fin-tracker version 1 or 2")
+    require(("budgets" in data) == (data["version"] == 2), "Unexpected or missing budgets")
     records = {key: index(data[key]) for key in COLLECTIONS}
     accounts = records["accounts"]
     categories = records["categories"]
@@ -61,6 +62,20 @@ def validate(data):
     for category in categories.values():
         if category.get("monthlyAmount") is not None:
             minor(category["monthlyAmount"], data["baseCurrency"])
+    months = set()
+    for plan in data.get("budgets", []):
+        month = plan["month"]
+        require(re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month) and month not in months,
+                "Invalid or duplicate budget month")
+        months.add(month)
+        require(minor(plan["amount"], plan["currency"]) > 0, "Invalid budget amount")
+        seen = set()
+        for limit in plan["limits"]:
+            category = limit["categoryId"]
+            require(category not in seen and category in categories and
+                    categories[category]["type"] == "expense", "Invalid or duplicate limit category")
+            seen.add(category)
+            require(minor(limit["amount"], plan["currency"]) >= 0, "Negative category limit")
     for tx in data["transactions"]:
         require(tx["type"] in ("expense", "income") and
                 categories[tx["categoryId"]]["type"] == tx["type"], "Category type mismatch")
@@ -121,13 +136,29 @@ def ensure_label(data, collection, name, **fields):
     return id_
 
 
+def merge_limits(plan, source, target):
+    limits = {limit["categoryId"]: limit for limit in plan["limits"]}
+    if source not in limits:
+        return
+    if target not in limits:
+        limits[source]["categoryId"] = target
+        return
+    currency = plan["currency"]
+    total = sum(minor(limits[key]["amount"], currency) for key in (source, target))
+    require(total <= INT64_MAX, f"Merged limit out of range in {plan['month']}")
+    limits[target]["amount"] = format(Decimal(total).scaleb(-DIGITS[currency]), "f")
+    plan["limits"].remove(limits[source])
+
+
 def merge(data, collection, source, target):
     labels = index(data[collection])
     require(source != target and source in labels and target in labels, "Invalid merge IDs")
     if collection == "categories":
         require(labels[source]["type"] == labels[target]["type"], "Different category types")
         require(labels[source].get("monthlyAmount") is None,
-                "Resolve the source category's budget before merging")
+                "Resolve the source category's monthly template before merging")
+        for plan in data.get("budgets", []):
+            merge_limits(plan, source, target)
         for tx in data["transactions"]:
             if tx["categoryId"] == source:
                 tx["categoryId"] = target
@@ -141,17 +172,24 @@ def assignment(tx):
     return tx["categoryId"], tuple(tx["tagIds"])
 
 
-def unrelated(data):
-    # Compare every original value except label collections and assignments.
+def unrelated(data, merge_category):
+    # Preserve all unrelated limits and the combined amount of the two merged categories.
+    budgets = []
+    for plan in data.get("budgets", []):
+        other = [limit for limit in plan["limits"] if limit["categoryId"] not in merge_category]
+        merged = [minor(limit["amount"], plan["currency"]) for limit in plan["limits"]
+                  if limit["categoryId"] in merge_category]
+        budgets.append({**plan, "limits": (other, sum(merged) if merged else None)})
     return {**{key: value for key, value in data.items()
-               if key not in ("categories", "tags", "transactions")},
+               if key not in ("categories", "tags", "transactions", "budgets")},
+            "budgets": budgets,
             "transactions": [{key: value for key, value in tx.items()
                               if key not in ("categoryId", "tagIds")}
                              for tx in data["transactions"]]}
 
 
 def read(path):
-    # All JSON number fields in v1 are integers. Accept equivalent integral
+    # All JSON number fields in v1 and v2 are integers. Accept equivalent integral
     # spellings such as 1.0 without rounding through a binary float.
     def integer_decimal(text):
         number = Decimal(text)
@@ -187,7 +225,7 @@ def main():
                 "Editing requires --output")
         select(data, args.prefix)
         return
-    before = deepcopy(unrelated(data))
+    before = deepcopy(unrelated(data, args.merge_category or ()))
     original_assignments = [assignment(tx) for tx in data["transactions"]]
     if args.category or args.tag:
         require(args.prefix, "Specify a nonempty comment prefix for relabeling")
@@ -205,7 +243,7 @@ def main():
         merge(data, "categories", *args.merge_category)
     if args.merge_tag:
         merge(data, "tags", *args.merge_tag)
-    require(before == unrelated(data), "Unrelated data changed")
+    require(before == unrelated(data, args.merge_category or ()), "Unrelated data changed")
     require(validate(data) == inherited, "Balance discrepancies changed")
     changes = [(tx["id"], original, assignment(tx))
                for tx, original in zip(data["transactions"], original_assignments)

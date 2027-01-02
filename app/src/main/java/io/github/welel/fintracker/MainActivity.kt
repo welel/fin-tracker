@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -40,11 +42,13 @@ import io.github.welel.fintracker.domain.AppTheme
 import io.github.welel.fintracker.domain.MoneyDisplay
 import io.github.welel.fintracker.feature.LocalMoneyDisplay
 import io.github.welel.fintracker.feature.TrackerTheme
+import io.github.welel.fintracker.feature.budget.BUDGET_MONTH
 import io.github.welel.fintracker.feature.setup.BalanceScreen
 import io.github.welel.fintracker.feature.setup.CurrencyScreen
 import io.github.welel.fintracker.feature.update.UpdatePrompt
 import io.github.welel.fintracker.feature.update.UpdateViewModel
 import io.github.welel.fintracker.feature.welcome.WelcomeScreen
+import java.time.YearMonth
 
 internal const val ACTION_ADD_WIDGET_EXPENSE =
     "io.github.welel.fintracker.action.ADD_WIDGET_EXPENSE"
@@ -55,15 +59,26 @@ private const val CURRENCY_DESTINATION = "currency"
 private const val BALANCE_DESTINATION = "balance"
 
 open class MainActivity : ComponentActivity() {
+    private var budgetMonth by mutableStateOf<YearMonth?>(null)
+
+    private fun Intent.requestedMonth() =
+        getStringExtra(BUDGET_MONTH)
+            ?.takeIf { it.matches(Regex("[0-9]{4}-[0-9]{2}")) }
+            ?.let { runCatching { YearMonth.parse(it) }.getOrNull() }
+
     private var widgetExpenseRequested by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        budgetMonth =
+            if (savedInstanceState == null) intent.requestedMonth()
+            else savedInstanceState.getString(BUDGET_MONTH)?.let(YearMonth::parse)
         widgetExpenseRequested =
             savedInstanceState?.getBoolean(PENDING_WIDGET_EXPENSE)
                 ?: (intent.action == ACTION_ADD_WIDGET_EXPENSE)
         setContent {
             val model: TrackerViewModel = viewModel()
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.checkBudget() }
             val launchState by model.launchState.collectAsStateWithLifecycle()
             val setup = (launchState as? LaunchState.Ready)?.setup
             val theme =
@@ -93,7 +108,15 @@ open class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     val updates: UpdateViewModel = viewModel()
-                    TrackerApp(updates, model, launchState, theme, widgetExpenseRequested) {
+                    TrackerApp(
+                        updates,
+                        model,
+                        launchState,
+                        theme,
+                        budgetMonth,
+                        { budgetMonth = null },
+                        widgetExpenseRequested,
+                    ) {
                         widgetExpenseRequested = false
                     }
                     if (!BuildConfig.DEBUG) UpdatePrompt(updates)
@@ -104,10 +127,12 @@ open class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        intent.requestedMonth()?.let { budgetMonth = it }
         if (intent.action == ACTION_ADD_WIDGET_EXPENSE) widgetExpenseRequested = true
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(BUDGET_MONTH, budgetMonth?.toString())
         outState.putBoolean(PENDING_WIDGET_EXPENSE, widgetExpenseRequested)
         super.onSaveInstanceState(outState)
     }
@@ -138,6 +163,8 @@ private fun TrackerApp(
     model: TrackerViewModel,
     launchState: LaunchState,
     theme: AppTheme,
+    budgetMonth: YearMonth?,
+    onBudgetHandled: () -> Unit,
     widgetExpenseRequested: Boolean,
     onWidgetExpenseHandled: () -> Unit,
 ) {
@@ -177,6 +204,9 @@ private fun TrackerApp(
                     theme,
                     widgetExpenseRequested,
                     onWidgetExpenseHandled,
+                    budgetMonth,
+                    onBudgetHandled,
+                    model::checkBudget,
                 )
             }
         }

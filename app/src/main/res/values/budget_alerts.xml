@@ -1,0 +1,14 @@
+<resources>
+    <string name="budget_title">Budget</string>
+    <string name="budget_of">of %1$s · %2$s%%</string>
+    <string name="budget_limit_of">of %1$s</string>
+    <string name="budget_all">All expenses · %1$s%%\n%2$s / %3$s</string>
+    <string name="budget_all_category">All expenses\n%1$s of %2$s</string>
+    <string name="budget_unavailable">Total unavailable · of %1$s</string>
+    <string name="budget_reached">Budget notification level reached</string>
+    <string name="budget_exceeded">Over budget</string>
+    <string name="budget_limit_exceeded">Over category limit</string>
+    <string name="budget_notice_title">%1$s · %2$s</string>
+    <string name="budget_notice_total">%1$s%% used · %2$s of %3$s</string>
+    <string name="budget_notice_category">Over limit · %1$s of %2$s</string>
+</resources>

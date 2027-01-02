@@ -3,6 +3,7 @@ package io.github.welel.fintracker.data
 import androidx.room.withTransaction
 import io.github.welel.fintracker.data.exchange.LedgerSnapshot
 import io.github.welel.fintracker.domain.AppTheme
+import io.github.welel.fintracker.domain.BudgetPlan
 import io.github.welel.fintracker.domain.Currency
 import io.github.welel.fintracker.domain.DateRange
 import io.github.welel.fintracker.domain.DecimalSeparator
@@ -18,6 +19,7 @@ import java.math.BigInteger
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -32,6 +34,8 @@ internal const val INCOME = "income"
 internal class TagNameException(val duplicate: Boolean) : IllegalArgumentException()
 
 internal class CategoryNameException(val duplicate: Boolean) : IllegalArgumentException()
+
+internal class BudgetLimitOverflowException : IllegalArgumentException()
 
 internal class AccountCurrencyLockedException : IllegalStateException()
 
@@ -113,8 +117,107 @@ internal class TrackerRepository(
     private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
     private val dao = database.trackerDao()
+    private val budgets = database.budgetDao()
 
     fun observeSetup() = dao.observeSetup().distinctUntilChanged()
+
+    fun observeBudgets() =
+        budgets.observeAll().map { it.map(BudgetWithLimits::toPlan) }.distinctUntilChanged()
+
+    suspend fun saveBudgetSettings(notificationPercent: Int?, averageMonths: Int) {
+        require(notificationPercent == null || notificationPercent in 1..100)
+        require(averageMonths in 1..12)
+        budgets.updateSettings(notificationPercent, averageMonths)
+    }
+
+    suspend fun deleteBudget(month: YearMonth) = budgets.delete(month.toString())
+
+    suspend fun saveBudget(plan: BudgetPlan) {
+        database.withTransaction {
+            val expenseIds = dao.getCategories(EXPENSE).mapTo(mutableSetOf()) { it.id }
+            writeBudget(plan, expenseIds, budgets.get(plan.month.toString()))
+        }
+    }
+
+    private suspend fun writeBudget(
+        plan: BudgetPlan,
+        expenseIds: Set<String>,
+        previous: BudgetWithLimits? = null,
+    ) {
+        val month = plan.month.toString()
+        val existing = previous?.limits.orEmpty().associateBy { it.categoryId }
+        val limits =
+            plan.limits.map { (id, amount) ->
+                require(id in expenseIds && amount >= 0)
+                BudgetLimitEntity(month, id, amount, existing[id]?.notified == true)
+            }
+        budgets.upsert(
+            BudgetEntity(
+                month,
+                plan.currencyCode,
+                plan.amountMinor,
+                previous?.budget?.notified == true,
+            )
+        )
+        if (existing.isNotEmpty()) budgets.clearLimits(month)
+        budgets.upsertLimits(limits)
+    }
+
+    // Read a single committed ledger, even when import replaces all tables at once.
+    suspend fun evaluateBudgetAlerts(
+        month: YearMonth,
+        evaluate:
+            (
+                BudgetPlan, List<SummaryEntry>, List<CategoryEntity>, SetupEntity, ExchangeRates?,
+            ) -> Pair<Map<String?, Boolean>, (String?) -> Boolean>,
+    ) {
+        database.withTransaction {
+            val current = budgets.get(month.toString()) ?: return@withTransaction
+            val setup = dao.getSetup() ?: return@withTransaction
+            val plan = current.toPlan()
+            val entries =
+                budgets
+                    .expenses(month.atDay(1).toEpochDay(), month.atEndOfMonth().toEpochDay())
+                    .map {
+                        it.transaction.budgetEntry(
+                            Currency.valueOf(it.accountCurrency),
+                            plan.currency,
+                        )
+                    }
+            val (states, deliver) =
+                evaluate(
+                    plan,
+                    entries,
+                    dao.getCategories(EXPENSE),
+                    setup,
+                    database.exchangeRateDao().latest()?.toSnapshot()?.rates,
+                )
+            updateBudgetAlerts(current, states, deliver)
+        }
+    }
+
+    // Missing facts preserve the last known state. Denied delivery can retry after permission
+    // changes.
+    private suspend fun updateBudgetAlerts(
+        current: BudgetWithLimits,
+        states: Map<String?, Boolean>,
+        deliver: (String?) -> Boolean,
+    ) {
+        fun transition(id: String?, notified: Boolean): Boolean? {
+            val active = states[id] ?: return null
+            if (active == notified || (active && !deliver(id))) return null
+            return active
+        }
+
+        transition(null, current.budget.notified)?.let {
+            budgets.upsert(current.budget.copy(notified = it))
+        }
+        val changed =
+            current.limits.mapNotNull { limit ->
+                transition(limit.categoryId, limit.notified)?.let { limit.copy(notified = it) }
+            }
+        if (changed.isNotEmpty()) budgets.upsertLimits(changed)
+    }
 
     suspend fun exportLedger(): LedgerSnapshot =
         database.withTransaction {
@@ -132,6 +235,7 @@ internal class TrackerRepository(
                         transfers = dao.getTransfersInInsertionOrder(),
                         balanceAdjustments = dao.getBalanceAdjustments(),
                         transactionTags = dao.getTransactionTags(),
+                        budgets = budgets.getAll().map(BudgetWithLimits::toPlan),
                     ),
             )
         }
@@ -140,6 +244,8 @@ internal class TrackerRepository(
         database.withTransaction {
             val setup = checkNotNull(dao.getSetup())
             val activeAccountIds = ledger.accounts.filterNot { it.deleted }.map { it.id }.toSet()
+            require(ledger.budgets.distinctBy { it.month }.size == ledger.budgets.size)
+            budgets.deleteAll()
             dao.deleteAllTransactions()
             dao.deleteAllTransfers()
             dao.deleteAllBalanceAdjustments()
@@ -152,6 +258,9 @@ internal class TrackerRepository(
             }
             dao.insertAccounts(ledger.accounts)
             dao.insertCategories(ledger.categories)
+            val expenseIds =
+                ledger.categories.filter { it.type == EXPENSE }.mapTo(mutableSetOf()) { it.id }
+            ledger.budgets.forEach { writeBudget(it, expenseIds) }
             dao.insertTransactions(ledger.transactions)
             dao.insertTransfers(ledger.transfers)
             dao.insertBalanceAdjustments(ledger.balanceAdjustments)
@@ -194,7 +303,7 @@ internal class TrackerRepository(
 
     suspend fun getCategory(id: String) = dao.getCategory(id)
 
-    fun observeCategoryInUse(id: String) = dao.observeCategoryInUse(id)
+    fun observeCategoryUsage(id: String) = dao.observeCategoryUsage(id)
 
     suspend fun createCategory(
         id: String,
@@ -254,6 +363,21 @@ internal class TrackerRepository(
                 require(
                     replacementId != id && dao.getCategory(replacementId)?.type == original.type
                 )
+                val target = budgets.limitsFor(replacementId).associateBy { it.month }
+                val merged =
+                    budgets.limitsFor(id).map { source ->
+                        val matching = target[source.month]
+                        val amount = matching?.amountMinor ?: 0L
+                        if (source.amountMinor > Long.MAX_VALUE - amount)
+                            throw BudgetLimitOverflowException()
+                        BudgetLimitEntity(
+                            source.month,
+                            replacementId,
+                            source.amountMinor + amount,
+                            matching?.notified == true,
+                        )
+                    }
+                budgets.upsertLimits(merged)
                 dao.replaceTransactionCategory(id, replacementId)
             } else {
                 require(!dao.isCategoryInUse(id))

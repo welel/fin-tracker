@@ -20,8 +20,9 @@
 | Android-виджет расходов | `feature/widget/MonthlyExpenseWidget.kt` и `MonthlyExpenseTotal.kt`. Для перехода к созданию расхода используется `WidgetExpenseActivity` и обычная форма в `LedgerNavigation.kt`. |
 | Публичные котировки и оценка | `data/rates` для источника и кэша, `domain/ExchangeRates.kt` для пересчёта. Основные точки входа — `HomeRoute.kt`, `AccountsScreen.kt`, `BalanceCurrencySheets.kt` и `TransactionsDestination.kt`. [Тестовые котировки](../README.md#фиксированные-курсы-для-ручной-проверки) |
 | Деньги, даты, фильтры | `domain`. Начни с `Money.kt` для сумм и `DateRange.kt` для границ периодов Home, Transactions и Charts. Фильтры истории описаны в `TransactionSelections.kt`, фильтр Home — в `CategorySummary.kt`. |
+| Бюджет на месяц | Расчёты и состояния предупреждений в `domain/Budget.kt`, все расходные операции в `data/BudgetEntries.kt`, хранение в `data/BudgetDao.kt`. Экран и системные уведомления в `feature/budget`, подписи главной в `feature/home/HomeBudget.kt`. |
 | Запись данных, запрос, миграция | `data/TrackerRepository.kt` задаёт границы операций. `data/TrackerDatabase.kt` содержит Room, DAO и миграции. Снимки схем лежат в `app/schemas`. |
-| Экспорт и импорт fin-tracker | Начни с `feature/settings/DataSettings.kt` и `data/exchange`. Публичная схема JSON v1, инструкции и исполняемый пример переразметки `docs/relabel.py` находятся в `app/src/main/assets/ledger-exchange`. Снимок и атомарная замена проходят через `TrackerRepository`. |
+| Экспорт и импорт fin-tracker | Начни с `feature/settings/DataSettings.kt` и `data/exchange`. Публичная схема JSON v2 (поддерживается импорт v1), инструкции и исполняемый пример переразметки `docs/relabel.py` находятся в `app/src/main/assets/ledger-exchange`. Снимок и атомарная замена проходят через `TrackerRepository`. |
 | UI-строка или существующая проверка | `app/src/main/res/values/strings.xml`, `app/src/test` для JVM, `app/src/androidTest` для Compose и Room на Android. |
 
 При изменении границ ответственности обнови соответствующую строку карты в том же PR.
